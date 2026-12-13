@@ -1,7 +1,13 @@
 @layer blocks {
   .hp-hex-journal {
-    padding: var(--space-xs);
+    --icon-size: var(--icon-small);
+    display: flex;
+    flex-direction: column;
+    padding: var(--space-xs) var(--space-xs) 0;
     overflow-wrap: anywhere;
+    & > * {
+      flex-shrink: 0;
+    }
     & .hp-journal-error:not(:empty) {
       display: block;
       margin-top: var(--space-2xs);
@@ -13,22 +19,86 @@
     }
   }
 
-  .hp-hex-period {
-    font: var(--metadata-font);
-    font-variant-numeric: tabular-nums;
-  }
-
   .hp-hex-toolbar {
     justify-content: space-between;
     & details {
       flex: 1;
+    }
+    &.is-unexplored {
+      flex: 1 0 auto;
+      flex-direction: column;
+      justify-content: center;
+      gap: var(--space-s);
+      padding-block: var(--space-xs);
+      & .primary-button {
+        min-height: var(--control-size);
+        padding-inline: var(--space-s);
+      }
+    }
+  }
+
+  .hp-hex-intro {
+    display: grid;
+    justify-items: center;
+    text-align: center;
+    gap: var(--space-3xs);
+    & h3 {
+      margin: 0;
+      font: var(--f-regular) var(--text-heading)/var(--lh-medium) var(--f-display);
+    }
+    & p {
+      margin: 0;
+      max-width: 34ch;
+      color: var(--c-text-muted);
+      font: var(--text-body)/var(--lh-reading) var(--f-body);
+      text-wrap: balance;
+    }
+    &:not(.hp-hex-locked)::before {
+      content: '';
+      width: min(12rem, 100%);
+      aspect-ratio: 12 / 5;
+      margin-bottom: var(--space-2xs);
+      background: url('./journal-wilderness.svg') center / contain no-repeat;
+      image-rendering: pixelated;
+    }
+  }
+
+  .hp-hex-locked {
+    margin-block: auto;
+    padding-bottom: var(--space-xs);
+    & svg {
+      --icon-size: var(--space-l);
+      color: var(--c-text-muted);
+      margin-bottom: var(--space-2xs);
+    }
+  }
+
+  /* The desktop splitter can leave just a few lines for the Journal. */
+  @media (min-width: 761px) and (height > 500px), (min-width: 1025px) {
+    .hp-tracker-panel {
+      container: hex-journal / size;
+    }
+    @container hex-journal (height < 25rem) {
+      .hp-hex-intro:not(.hp-hex-locked)::before {
+        width: 9rem;
+      }
+      .hp-hex-toolbar.is-unexplored {
+        gap: var(--space-2xs);
+        padding-block: 0;
+      }
+    }
+    @container hex-journal (height < 21rem) {
+      .hp-hex-intro:not(.hp-hex-locked)::before {
+        display: none;
+      }
     }
   }
 
   .hp-hex-hint,
   .hp-hex-period {
     margin: 0;
-    font: var(--text-control)/var(--lh-reading) var(--f-body);
+    font: var(--metadata-font);
+    font-variant-numeric: tabular-nums;
     color: var(--c-text-muted);
   }
 
@@ -105,8 +175,7 @@
     font-size: var(--text-control);
   }
 
-  .hp-discovery-list li > p,
-  .hp-hex-note > p {
+  .hp-discovery-list li > p {
     margin-top: var(--space-3xs);
   }
 
@@ -122,12 +191,51 @@
 
   .hp-hex-note {
     margin-top: var(--space-xs);
-    padding-inline-start: var(--space-xs);
-    border-inline-start: var(--b-thick) var(--c-border);
+    padding: var(--space-3xs) var(--space-xs) var(--space-xs);
+    border-inline-start: var(--b-thick) var(--c-accent);
+    background: color-mix(in oklab, var(--c-accent) 6%, transparent);
+    & > p {
+      margin: 0;
+    }
+  }
+  .hp-note-label,
+  .hp-note-location {
+    display: flex;
+    align-items: center;
+    gap: var(--space-3xs);
+    font: var(--metadata-font);
+    color: var(--c-accent);
+  }
+  @container discoveries (min-width: 24rem) {
+    .hp-hex-note {
+      margin-inline-start: calc(var(--icon-small) + var(--space-3xs));
+    }
   }
 
   .hp-hex-footer {
-    margin-top: var(--space-xs);
+    margin-top: auto;
+    padding-block: var(--space-xs);
+    background: var(--hp-panel-bg, var(--c-surface));
+    & button {
+      flex: 1 1 auto;
+      gap: var(--space-3xs);
+    }
+  }
+  .hp-hex-journal > :has(+ .hp-hex-footer) {
+    margin-bottom: var(--space-xs);
+  }
+  @container hex-journal (height >= 18rem) {
+    .hp-hex-journal {
+      scroll-padding-block-end: calc(
+        var(--control-compact-size) + 2 * var(--space-xs) + var(--space-2xs)
+      );
+    }
+    .hp-hex-footer {
+      position: sticky;
+      bottom: 0;
+      z-index: var(--z-raised);
+      border-top: var(--b-thin) var(--c-border);
+    }
   }
 
   .hp-hex-dialog {
@@ -157,6 +265,88 @@
     }
     & footer {
       margin-top: var(--space-2xs);
+    }
+  }
+
+  .hp-note-dialog {
+    --dialog-width: 30rem;
+    --icon-size: var(--icon-small);
+    background: var(--c-surface-alt);
+    & form {
+      grid-template-columns: minmax(0, 1fr);
+    }
+    & header {
+      justify-content: space-between;
+      margin-bottom: var(--space-2xs);
+    }
+    & .hp-note-location {
+      font-variant-numeric: tabular-nums;
+      color: var(--c-text-muted);
+      & svg {
+        color: var(--c-accent);
+      }
+    }
+    & .hp-note-destination {
+      display: grid;
+      grid-template-columns: auto minmax(0, 1fr);
+      align-items: center;
+      gap: var(--space-xs);
+      color: var(--c-text-muted);
+      font: var(--metadata-font);
+      & select {
+        min-width: 0;
+        color: var(--c-text);
+        text-overflow: ellipsis;
+      }
+    }
+    & textarea {
+      display: block;
+      min-height: 5rem;
+      height: clamp(5rem, 24dvh, 12rem);
+      padding: var(--space-xs);
+      background: var(--c-bg);
+      &::placeholder {
+        color: var(--c-text-muted);
+      }
+    }
+    & .hp-note-source {
+      margin: 0 0 var(--space-2xs);
+      border-inline-start: var(--b-thick) var(--c-accent);
+      padding-inline-start: var(--space-xs);
+      & .hp-discovery-category + p {
+        margin-top: var(--space-3xs);
+      }
+      & p {
+        overflow-wrap: anywhere;
+        color: var(--c-text);
+        max-height: 4.5em;
+        overflow: auto;
+      }
+    }
+  }
+
+  .hp-note-meta {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2xs);
+    font-size: var(--text-control);
+    color: var(--c-text-muted);
+    & kbd {
+      font: var(--metadata-font);
+      color: var(--c-text);
+    }
+  }
+  .hp-note-count {
+    margin-inline-start: auto;
+    font: var(--metadata-font);
+    font-variant-numeric: tabular-nums;
+  }
+  @media (pointer: coarse) {
+    .hp-note-shortcut {
+      display: none;
+    }
+    .hp-note-dialog textarea {
+      font-size: var(--text-subtitle);
     }
   }
 }

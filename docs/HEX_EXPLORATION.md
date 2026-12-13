@@ -18,6 +18,15 @@ even after all discoveries are removed. A new search moves that hex to the
 end of the history. Joined settlements have one record per footprint hex.
 Exploration never moves the party, marks visits, changes sight or advances time.
 
+The hex Journal shows the illustrated introduction only before the first
+search and while both discoveries and notes are empty. Adding a note
+keeps exploration available. Under fog, an unvisited hex shows only the
+locked state. The note editor uses region-local addresses and quotes only
+the discovery text shown to the reader. The attachment picker for new notes
+uses the visible discovery list. A sign retains its public label.
+Saving an attached note moves focus to the new note. Saving a standalone
+note keeps Add note focused and scrolls the new entry into view.
+
 The first successful search saves the current campaign name and fresh
 32-bit random entropy. `generation/campaign-exploration.js` uses that pair
 to recover the profile. Display renames preserve it. Rolls remain independent

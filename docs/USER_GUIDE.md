@@ -41,7 +41,12 @@ select any land or river hex and use **Explore hex** in its Journal. Preparing a
 hex away from the party leaves the travel log alone. When the party gets there,
 `/explore` records the prepared results in the current period.
 
-Add a note to the hex or open a discovery's **•••** menu to attach one.
+Choose **Add note** at the bottom of the hex Journal, even before exploring.
+If you have discoveries, use **Attach to** to choose one while you write.
+You can also start from a discovery's **•••** menu to select it in advance.
+The editor shows the hex address and quotes the discovery if you selected one.
+Press Enter for a new line or Ctrl+Enter (⌘+Enter on Mac) to save.
+
 With fog off, you can also add your own discoveries, edit descriptions,
 remove discoveries or regenerate one in the same category. **Re-explore hex**
 in the period menu replaces generated results and keeps manual entries and notes.

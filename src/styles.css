@@ -1303,11 +1303,8 @@
     border-color: var(--c-error);
   }
 
-  #campaign-workspace {
-    --hp-bg: light-dark(var(--surface-light), var(--surface-dark));
-    --hp-text: light-dark(var(--brand-ink), var(--brand-bone));
-    --hp-muted: light-dark(var(--muted-light), var(--muted-dark));
-    --hp-line: light-dark(var(--border-light), var(--muted-light));
+  #campaign-workspace,
+  .hp-note-dialog {
     --c-bg: var(--hp-bg);
     --c-surface: var(--hp-bg);
     --c-text: var(--hp-text);
@@ -1316,7 +1313,13 @@
     --c-surface-alt: var(--hp-panel-bg, var(--hp-bg));
     --c-surface-hover: color-mix(in oklab, var(--hp-bg) 85%, var(--hp-text));
     --c-border-strong: var(--hp-muted);
+  }
 
+  #campaign-workspace {
+    --hp-bg: light-dark(var(--surface-light), var(--surface-dark));
+    --hp-text: light-dark(var(--brand-ink), var(--brand-bone));
+    --hp-muted: light-dark(var(--muted-light), var(--muted-dark));
+    --hp-line: light-dark(var(--border-light), var(--muted-light));
     --panel-rail-size: 2.75rem;
     --panel-bar-size: calc(var(--control-size) + var(--space-2xs) * 2 + 1px);
     color: var(--c-text);
@@ -2090,29 +2093,22 @@
     padding-inline: var(--space-2xs);
   }
   .hp-party-overview {
-    --party-pin-size: var(--control-compact-size);
+    /* Five stacked shortcuts share space with the Party Journal. */
+    --party-pin-size: 1.5rem;
+    @media (pointer: coarse) {
+      --party-pin-size: 1.875rem;
+    }
     display: grid;
     grid-template-columns: calc(2 * var(--control-compact-size) + 3 * var(--space-3xs)) minmax(
         0,
         1fr
       );
-    align-items: start;
-    gap: var(--space-3xs) var(--space-xs);
-    padding: var(--space-xs);
+    align-items: center;
+    gap: var(--space-2xs);
+    padding: var(--space-3xs) var(--space-xs);
     border-bottom: var(--b-thin) var(--c-border);
-    & .campaign-name-form {
-      margin: 0;
-    }
-    & .hp-inspector-heading {
-      grid-column: 2;
-    }
-    & p {
-      margin: var(--space-3xs) 0;
-    }
     & .hp-seed-action {
-      width: var(--party-pin-size);
-      height: var(--party-pin-size);
-      min-height: var(--party-pin-size);
+      --icon-button-size: var(--party-pin-size);
     }
     & dd {
       min-width: 0;
@@ -2125,25 +2121,17 @@
   }
   .hp-party-overview .hp-hex-distances {
     margin: 0;
+    gap: 0;
     & > div {
       display: grid;
-      grid-template-columns: var(--party-pin-size) minmax(0, 1fr) minmax(0, 1fr);
-      min-height: var(--party-pin-size);
+      grid-template-columns: fit-content(55%) minmax(0, 1fr);
       gap: var(--space-3xs);
       align-items: center;
     }
     & dt {
-      grid-column: 1 / span 2;
-      display: grid;
-      grid-template-columns: var(--party-pin-size) minmax(0, 1fr);
+      display: flex;
       align-items: center;
       gap: var(--space-3xs);
-      & span {
-        grid-column: 2;
-      }
-    }
-    & dd {
-      grid-column: 3;
     }
   }
   .hp-party-portrait {
@@ -2155,13 +2143,6 @@
       padding: 0;
       border: 0;
       background: transparent;
-    }
-  }
-  @container inspector (max-width: 420px) {
-    .hp-party-overview {
-      & .campaign-name-form {
-        grid-area: auto;
-      }
     }
   }
   .hp-party-appearance {

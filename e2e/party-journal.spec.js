@@ -348,9 +348,17 @@ test('exploration links both Journals, protects drafts and saves edits with Undo
   await expect(manual).toContainText('A brass key');
   await manual.locator('summary').click();
   await manual.getByRole('button', { name: 'Add note' }).click();
+  await expect(modal.locator('.hp-note-source')).toContainText('A brass key with three teeth.');
   await modal.locator('textarea').fill('The lock is still missing.');
-  await modal.getByRole('button', { name: 'Add note' }).click();
+  const destination = modal.getByRole('combobox', { name: 'Attach to' });
+  const key = await destination.inputValue();
+  await destination.selectOption('');
+  await expect(modal.locator('.hp-note-source')).toBeHidden();
+  await destination.selectOption(key);
+  await expect(modal.locator('textarea')).toHaveValue('The lock is still missing.');
+  await modal.locator('textarea').press('Control+Enter');
   await expect(manual).toContainText('The lock is still missing.');
+  await expect(manual.locator('.hp-hex-note summary')).toBeFocused();
   await page.screenshot({ path: info.outputPath('hex-journal.png'), fullPage: true });
   expect(await hex.evaluate((node) => node.scrollWidth - node.clientWidth)).toBeLessThanOrEqual(1);
   await party.click();
@@ -429,9 +437,15 @@ test('keyboard note actions keep focus and retain the hex Journal controls', asy
     await page.keyboard.press('Enter');
     await expect(dialog).toHaveCount(0);
   }
+  await expect(hex.getByRole('heading', { name: 'Unexplored hex' })).toBeVisible();
   await add.press('Enter');
+  await expect(dialog.locator('.hp-note-location')).toContainText('Region #');
+  await expect(dialog.locator('.hp-note-source')).toHaveCount(0);
+  await dialog.locator('textarea').fill('   ');
+  await expect(dialog.getByRole('button', { name: 'Add note' })).toBeDisabled();
   await save('Watch the gate.');
   await expect(add).toBeFocused();
+  await expect(hex.getByRole('button', { name: 'Explore hex' })).toBeVisible();
   await expect(note).toContainText('Watch the gate.');
   await note.locator('summary').press('Enter');
   await page.keyboard.press('Tab');
