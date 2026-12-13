@@ -2381,7 +2381,7 @@
     }
     #campaign-workspace {
       --mobile-map-height: calc(
-        100svh - (var(--panel-bar-size) + 1px) * var(--visible-panel-count, 2)
+        100dvh - (var(--panel-bar-size) + 1px) * var(--visible-panel-count, 2)
       );
 
       display: flex;
@@ -2751,7 +2751,7 @@
     position: fixed;
     inset: 0;
     width: 100%;
-    height: 100svh;
+    height: 100dvh;
     display: block;
     background: var(--c-surface);
     z-index: var(--z-overlay);

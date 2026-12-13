@@ -2,8 +2,8 @@ import { hexAddress } from '../generation/hex.js';
 import { discoveryReferences, visibleDiscoveries } from '../application/exploration-records.js';
 
 export const discoveryLabels = {
-  animal: 'Animal',
-  monster: 'Monster',
+  animal: 'Animals',
+  monster: 'Monsters',
   people: 'People',
   location: 'Location',
   item: 'Item',

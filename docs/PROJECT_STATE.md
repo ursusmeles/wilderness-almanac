@@ -152,8 +152,10 @@ Hex and party selections are exclusive. Hex selection shows Inspector and the
 persistent hex Journal panel; party selection shows one combined Party panel. Multiselect
 edits commit atomically with one Undo action. Party movement marks destinations
 visited without moving the camera. Find party explicitly focuses the token.
-Mobile panels begin closed below the map; desktop supports remembered sizing and
-folding. Unsaved forms guard navigation and selection changes.
+On mobile, the map reserves room for the tool headers, and expanded map fills
+the viewport. Both layouts follow changes in browser toolbar height. The
+Inspector and hex Journal start collapsed on mobile. Desktop supports remembered
+sizing and folding. Unsaved forms guard navigation and selection changes.
 
 Party Journal artwork derives from saved result text, including older entries
 without command metadata. The newest abstract and newest oracle entry across the
