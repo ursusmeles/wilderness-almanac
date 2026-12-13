@@ -1,4 +1,5 @@
 import { cloneTemplate } from './templates.js';
+import { revealUI } from './motion.js';
 
 const clamp = (value, min, max) => Math.min(max, Math.max(min, value));
 const MOBILE = '(max-width: 760px), (max-width: 1024px) and (max-height: 500px)';
@@ -303,8 +304,9 @@ export function createPanels(root, preferences, onChange) {
     setSize(side, '--panel-rows', rows);
     setPercent(mapHandle, mapPercent);
   }
-  function render() {
+  function render({ entering = false, changeInspector = false } = {}) {
     const ids = partyMode ? ['party'] : order();
+    const revealed = [];
     root.dataset.inspectorMode = partyMode ? 'party' : 'hex';
     root.dataset.panelRails = String(!mobile.matches && folded ? ids.length : 0);
     root.style.setProperty('--visible-panel-count', String(ids.length));
@@ -317,6 +319,8 @@ export function createPanels(root, preferences, onChange) {
     for (const id of ['inspector', 'tracker', 'party']) {
       const panel = panels[id],
         index = ids.indexOf(id);
+      const body = panel.querySelector('.hp-panel-body');
+      const wasHidden = panel.hidden || body.hidden;
       panel.hidden = index < 0;
       if (index < 0) continue;
       if (side.children[index] !== panel) side.insertBefore(panel, side.children[index]);
@@ -328,8 +332,9 @@ export function createPanels(root, preferences, onChange) {
       panel.classList.toggle('is-collapsed', closed);
       panel.style.setProperty('--panel-column', rail ? String(index + 1) : '1');
       panel.style.setProperty('--panel-row', rail ? '1' : String(index + 1));
-      const body = panel.querySelector('.hp-panel-body');
       body.hidden = closed || rail;
+      if (!body.hidden && (wasHidden || (changeInspector && id === 'inspector')))
+        revealed.push(body);
       const heading = panel.querySelector('h2');
       if (id === 'party') heading.classList.toggle('sr-only', !rail);
       const handle = handles[id];
@@ -364,6 +369,10 @@ export function createPanels(root, preferences, onChange) {
         : 'Side panels open; activate to fold',
     );
     applySizes();
+    // Reveal only content, after committing the final tracks. Leave continuous
+    // divider movements and the campaign's own entrance alone.
+    if (campaignId && !entering && !drag && !root.classList.contains('hp-map-expanded'))
+      for (const body of revealed) revealUI(body);
   }
   function measureOverview() {
     measurementFrame = undefined;
@@ -433,7 +442,7 @@ export function createPanels(root, preferences, onChange) {
     setMultiEdit(enabled) {
       if (multiEdit !== Boolean(enabled)) {
         multiEdit = Boolean(enabled);
-        render();
+        render({ changeInspector: true });
       }
     },
     setInspectorMode(mode) {
@@ -462,7 +471,7 @@ export function createPanels(root, preferences, onChange) {
       panelSplit = layout.panelSplit;
       mapSplit = layout.mapSplit;
       mobileCollapsed.inspector = mobileCollapsed.tracker = true;
-      render();
+      render({ entering: true });
     },
     inspectorVisible: () => !partyMode && visible('inspector'),
     journalVisible: () => !partyMode && !multiEdit && visible('tracker'),

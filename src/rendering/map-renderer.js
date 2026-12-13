@@ -134,7 +134,14 @@ export function createMapRenderer(
     return record ? (record.picker ??= createMapPicker([record.map.root])) : createMapPicker([]);
   }
   const party = onPartyMove
-    ? createPartyToken({ host, draw, onMove: onPartyMove, onSelect: onPartySelect, artStyle })
+    ? createPartyToken({
+        host,
+        draw,
+        onMove: onPartyMove,
+        onSelect: onPartySelect,
+        artStyle,
+        motionEnabled: () => renderer.domElement.dataset.motion === 'ambient',
+      })
     : null;
   const keyHints = onPartyMove ? createPartyKeyHints(host) : null;
   /** @type {string | undefined} */
@@ -190,7 +197,9 @@ export function createMapRenderer(
     cancelAnimationFrame(frame);
     frame = 0;
     if (disposed || suspended) return;
-    if (builds.tick?.(performance.now())) {
+    const now = performance.now();
+    const moving = controls.advanceFocus(now);
+    if (builds.tick?.(now)) {
       needsRender = true;
       daylight.sun.shadow.needsUpdate = true;
     }
@@ -211,6 +220,10 @@ export function createMapRenderer(
     party?.render(renderer, controls.camera);
     keyHints?.render(controls.camera);
     builds.afterRender?.(performance.now());
+    // The full grid stays until terrain settles. Retire only the slow-load
+    // caption and recovery link once the first mounted chunk has drawn.
+    if (loading?.hasAttribute('data-awaiting-terrain') && builds.active()?.map.root.children.length)
+      loading.dispatchEvent(new Event('terrainready'));
     if (
       loading &&
       !host.closest('[data-loading]') &&
@@ -218,7 +231,7 @@ export function createMapRenderer(
       renderer.domElement.dataset.renderState !== 'building'
     )
       loading.hidden = true;
-    if (builds.animating?.()) draw();
+    if (moving || builds.animating?.()) draw();
   }
   const ambientLoop = createAmbientLoop({
     renderer,

@@ -1,0 +1,192 @@
+@layer base {
+  textarea:focus-visible {
+    outline: var(--focus-width) solid var(--c-color-focus);
+    outline-offset: var(--focus-offset);
+  }
+
+  :where(input[type='text'], input[type='email'], select, textarea):focus {
+    border-color: var(--c-color-focus);
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    a:not(.icon-button) {
+      transition: var(--t-color);
+    }
+
+    :where(input[type='text'], input[type='email'], select, textarea) {
+      transition: border-color var(--d-fast) var(--ease-out-3);
+    }
+
+    :where(button, a.icon-button, .settings-toggle label, .palette-row) {
+      transition:
+        background-color var(--d-fast) var(--ease-out-3),
+        border-color var(--d-fast) var(--ease-out-3),
+        var(--t-color);
+    }
+  }
+}
+
+@layer exceptions {
+  .cc-feedback-label {
+    display: inline-grid;
+    justify-items: center;
+    min-width: 0;
+    overflow-wrap: anywhere;
+
+    &::before {
+      content: attr(data-reserve);
+      visibility: hidden;
+    }
+
+    &::before,
+    & > span {
+      grid-area: 1 / 1;
+      align-self: center;
+    }
+  }
+
+  @media (hover: hover) {
+    :is(button, a.icon-button):hover:not(
+        :disabled,
+        [aria-disabled='true'],
+        .campaign-icon-toggle,
+        .hp-party-reveal,
+        .hp-journal-mention,
+        .button
+      ) {
+      border-color: var(--button-hover-bg, var(--c-text-muted));
+      background-color: var(
+        --button-hover-bg,
+        color-mix(in oklab, var(--c-text) 8%, var(--c-surface))
+      );
+    }
+
+    :is(.menu-icon-button, .hp-seed-action, .hp-panel-button):hover:not(
+        :disabled,
+        [aria-disabled='true'],
+        .campaign-enter
+      ) {
+      color: var(--c-text);
+    }
+
+    :is(.campaign-delete, #delete-palette, [data-entry-action='delete']):hover:not(
+        :disabled,
+        [aria-disabled='true']
+      ) {
+      color: var(--c-error);
+      border-color: var(--c-error);
+    }
+
+    .settings-toggle label:hover:has(input:enabled:not(:checked)) {
+      background-color: color-mix(in oklab, var(--c-text) 8%, var(--c-surface));
+    }
+  }
+
+  button[role='switch'][aria-checked='true'] {
+    background-color: color-mix(in oklab, var(--c-accent) 10%, var(--c-surface));
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    /* Move the contents only. The border, focus outline and target stay put. */
+    :is(button:not(.button):has(> span), .icon-button, .settings-toggle label, #app-footer a) {
+      & > :is(svg, img, span) {
+        transition: translate var(--d-fast) var(--ease-out-3);
+      }
+
+      &:active:not(:disabled, [aria-disabled='true'], :has(input:disabled)) > :is(svg, img, span) {
+        translate: 0 1px;
+        transition-duration: var(--d-press);
+      }
+    }
+
+    /* Native buttons with unwrapped text have no child to translate. Redistribute
+       the same vertical inset on these buttons, including after a label update. */
+    button:not(
+      :has(> span),
+      .icon-button,
+      .hp-journal-mention,
+      .hp-party-reveal,
+      .campaign-icon-toggle
+    ) {
+      --press-inset: 1px;
+      --press-duration: var(--d-fast);
+      padding-block: var(--press-inset);
+      transition:
+        padding-block var(--press-duration) var(--ease-out-3),
+        background-color var(--d-fast) var(--ease-out-3),
+        border-color var(--d-fast) var(--ease-out-3),
+        var(--t-color);
+
+      &:is(.hp-hex-journal *, .hp-journal-actions *, .cc-footer *) {
+        --press-inset: var(--space-3xs);
+      }
+
+      &:active:not(:disabled, [aria-disabled='true']) {
+        --press-duration: var(--d-press);
+        padding-block: calc(var(--press-inset) + 1px) calc(var(--press-inset) - 1px);
+      }
+    }
+  }
+
+  [data-theme-changing]
+    :is(
+      button,
+      input,
+      select,
+      textarea,
+      a,
+      .settings-toggle label,
+      .palette-row,
+      #app-footer .button > span
+    ) {
+    transition: none;
+  }
+
+  /* The top dialog takes over the dim layer without animating it a second time. */
+  :root:has(dialog[data-nested][open]) dialog:not([data-nested])::backdrop,
+  dialog[data-nested]:not([open])::backdrop {
+    background: transparent;
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    .ui-tooltip:popover-open {
+      transition: var(--t-fade);
+    }
+
+    dialog[open] {
+      transition:
+        opacity var(--d-surface) var(--ease-out-3),
+        translate var(--d-surface) var(--ease-out-3);
+    }
+
+    dialog[open]:not([data-nested])::backdrop {
+      transition: opacity var(--d-surface) var(--ease-out-3);
+    }
+
+    @starting-style {
+      .ui-tooltip:popover-open,
+      dialog[open]:not([data-nested])::backdrop {
+        opacity: 0;
+      }
+
+      dialog[open] {
+        opacity: 0;
+        translate: 0 6px;
+      }
+    }
+
+    /* Native close and focus restoration are immediate. Retain the pixels only
+       where the browser can keep them in the top layer through the fade. */
+    @supports (overlay: auto) and (transition-behavior: allow-discrete) {
+      dialog:not([open], [data-instant-close]),
+      dialog:not([open], [data-instant-close], [data-nested])::backdrop {
+        opacity: 0;
+        pointer-events: none;
+        transition:
+          opacity var(--d-fast) linear,
+          display var(--d-fast) allow-discrete,
+          overlay var(--d-fast) allow-discrete;
+      }
+    }
+  }
+}

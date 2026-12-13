@@ -81,6 +81,8 @@ test('icon refresh cycles prepared previews and wraps without loading WebGL on t
   expect(seen.size).toBe(count);
   await expect(image).toHaveAttribute('data-hex-key', first);
   await next.click();
+  // The old artwork remains visible until its replacement has decoded.
+  await expect(image).not.toHaveAttribute('data-hex-key', first);
   const chosen = await image.getAttribute('data-hex-key');
   const requests = [];
   page.on('request', (request) => requests.push(request.url()));

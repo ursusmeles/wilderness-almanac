@@ -1,3 +1,4 @@
+import { revealUI } from './ui/motion.js';
 import { prepareMap } from './generation/presentation.js';
 import { createMapConsole } from './ui/map-console.js';
 import { createFogViewer } from './application/fog-view.js';
@@ -18,6 +19,10 @@ import { observeDeferredMapWork } from './ui/deferred-map-work.js';
 import { prepareCampaignEntry } from './ui/prepare-campaign-entry.js';
 import { describeHex, shortCoordinates } from './ui/map-link.js';
 import { campaignIconCandidates } from './application/campaign-records.js';
+
+function hexCount(count, qualifier = '') {
+  return `${count} ${qualifier}${count === 1 ? 'hex' : 'hexes'}`;
+}
 
 // One workspace per page. Campaign state and all map tools stay behind entry.
 export function createCampaignWorkspace({
@@ -62,8 +67,6 @@ export function createCampaignWorkspace({
   let mapView;
   let disposed = false;
   let iconCacheRevision = 0;
-  let partyInspectorSignature = '';
-  let inspectorPreviewIdentity = [];
   const deferredMapWork = observeDeferredMapWork(root, element('scene'), () => {
     syncParty();
     refreshPanels();
@@ -146,6 +149,7 @@ export function createCampaignWorkspace({
 
   function suspend() {
     deferredMapWork.clear();
+    partyButtonSource = undefined;
     iconCacheRevision++;
     renderer?.suspend();
   }
@@ -181,7 +185,10 @@ export function createCampaignWorkspace({
     root.dataset.mapName = world.name;
     root.dataset.seed = campaign.seed;
     root.dataset.hexCount = String(world.cells.length);
-    mapConsole.reset(`${world.cells.length} hexes · ${world.regions.length} regions`);
+    const regions = world.regions.length;
+    mapConsole.reset(
+      `${hexCount(world.cells.length)} · ${regions} ${regions === 1 ? 'region' : 'regions'}`,
+    );
     scheduleCampaignIcons();
   }
 
@@ -358,6 +365,7 @@ export function createCampaignWorkspace({
     }
   }
 
+  let partyButtonSource;
   function syncPartyButton() {
     const { campaign } = session.snapshot();
     const { partyToken, colors, artStyle } = campaign;
@@ -374,9 +382,24 @@ export function createCampaignWorkspace({
         }),
       syncPartyButton,
     );
-    if (src && image.getAttribute('src') !== src) image.src = src;
-    image.hidden = !src;
-    button.querySelector('svg').toggleAttribute('hidden', Boolean(src));
+    if (src === partyButtonSource && (src || image.hidden)) return;
+    partyButtonSource = src;
+    const fallback = button.querySelector('svg');
+    image.hidden = true;
+    fallback.removeAttribute('hidden');
+    if (!src) return;
+    image.src = src;
+    image.decode().then(
+      () => {
+        if (partyButtonSource !== src || disposed || root.hidden) return;
+        image.hidden = false;
+        fallback.setAttribute('hidden', '');
+        revealUI(image);
+      },
+      () => {
+        if (partyButtonSource === src) partyButtonSource = undefined;
+      },
+    );
   }
 
   function paletteId(colors, name) {
@@ -486,14 +509,6 @@ export function createCampaignWorkspace({
     deferredMapWork.cancel('party-inspector');
     const { dressing, selected, campaign, canUndo } = state;
     if (state.partySelected) {
-      partyInspectorHost.querySelector('#hp-party-preview').hidden =
-        partyInspectorSignature !==
-        JSON.stringify([
-          campaign.partyToken.style,
-          campaign.colors.join(','),
-          campaign.partyToken.color ?? mapView.partyColor(campaign.colors),
-          campaign.artStyle,
-        ]);
       partyInspector?.update({ ...state, visibleWorld: displayView.world });
       return;
     }
@@ -516,11 +531,6 @@ export function createCampaignWorkspace({
     if (!cell || !dressing || !layout) return;
     const edit = campaign.hexEdits?.cells[selected];
     const tile = displayView.layout.find((entry) => entry.key === selected);
-    singleInspectorHost.querySelector('#hp-hex-preview').hidden = ![
-      tile,
-      colors.join(','),
-      campaign.artStyle,
-    ].every((value, index) => value === inspectorPreviewIdentity[index]);
     inspector?.update({
       world: displayView.world,
       cell,
@@ -627,39 +637,36 @@ export function createCampaignWorkspace({
           renderer.select(session.snapshot().selected, { notify: false });
           syncSelection();
           updateInspector();
-          mapConsole.notify(`${session.snapshot().selectedKeys.length} visited hexes selected`);
+          mapConsole.notify(
+            `${hexCount(session.snapshot().selectedKeys.length, 'visited ')} selected`,
+          );
         },
         'Selecting…',
       ),
     preview: (party, colors, color) => {
       const artStyle = session.snapshot()?.campaign.artStyle;
       const identity = [party.style, colors.join(','), color, artStyle];
-      const src = deferredMapWork.preview(
+      return deferredMapWork.preview(
         'party-inspector',
         identity,
         (signal) => mapView.partyPreview(party, colors, color, artStyle, { signal }),
         () => partyInspector.refreshPreview(),
       );
-      partyInspectorHost.querySelector('#hp-party-preview').hidden = !src;
-      if (src) partyInspectorSignature = JSON.stringify(identity);
-      return src;
     },
     colorFor: (colors) => mapView.partyColor(colors),
     visible: panels.partyVisible,
   });
   inspector = createHexInspector(singleInspectorHost, {
-    visible: panels.inspectorVisible,
+    visible: () => !singleInspectorHost.hidden && panels.inspectorVisible(),
     preview: (tile, colors) => {
       const artStyle = session.snapshot()?.campaign.artStyle;
       const identity = [tile, colors.join(','), artStyle];
-      const src = deferredMapWork.preview(
+      return deferredMapWork.preview(
         'hex-inspector',
         identity,
         (signal) => mapView.tilePreview(tile, colors, { artStyle, signal }),
         () => inspector.refreshPreview(),
       );
-      if (src) inspectorPreviewIdentity = identity;
-      return src;
     },
     onApply: (patch, button) => mapAction.run(button, () => handleAction(session.apply(patch))),
     onVisit: (event) =>
@@ -699,7 +706,7 @@ export function createCampaignWorkspace({
           session.selectAll();
           syncSelection();
           updateInspector();
-          mapConsole.notify(`${session.snapshot().selectedKeys.length} hexes selected`);
+          mapConsole.notify(`${hexCount(session.snapshot().selectedKeys.length)} selected`);
         },
         'Selecting…',
       ),

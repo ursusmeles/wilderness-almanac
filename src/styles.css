@@ -4,6 +4,8 @@
 @import './styles/tokens.css' layer(tokens);
 @import './styles/app-tokens.css' layer(tokens);
 @import './styles/landing-footer.css' layer(blocks);
+@import './styles/save-feedback.css' layer(blocks);
+@import './styles/motion.css';
 
 @font-face {
   font-family: 'Geist Sans';
@@ -88,17 +90,6 @@
     align-items: center;
     justify-content: center;
     gap: var(--space-2xs);
-    transition:
-      scale var(--d-fast) var(--ease-circ-out),
-      background-color var(--d-fast),
-      border-color var(--d-fast),
-      color var(--d-fast);
-    &:active:not(:disabled, [aria-disabled='true']) {
-      scale: var(--button-press-scale);
-    }
-    &:hover:not(:disabled, [aria-disabled='true']) {
-      border-color: var(--c-text-muted);
-    }
     &:disabled {
       cursor: default;
       opacity: var(--disabled-opacity);
@@ -123,7 +114,7 @@
     }
     & p {
       color: var(--c-text-muted);
-      font-size: var(--text-control);
+      font-size: var(--text-body);
     }
   }
 }
@@ -193,14 +184,6 @@
     color: var(--c-text);
     margin-inline: calc(-1 * var(--panel-margin));
     margin-block-end: calc(-1 * var(--panel-margin));
-    & button {
-      &:hover:not(:disabled) {
-        background-color: var(
-          --button-hover-bg,
-          color-mix(in oklab, var(--c-surface) 85%, var(--c-text))
-        );
-      }
-    }
     & .save-warning {
       margin-top: var(--space-xs);
     }
@@ -283,6 +266,21 @@
       color: var(--campaign-card-bg);
     }
   }
+  :is(
+    #campaign-count,
+    .campaign-metadata dd,
+    .campaign-seed,
+    .hp-metadata,
+    .hp-hex-distances dd,
+    #hp-message,
+    .hp-journal-divider,
+    .hp-journal-count,
+    .cc-slider output,
+    #cc-seed,
+    #hp-selection
+  ) {
+    font-variant-numeric: tabular-nums;
+  }
   .campaign-toolbar {
     --cluster-gap: var(--space-s);
     flex-wrap: nowrap;
@@ -340,7 +338,7 @@
     border: var(--b-thin) var(--c-border);
     border-radius: var(--r-medium);
     color: var(--c-text-muted);
-    font: var(--text-control)/1 var(--f-display);
+    font: var(--metadata-font);
   }
   .menu-button {
     gap: var(--space-2xs);
@@ -354,10 +352,6 @@
     background: var(--c-accent);
     color: var(--c-color-on-accent);
     border-color: var(--c-accent);
-    &:hover:not(:disabled, [aria-disabled='true']) {
-      background: var(--button-hover-bg);
-      border-color: var(--button-hover-bg);
-    }
   }
   #settings-dialog {
     --dialog-width: 30rem;
@@ -425,16 +419,12 @@
       display: grid;
       place-items: center;
       min-width: 0;
-      min-height: 0;
+      min-height: var(--control-compact-size);
       padding: var(--space-3xs) var(--space-2xs);
       border-inline-end: var(--b-thin) var(--c-border);
       font: var(--control-font);
       text-align: center;
       cursor: pointer;
-      transition:
-        scale var(--d-fast) var(--ease-circ-out),
-        background-color var(--d-fast),
-        color var(--d-fast);
       &:first-child {
         border-start-start-radius: var(--r-medium);
         border-end-start-radius: var(--r-medium);
@@ -481,6 +471,16 @@
     margin: 0 0 var(--space-xs);
     --stack-gap: var(--space-xs);
   }
+  @media (prefers-reduced-motion: no-preference) {
+    .campaign-card {
+      transition: border-color var(--d-fast) var(--ease-out-3);
+    }
+  }
+  @media (hover: hover) {
+    .campaign-card:hover {
+      border-color: var(--c-text-muted);
+    }
+  }
   .campaign-card {
     --campaign-icon-size: 9.25rem;
     display: grid;
@@ -512,6 +512,9 @@
     background: var(--c-surface);
     & img {
       display: block;
+      position: absolute;
+      inset: 0;
+      background: var(--c-surface);
       width: 100%;
       height: 100%;
       object-fit: cover;
@@ -589,7 +592,7 @@
       border-radius: var(--r-small);
       background: transparent;
       font: var(--f-regular) var(--text-title)/var(--lh-medium) var(--f-display);
-      letter-spacing: -0.035em;
+      letter-spacing: -0.02em;
       text-overflow: ellipsis;
       &:is(:hover, :focus) {
         border-bottom-color: var(--c-border);
@@ -613,29 +616,51 @@
     }
   }
   .campaign-metadata {
-    display: flex;
-    flex-wrap: wrap;
-    gap: var(--space-xs) var(--space-m);
+    display: grid;
+    grid-template-columns: 1.35fr 0.75fr 2fr 1.15fr;
+    max-width: 36.25rem;
+    gap: var(--space-xs);
+    @media (max-width: 56rem) {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: var(--space-2xs) var(--space-xs);
+    }
     margin: 0 0 var(--space-xs);
     font-size: var(--text-control);
     & dt {
       color: var(--c-text-muted);
-      font-size: var(--text-control);
+      line-height: var(--lh-medium);
       margin-bottom: var(--space-3xs);
     }
     & dd {
       overflow-wrap: anywhere;
-      font: var(--text-control)/var(--lh-reading) var(--f-display);
+      font: var(--metadata-font);
     }
     & .campaign-ratio dd {
       min-inline-size: min(9ch, 100%);
     }
     @media (max-width: 640px) {
       grid-area: meta;
-      display: grid;
-      grid-template-columns: repeat(2, minmax(0, 1fr));
-      gap: var(--space-2xs) var(--space-xs);
       margin: 0;
+    }
+  }
+  .campaign-palette-field {
+    position: relative;
+    min-width: 0;
+  }
+  .campaign-chips {
+    display: inline-flex;
+    gap: 2px;
+    vertical-align: -2px;
+    margin-inline-end: 6px;
+    & > span {
+      width: 6px;
+      height: 13px;
+      border: var(--b-thin) color-mix(in oklab, var(--c-text) 28%, transparent);
+    }
+    @media (max-width: 56rem) {
+      position: absolute;
+      inset-block-start: 1px;
+      inset-inline-start: 3.75em;
     }
   }
   .campaign-seed-row {
@@ -672,7 +697,7 @@
     min-width: 0;
     overflow: hidden;
     text-overflow: ellipsis;
-    font: var(--text-control)/var(--lh-reading) var(--f-display);
+    font: var(--metadata-font);
     margin-left: var(--space-3xs);
   }
   .campaign-actions {
@@ -765,8 +790,8 @@
     text-align: center;
     min-height: 1.5em;
     margin-top: var(--space-2xs);
-    color: var(--c-accent);
-    font: var(--text-control)/var(--lh-reading) var(--f-display);
+    color: var(--c-text-muted);
+    font: var(--metadata-font);
   }
   .campaign-preview {
     position: fixed;
@@ -780,13 +805,8 @@
     --dialog-width: 27.5rem;
     --dialog-padding: clamp(var(--space-m), 3vw, var(--space-l));
     box-shadow: var(--sh-medium);
-    &::backdrop {
-      background: var(--dialog-backdrop);
-      backdrop-filter: blur(4px);
-    }
     & h2 {
       margin: var(--space-s) 0 var(--space-xs);
-      letter-spacing: -0.03em;
     }
     & p {
       margin: 0 0 var(--space-m);
@@ -800,13 +820,14 @@
   }
   .dialog-eyebrow {
     color: var(--c-text-muted);
-    font: var(--text-control)/var(--lh-reading) var(--f-display);
+    font: var(--metadata-font);
   }
   .dialog-actions {
     --cluster-gap: var(--space-2xs);
     justify-content: end;
   }
   #palette-manager-dialog {
+    flex-direction: column;
     --dialog-width: 40rem;
     --dialog-padding: 0;
     max-height: calc(100dvh - var(--space-l));
@@ -817,10 +838,6 @@
     --dialog-width: 44rem;
     --dialog-padding: 0;
     max-height: calc(100dvh - var(--space-l));
-    &::backdrop {
-      background: var(--dialog-backdrop);
-      backdrop-filter: blur(4px);
-    }
     & .account-content {
       padding: var(--space-m);
       --stack-gap: var(--space-s);
@@ -866,6 +883,7 @@
     }
   }
   #create-campaign-dialog {
+    flex-direction: column;
     --cc-margin: clamp(var(--space-s), 2.5vmin, var(--space-l));
     --dialog-padding: 0;
     --dialog-width: calc(100vw - var(--cc-margin) * 2);
@@ -893,6 +911,16 @@
     }
     & #cc-title-name {
       color: var(--c-accent);
+    }
+    @media (max-width: 32rem) {
+      & h2 {
+        white-space: normal;
+        text-wrap: balance;
+      }
+      /* The editable name stays in the form. Keep the dialog title in full. */
+      & h2 > span {
+        display: none;
+      }
     }
   }
   .cc-body {
@@ -1112,7 +1140,6 @@
     border-bottom: var(--b-thin) var(--c-border);
     & h2 {
       margin: 0;
-      font: var(--f-regular) var(--text-body)/var(--lh-medium) var(--f-display);
     }
     & button {
       border-color: transparent;
@@ -1274,9 +1301,6 @@
     color: var(--c-on-danger);
     background: var(--c-error);
     border-color: var(--c-error);
-    &:hover:not(:disabled) {
-      border-color: var(--c-danger-hover);
-    }
   }
 
   #campaign-workspace {
@@ -1352,7 +1376,7 @@
     text-overflow: ellipsis;
     white-space: nowrap;
     font: var(--f-regular) var(--text-title)/var(--lh-medium) var(--f-display);
-    letter-spacing: 0.02em;
+    letter-spacing: -0.02em;
   }
   .hp-zooms {
     position: absolute;
@@ -1392,6 +1416,9 @@
     &:active {
       cursor: grabbing;
     }
+  }
+  [data-theme-changing] .campaign-card {
+    transition: none;
   }
   #campaign-workspace[data-loading]
     :is(
@@ -1434,6 +1461,28 @@
     padding: 0;
     pointer-events: none;
   }
+  #hp-loading .preparing-map {
+    position: absolute;
+    padding: var(--space-3xs) var(--space-2xs);
+    background: var(--c-surface);
+    border: var(--b-thin) var(--c-border);
+    border-radius: var(--r-medium);
+    color: var(--c-text);
+    font: var(--metadata-font);
+  }
+  #entry-recovery {
+    position: fixed;
+    inset-block-end: max(var(--space-l), env(safe-area-inset-bottom));
+    inset-inline-start: 50%;
+    translate: -50% 0;
+    z-index: var(--z-overlay);
+    padding: var(--space-s);
+    color: var(--c-color-link);
+    background: var(--c-surface);
+    border: var(--b-thin) var(--c-border);
+    border-radius: var(--r-medium);
+    box-shadow: var(--sh-small);
+  }
   .hp-map-skeleton {
     width: 100%;
     height: 100%;
@@ -1472,7 +1521,7 @@
     & output {
       grid-column: 2;
       justify-self: end;
-      font-family: var(--f-display);
+      font: var(--metadata-font);
       min-height: 1.4em;
       min-width: 0;
       max-width: min(20rem, 100%);
@@ -1630,7 +1679,7 @@
     border-bottom: var(--b-thin) var(--c-border);
     & h2 {
       margin: 0;
-      font: var(--f-regular) var(--text-subtitle)/var(--lh-medium) var(--f-display);
+      font: var(--f-medium) var(--text-subtitle)/var(--lh-medium) var(--f-body);
     }
   }
   .hp-panel-resize,
@@ -1750,7 +1799,7 @@
       border-radius: var(--r-medium);
       color: var(--c-text);
       background: color-mix(in oklab, var(--c-text) 6%, var(--c-surface));
-      font: var(--f-regular) var(--text-control)/var(--lh-reading) var(--f-display);
+      font: var(--metadata-font);
       text-align: center;
     }
   }
@@ -1836,16 +1885,11 @@
     opacity: 0;
     pointer-events: none;
     & button {
-      --icon-button-size: calc(var(--icon-small) + var(--space-2xs));
+      --icon-button-size: var(--control-compact-size);
       --icon-size: var(--icon-small);
       color: var(--c-text-muted);
       background: transparent;
       border-color: transparent;
-    }
-    @media (pointer: coarse) {
-      & button {
-        --icon-button-size: var(--control-size);
-      }
     }
   }
   .hp-journal-empty,
@@ -1862,7 +1906,7 @@
     }
   }
   .hp-journal-help-symbol {
-    color: var(--c-accent);
+    color: var(--c-text);
     font-family: var(--f-display);
   }
   .hp-journal-divider {
@@ -1871,7 +1915,7 @@
     gap: var(--space-2xs);
     padding-block: var(--space-2xs);
     color: var(--c-text-muted);
-    font: var(--f-regular) var(--text-control)/var(--lh-medium) var(--f-display);
+    font: var(--metadata-font);
     &::before,
     &::after {
       content: '';
@@ -1944,7 +1988,7 @@
       border-radius: var(--r-medium);
       color: var(--c-text);
       background: var(--c-surface);
-      font: var(--control-font);
+      font: var(--text-body)/var(--lh-reading) var(--f-body);
       &:disabled {
         cursor: not-allowed;
         border-style: dashed;
@@ -1972,7 +2016,7 @@
     top: var(--space-3xs);
     right: var(--space-2xs);
     color: var(--c-text-muted);
-    font-size: var(--text-control);
+    font: var(--metadata-font);
     background: var(--c-surface);
     pointer-events: none;
   }
@@ -2046,7 +2090,7 @@
     padding-inline: var(--space-2xs);
   }
   .hp-party-overview {
-    --party-pin-size: var(--icon-small);
+    --party-pin-size: var(--control-compact-size);
     display: grid;
     grid-template-columns: calc(2 * var(--control-compact-size) + 3 * var(--space-3xs)) minmax(
         0,
@@ -2080,7 +2124,6 @@
     font: var(--f-regular) var(--text-heading)/var(--lh-medium) var(--f-display);
   }
   .hp-party-overview .hp-hex-distances {
-    gap: 0;
     margin: 0;
     & > div {
       display: grid;
@@ -2142,6 +2185,30 @@
     margin-block: var(--space-2xs);
   }
   .hp-hex-preview-frame {
+    position: relative;
+    &:has(img[hidden])::before {
+      content: '';
+      position: absolute;
+      inset: 20% 12%;
+      background: color-mix(in oklab, var(--c-text-muted) 30%, transparent);
+      clip-path: polygon(
+        25% 0,
+        75% 0,
+        100% 50%,
+        75% 100%,
+        25% 100%,
+        0 50%,
+        25% 0,
+        25.5% 1.5%,
+        1.5% 50%,
+        25.5% 98.5%,
+        74.5% 98.5%,
+        98.5% 50%,
+        74.5% 1.5%,
+        25.5% 1.5%
+      );
+      pointer-events: none;
+    }
     width: 100%;
     aspect-ratio: 1;
     overflow: hidden;
@@ -2161,8 +2228,8 @@
     overflow-wrap: anywhere;
     text-wrap: balance;
   }
-  .hp-pixel {
-    font: var(--f-regular) var(--text-control)/var(--lh-reading) var(--f-display);
+  .hp-metadata {
+    font: var(--metadata-font);
     color: var(--c-text-muted);
   }
   .hp-inspector-content {
@@ -2174,7 +2241,7 @@
     & h3 {
       margin: 0;
       color: var(--c-text);
-      font-size: var(--text-heading);
+      font: var(--metadata-font);
     }
   }
   .hp-hex-fields {
@@ -2210,8 +2277,7 @@
     margin: var(--space-3xs) 0 0;
     min-height: var(--icon-size);
     color: var(--c-text);
-    font-family: var(--f-display);
-    line-height: var(--lh-reading);
+    font: var(--metadata-font);
   }
   .hp-road-exits {
     display: grid;
@@ -2305,7 +2371,7 @@
   }
   .hp-hex-distances {
     display: grid;
-    gap: 0;
+    gap: var(--space-3xs);
     margin: var(--space-2xs) 0 0;
     & div {
       display: flex;
@@ -2318,7 +2384,7 @@
       color: var(--c-text-muted);
     }
     & dd {
-      font: var(--f-regular) var(--text-control)/var(--lh-medium) var(--f-display);
+      font: var(--control-font);
       text-align: right;
     }
   }
@@ -2553,12 +2619,6 @@
       outline-offset: var(--focus-offset);
       z-index: var(--z-raised);
     }
-    &:hover:has(input:enabled:not(:checked)) {
-      background: color-mix(in oklab, var(--c-text) 8%, var(--c-surface));
-    }
-    &:active:has(input:enabled) {
-      scale: var(--button-press-scale);
-    }
     &:has(input:disabled) {
       cursor: default;
       opacity: var(--disabled-opacity);
@@ -2584,7 +2644,6 @@
   }
   #create-campaign-dialog[open] {
     display: flex;
-    flex-direction: column;
   }
   #hp-message[data-kind='error'] {
     color: var(--c-error);
@@ -2594,7 +2653,6 @@
   }
   #palette-manager-dialog[open] {
     display: flex;
-    flex-direction: column;
   }
   .campaign-message[data-kind='error'] {
     color: var(--c-error);
@@ -2633,13 +2691,6 @@
     :is(.campaign-icon-toggle, .hp-party-reveal):hover:not(:disabled) {
       box-shadow: inset 0 0 0 2px var(--c-text);
     }
-    :is(.menu-icon-button, .hp-seed-action, .hp-panel-button):hover:not(
-        :disabled,
-        [aria-disabled='true']
-      ) {
-      background: color-mix(in oklab, var(--c-surface) 80%, var(--c-text));
-      color: var(--c-text);
-    }
   }
   :is(.new-campaign, .campaign-enter, .hp-working)[aria-busy='true'] {
     position: relative;
@@ -2654,39 +2705,32 @@
       width: 35%;
       height: 2px;
       background: var(--c-accent);
-      animation: campaign-loading var(--loading-duration) linear infinite;
+      animation: campaign-loading var(--loading-duration) linear var(--d-surface) infinite backwards;
     }
   }
   :root[data-view-direction] {
     --view-sign: 1;
-    &::view-transition-group(root) {
-      animation-duration: var(--d-normal);
+    &::view-transition {
+      pointer-events: none;
     }
-    &::view-transition-old(root),
-    &::view-transition-new(root) {
-      animation-duration: var(--d-normal);
-      animation-fill-mode: both;
-      mix-blend-mode: normal;
+    &::view-transition-group(root) {
+      animation-duration: var(--d-surface);
     }
     &::view-transition-old(root) {
-      animation-name: view-exit;
-      animation-timing-function: var(--ease-circ-in);
+      animation: none;
+      mix-blend-mode: normal;
     }
     &::view-transition-new(root) {
-      animation-name: view-enter;
-      animation-timing-function: var(--ease-circ-out);
+      animation: view-enter var(--d-surface) var(--ease-out-3) both;
+      mix-blend-mode: normal;
     }
   }
   :root[data-view-direction='back'] {
     --view-sign: -1;
   }
   @media (prefers-reduced-motion: reduce) {
-    button {
-      --button-press-scale: 1;
-      transition: none;
-    }
     :is(.new-campaign, .campaign-enter, .hp-working)[aria-busy='true']::after {
-      animation: none;
+      animation: busy-line 0s var(--d-surface) backwards;
       width: 100%;
     }
     :root[data-view-direction]::view-transition-old(root),
@@ -2701,6 +2745,20 @@
   .hp-journal-suggestions [role='option'][aria-selected='true'] {
     background: color-mix(in oklab, var(--c-accent) 16%, var(--c-surface));
     color: var(--c-text);
+  }
+  [data-copy-confirmed] svg {
+    color: var(--c-accent);
+    & use {
+      display: none;
+    }
+  }
+  .hp-journal-entry-controls:has([data-copy-confirmed]) {
+    opacity: 1;
+  }
+  .is-action-complete
+    .hp-journal-entry-controls:has([data-copy-confirmed])
+    button:not([data-copy-confirmed]) {
+    opacity: 0;
   }
   .hp-journal-entry:not(.is-action-complete):focus-within {
     background: color-mix(in oklab, var(--c-text) 4%, var(--c-surface));
@@ -2747,7 +2805,7 @@
     }
   }
   #hp-hex-form:not(.is-editing) select {
-    font-family: var(--f-display);
+    font: var(--metadata-font);
     opacity: 1;
     appearance: none;
     border-color: transparent;
@@ -2825,6 +2883,11 @@
   }
 }
 
+@keyframes busy-line {
+  from {
+    opacity: 0;
+  }
+}
 @keyframes campaign-loading {
   from {
     transform: translateX(-100%);
@@ -2833,13 +2896,9 @@
     transform: translateX(290%);
   }
 }
-@keyframes view-exit {
-  to {
-    transform: translateX(calc(-100% * var(--view-sign)));
-  }
-}
 @keyframes view-enter {
   from {
-    transform: translateX(calc(100% * var(--view-sign)));
+    opacity: 0;
+    transform: translateX(calc(10px * var(--view-sign)));
   }
 }

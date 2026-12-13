@@ -13,6 +13,11 @@
     }
   }
 
+  .hp-hex-period {
+    font: var(--metadata-font);
+    font-variant-numeric: tabular-nums;
+  }
+
   .hp-hex-toolbar {
     justify-content: space-between;
     & details {
@@ -63,6 +68,7 @@
   }
 
   .hp-discovery-list {
+    container: discoveries / inline-size;
     display: grid;
     gap: var(--space-xs);
     padding: 0;
@@ -99,16 +105,23 @@
     font-size: var(--text-control);
   }
 
-  .hp-hex-journal .hp-discovery-list {
-    gap: var(--space-2xs);
-    & li {
-      border-top: var(--b-thin) var(--c-border);
-      padding-top: var(--space-3xs);
+  .hp-discovery-list li > p,
+  .hp-hex-note > p {
+    margin-top: var(--space-3xs);
+  }
+
+  @container discoveries (min-width: 24rem) {
+    .hp-discovery-list li > :is(p, .hp-discovery-links) {
+      padding-inline-start: calc(var(--icon-small) + var(--space-3xs));
     }
   }
 
+  .hp-hex-journal .hp-discovery-list {
+    margin-top: var(--space-xs);
+  }
+
   .hp-hex-note {
-    margin-top: var(--space-2xs);
+    margin-top: var(--space-xs);
     padding-inline-start: var(--space-xs);
     border-inline-start: var(--b-thick) var(--c-border);
   }

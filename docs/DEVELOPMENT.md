@@ -186,11 +186,13 @@ Campaign entry commits the workspace loading shell before importing the renderer
 or generating the world. The shell applies the incoming campaign's palette before
 painting, then restores panel sizing and the campaign title,
 conceals retained canvas/details without collapsing their boxes, and paints before
-synchronous preparation starts. A static inline SVG hex grid fills the map box;
-CSS supplies its theme color and the status label remains available to screen
-readers. The map has three layers: its CSS background, the SVG grid, and a
-permanently transparent WebGL canvas. Arriving terrain covers the grid; the
-renderer hides the remaining grid after drawing the settled map. No opacity
+synchronous preparation starts. A static inline SVG hex grid fills the map box.
+The screen-reader status becomes a visible “Preparing map…” after 800 ms.
+After eight seconds without terrain, a native Back to campaigns link outside
+the inert workspace lets the user leave even during an unresolved import.
+The first terrain draw signals `terrainready` to clear both timers and the
+visible feedback. The grid remains below the permanently transparent WebGL
+canvas until the renderer draws the settled map. No opacity
 mode switch or additional observer is needed. The CSS background matches the
 campaign's palette, lighting and UI scheme before the renderer loads; UI and
 renderer share the numeric night tint. It needs neither renderer imports nor WebGL, and the shell restores its
@@ -236,11 +238,34 @@ Matching tile objects can share results across Inspector and gallery.
 Fog projections have separate identities. Back and replacement requests
 cancel stale results, including unfinished readbacks.
 
+Check the campaign, artwork identity and current selection again after image
+decode. Library covers retain the tower fallback or the matching decoded image
+until the replacement is ready. Inspector and party slots keep their dimensions
+while waiting. Clear an obsolete image immediately when selection or visibility
+changes. Creation keeps the last valid preview on input changes and failed
+refreshes, with a stale label or Retry. Only a matching preview can be reused.
+
 Only the preview renderer preserves its drawing buffer. A WebGL fence lets
 the page yield while GPU work completes. Canvas blob encoding and FileReader
 produce the same PNG data URLs as the existing thumbnail cache. Export
 snapshots remain synchronous. The party icon uses its CSS width with
 the renderer's pixel ratio and keeps its SVG fallback until ready.
+
+## Interface feedback
+
+The view transition commits layout once. Never await decorative completion
+before accepting input. Back restores the library scroll offset and originating
+card. Direct entry skips the transition. Use `ui/motion.js` for cancellable
+reveals and `ui/copy-feedback.js` for the transient check after a successful
+copy. Release busy controls even if the user left before the promise resolved.
+
+Mark foreground actions busy immediately. The local progress line waits 180 ms.
+`ui/save-status.js` measures the entire pending local write queue, showing
+Saving… after 800 ms without resetting the timer on each edit. Keep failures
+independent for campaigns and preferences. Retry and download remain available
+when local persistence fails. Account transfers are explicit. Only describe a
+local copy as saved after its writes have settled successfully, and distinguish
+it from a confirmed account response.
 
 ## Journal updates
 

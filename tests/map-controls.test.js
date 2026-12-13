@@ -26,6 +26,7 @@ function fixture(t, party, touchMultiSelect = true) {
     disconnect() {}
   };
   const host = Object.assign(new EventTarget(), {
+    ownerDocument: new EventTarget(),
     clientWidth: 400,
     clientHeight: 400,
     getBoundingClientRect: () => ({
@@ -54,6 +55,7 @@ function fixture(t, party, touchMultiSelect = true) {
     { key: '0,0', top: 0.5, g: mesh },
     { key: '1,0', top: 0.5, g: neighbour },
   ];
+  const dataset = { motion: 'ambient' };
   const controls = createMapControls({
     host,
     scene,
@@ -64,7 +66,7 @@ function fixture(t, party, touchMultiSelect = true) {
         size.set(width, height);
         sizes.push([width, height, style]);
       },
-      domElement: { style: { removeProperty() {} } },
+      domElement: { dataset, style: { removeProperty() {} } },
     },
     cells,
     materials: { line: material, hover: material },
@@ -94,6 +96,7 @@ function fixture(t, party, touchMultiSelect = true) {
     globalThis.cancelAnimationFrame = originalCancel;
   });
   return {
+    dataset,
     selections,
     hovers,
     host,
@@ -401,6 +404,61 @@ test('explicit focus centres an elevated hex and zooms closer without changing s
   assert.equal(controls.focus('missing'), false);
   assert.ok(controls.camera.position.equals(position));
   assert.equal(controls.camera.zoom, 12);
+});
+
+test('Find party eases toward the same framing as immediate focus and honours motion changes', (t) => {
+  const { controls, dataset, frames, flushFrame } = fixture(t);
+  const { camera } = controls;
+  const options = { hexesWide: 9 / 1.2 ** 3, animate: true };
+  controls.zoom(0.7);
+  const target = new THREE.Vector3(3, 0.5, 0);
+  const before = target.clone().project(camera);
+  const distance = (point) => Math.hypot(point.x, point.y);
+  controls.focus('1,0', options);
+  assert.equal(camera.zoom, 0.7);
+  assert.equal(controls.advanceFocus(performance.now() + 110), true);
+  const halfway = target.clone().project(camera);
+  assert.ok(distance(halfway) > 0 && distance(halfway) < distance(before) / 2);
+  const partialZoom = camera.zoom;
+  assert.equal(controls.advanceFocus(performance.now() + 220), false);
+  assert.ok(distance(target.clone().project(camera)) < 1e-10);
+  assert.ok(camera.zoom > partialZoom && partialZoom > 0.7);
+  const finalZoom = camera.zoom;
+  flushFrame();
+  controls.focus('1,0', options);
+  assert.equal(frames.size, 0, 'already at the target');
+
+  controls.zoom(0.7);
+  controls.pan(1, 0);
+  controls.focus('1,0', options);
+  dataset.motion = 'still';
+  assert.equal(controls.advanceFocus(performance.now()), false);
+  assert.equal(camera.zoom, finalZoom);
+  controls.zoom(0.7);
+  controls.focus('1,0', options);
+  assert.equal(camera.zoom, finalZoom, 'still mode reaches the target without a frame');
+});
+
+test('input, another selection and suspension stop Find party at the displayed pose', (t) => {
+  const { controls, host } = fixture(t);
+  const { camera } = controls;
+  for (const interrupt of [
+    ...['pointerdown', 'keydown', 'wheel'].map(
+      (type) => () => host.ownerDocument.dispatchEvent(new Event(type)),
+    ),
+    () => controls.select('0,0'),
+    () => controls.cancelInteraction(),
+  ]) {
+    controls.refresh({ resetView: true });
+    controls.focus('1,0', { hexesWide: 2, animate: true });
+    assert.equal(controls.advanceFocus(performance.now() + 60), true);
+    const position = camera.position.clone();
+    const zoom = camera.zoom;
+    interrupt();
+    assert.equal(controls.advanceFocus(performance.now() + 300), false);
+    assert.ok(camera.position.equals(position));
+    assert.equal(camera.zoom, zoom);
+  }
 });
 
 test('touch hold adds an unselected hex once while keeping the previous selection', (t) => {

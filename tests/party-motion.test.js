@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import { createPartyToken, partyNudgeAngle } from '../src/rendering/party-token.js';
 
-function fixture(t, reduced = false) {
+function fixture(t, reduced = false, motionEnabled) {
   const originals = Object.fromEntries(
     ['document', 'matchMedia', 'requestAnimationFrame', 'cancelAnimationFrame'].map((key) => [
       key,
@@ -29,7 +29,12 @@ function fixture(t, reduced = false) {
     }),
   };
   const moves = [];
-  const token = createPartyToken({ host, draw() {}, onMove: (key) => moves.push(key) });
+  const token = createPartyToken({
+    host,
+    draw() {},
+    onMove: (key) => moves.push(key),
+    motionEnabled,
+  });
   token.set({ key: '0,0', style: 'warden', color: '#00ffff' }, [
     { key: '0,0', top: 0, g: new THREE.Group() },
   ]);
@@ -103,7 +108,24 @@ test('drag release retains its drop and placement callback', (t) => {
   token.end(destination, () => '0,0');
   tick(performance.now() + 10);
   assert.ok(root.position.y > initialY + 0.2);
+  tick(performance.now() + 180);
+  assert.equal(root.position.y, initialY);
   assert.deepEqual(moves, ['0,0']);
+});
+
+test('Movement Off grounds drag releases while preserving the original click nudge', (t) => {
+  const { token, root, camera, event, tick } = fixture(t, false, () => false);
+  const initial = root.position.clone();
+  assert.equal(token.start(event, camera), true);
+  const destination = { ...event, clientX: event.clientX + 25 };
+  token.move(destination, camera);
+  token.end(destination, () => '0,0');
+  assert.ok(root.position.equals(initial));
+  assert.equal(token.start(event, camera), true);
+  token.end(event, () => assert.fail('a click must not move'));
+  tick(performance.now() + 112);
+  assert.ok(Math.hypot(root.rotation.x, root.rotation.z) > 0.08);
+  assert.ok(root.position.equals(initial));
 });
 
 test('reduced motion leaves a clicked piece upright and grounded', (t) => {

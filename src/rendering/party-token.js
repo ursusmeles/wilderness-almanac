@@ -15,7 +15,14 @@ export function partyNudgeAngle(progress) {
 }
 
 // A separately rendered piece shares the map camera, but never moves it.
-export function createPartyToken({ host, draw, onMove, onSelect, artStyle = 'low-poly' }) {
+export function createPartyToken({
+  host,
+  draw,
+  onMove,
+  onSelect,
+  artStyle = 'low-poly',
+  motionEnabled = () => true,
+}) {
   const scene = new THREE.Scene(),
     root = new THREE.Group();
   scene.add(root);
@@ -76,13 +83,11 @@ export function createPartyToken({ host, draw, onMove, onSelect, artStyle = 'low
     frame = 0;
     const dt = Math.min((time - lastTime) / 1000, 0.05);
     lastTime = time;
+    const animateDrag = motionEnabled() && !reduced.matches;
     if (!dragging) {
       root.position.copy(target);
       if (drop >= 0) {
-        const progress = Math.min(
-          1,
-          (time - drop) / [280, 360, 230][PARTY_STYLES.indexOf(state.style)],
-        );
+        const progress = animateDrag ? THREE.MathUtils.clamp((time - drop) / 180, 0, 1) : 1;
         root.position.y += 0.38 * (1 - progress) ** 2;
         if (progress === 1) drop = -1;
       }
@@ -93,10 +98,10 @@ export function createPartyToken({ host, draw, onMove, onSelect, artStyle = 'low
       root.rotation.x = screenRight.z * angle;
       root.rotation.z = -screenRight.x * angle;
       if (progress === 1) nudge = -1;
-    } else {
-      root.rotation.x = THREE.MathUtils.damp(root.rotation.x, reduced.matches ? 0 : leanX, 14, dt);
-      root.rotation.z = THREE.MathUtils.damp(root.rotation.z, reduced.matches ? 0 : leanZ, 14, dt);
-    }
+    } else if (animateDrag) {
+      root.rotation.x = THREE.MathUtils.damp(root.rotation.x, leanX, 14, dt);
+      root.rotation.z = THREE.MathUtils.damp(root.rotation.z, leanZ, 14, dt);
+    } else root.rotation.set(0, 0, 0);
     leanX *= 0.85;
     leanZ *= 0.85;
     draw();
@@ -115,7 +120,7 @@ export function createPartyToken({ host, draw, onMove, onSelect, artStyle = 'low
     host.style.removeProperty('cursor');
     if (!state) return;
     target.copy(position(state.key));
-    drop = reduced.matches || !fall ? -1 : performance.now();
+    drop = reduced.matches || !motionEnabled() || !fall ? -1 : performance.now();
     if (drop < 0) {
       root.position.copy(target);
       root.rotation.set(0, 0, 0);

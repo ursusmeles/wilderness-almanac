@@ -12,9 +12,31 @@ The Wilderness Almanac app consumes the portable CSS foundations established in 
 
 The shared fluid spacing replaces the old fixed names: 4/8/12/16/24/32px correspond to `--space-3xs`, `--space-2xs`, `--space-xs`, `--space-s`, `--space-m` and `--space-l`. These are contextual mappings, not fixed pixel aliases. Use larger steps or pairs only where the layout calls for them. Icons, touch targets, panel bounds, resize interaction thresholds and stable map viewport rules retain independent dimensions. The app’s `--panel-margin` uses shared `--space-3xs-2xs` (4–8px), setting both desktop viewport margins and gaps between panels. Mobile edges remain flush.
 
-Approved app type roles stay at 0.75/0.875/1/1.25/1.5rem (12/14/16/20/24px with a default root). Controls and compact headings use shared 1.25 leading; reading text uses the app's 1.5 leading. Geist Sans and Geist Pixel Square retain their existing local files and licenses. The wordmark retains its optical proportions, tracking and line spacing.
+## Type and interaction
 
-Controls, cards, panels and dialogs use the shared medium radius (2px), including controls that are square on the website. Deliberate round indicators, hex shapes and thumbnail corners retain their roles. Thin/thick borders, focus, shadows, disabled opacity and animation timing use shared tokens. Button pressing retains the app's 0.95 scale. Stacking tokens apply within existing isolated contexts; native dialogs and tooltip popovers keep their browser top-layer behaviour.
+The app uses local Geist Pixel Square and Geist Sans. The wordmark retains its optical proportions, tracking and line spacing. Sizes below describe the rem tokens at the default root size.
+
+| Role                                        | Face and weight               | Size / line height |
+| ------------------------------------------- | ----------------------------- | ------------------ |
+| Dialog and campaign titles                  | Pixel Square 400              | 24 / 30 px         |
+| Narrow campaign titles, hex and party names | Pixel Square 400              | 20 / 25 px         |
+| Panel headings                              | Sans 500                      | 16 / 20 px         |
+| Prose, instructions and Journal text        | Sans 400                      | 14 / 21 px         |
+| Controls and secondary labels               | Sans 500 and 400 respectively | 12 / 15 px         |
+| Metadata, dates and counts                  | Sans 500 with tabular numbers | 12 / 18 px         |
+
+Campaign names use −0.02em tracking in the library and workspace. Keep distances aligned right and reserve the cover slot while artwork decodes. Three 6 × 13 px swatches supplement the palette name. On phones the swatches sit next to the label. Standard and compact controls use 40 and 32 px targets respectively, increasing to 44 px on touch.
+
+Controls, cards, panels and dialogs use the shared medium radius (2px). Deliberate round indicators, hex shapes and thumbnail corners retain their roles. Thin/thick borders, focus, shadows, disabled opacity and animation timing use shared tokens. Stacking tokens apply within isolated contexts. Native dialogs and tooltip popovers keep their browser top-layer behaviour.
+
+Use `src/styles/motion.css` for control and dialog states and `src/ui/motion.js` for short effects triggered by content changes. Arrivals use `--ease-out-3`. Keep focus rings, layout changes, camera gestures and selection immediate.
+
+- `--d-press` (80 ms) moves button contents down 1 px inside a stationary target. Suggestion menus dismiss in the same interval.
+- `--d-fast` (120 ms) covers release, hover, artwork, newly revealed content and menu entry from 4 px. A successful copy shows a check in the icon slot for 1.5 seconds.
+- `--d-surface` (180 ms) introduces dialogs from 6 px below and incoming views from 10 px along the navigation direction. Nested dialogs share one dim layer. Native close restores focus immediately, with a 120 ms fade where supported.
+- `--d-normal` (220 ms) fades the edited Journal row's 8% accent tint. Explicit Find party uses the same duration in the map render loop.
+
+System reduced motion skips decorative effects. Movement controls map effects independently. The party token's existing 400 ms nudge retains its own reduced-motion check. Theme changes suppress intermediate control colours.
 
 ## UI schemes and map independence
 

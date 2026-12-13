@@ -12,8 +12,10 @@ import {
 import { campaignWeek } from '../application/party-token.js';
 import { periodEvent, timeIncrementLabels } from '../application/campaign-time.js';
 import { copyText } from './map-link.js';
+import { confirmCopy } from './copy-feedback.js';
 import { renderDiscoveryList } from './discovery-list.js';
 import { journalWindow, reconcileRows } from './journal-rows.js';
+import { animateUI, revealUI, tintUI } from './motion.js';
 
 // Span offsets refer to saved plain text. Kbd nodes are derived, never stored HTML.
 function diceSpans(entry) {
@@ -119,12 +121,21 @@ export function createPartyJournal(
   const el = (name) => host.querySelector(`#hp-journal-${name}`);
   const section = host.querySelector('.hp-journal'),
     input = el('input'),
+    suggestions = el('suggestions'),
     log = el('log'),
     entriesHost = el('entries'),
     header = host.querySelector('.hp-journal-pagination');
   const listeners = new AbortController();
   const listen = (target, type, callback) =>
     target.addEventListener(type, callback, { signal: listeners.signal });
+  const empty = document.createElement('p');
+  const emptyMessage = document.createElement('span');
+  const write = document.createElement('button');
+  empty.className = 'hp-journal-empty cluster';
+  write.type = 'button';
+  write.textContent = 'Write a note';
+  listen(write, 'click', () => input.focus());
+  empty.append(emptyMessage, write);
   const drafts = new Map();
   const artworkOverrides = new Map();
   let state,
@@ -148,6 +159,7 @@ export function createPartyJournal(
     previousText = '',
     options = [],
     active = 0,
+    closingSuggestions,
     match;
   const showing = () => state && state.partySelected !== false && visible();
   const future = () => viewedWeek > currentWeek;
@@ -181,12 +193,39 @@ export function createPartyJournal(
         (button.dataset.journalCommand === '/explore' && viewedWeek !== currentWeek);
     input.setCustomValidity(length > JOURNAL_LIMIT ? 'Use up to 300 characters.' : '');
   }
-  function closeSuggestions() {
+  function closeSuggestions(immediate = false) {
     options = [];
     match = undefined;
-    el('suggestions').hidden = true;
     input.setAttribute('aria-expanded', 'false');
     input.removeAttribute('aria-activedescendant');
+    if (suggestions.hidden) return;
+    if (immediate || !showing()) {
+      closingSuggestions?.cancel();
+      closingSuggestions = undefined;
+      suggestions.hidden = true;
+      return;
+    }
+    if (closingSuggestions) return;
+    const exit = animateUI(
+      suggestions,
+      [{ opacity: getComputedStyle(suggestions).opacity }, { opacity: 0 }],
+      '--d-press',
+      'linear',
+    );
+    if (!exit) {
+      suggestions.hidden = true;
+      return;
+    }
+    // Dismiss immediately for keyboard and pointer input. A quick new query
+    // can reuse this list without a stale exit hiding it a moment later.
+    suggestions.inert = true;
+    closingSuggestions = exit;
+    const finish = () => {
+      if (closingSuggestions !== exit) return;
+      closingSuggestions = undefined;
+      suggestions.hidden = true;
+    };
+    exit.finished.then(finish, finish);
   }
   function saveDraft() {
     if (campaignId) drafts.set(draftKey(), { text: input.value, mentions, editingId, beforeEdit });
@@ -197,7 +236,7 @@ export function createPartyJournal(
     mentions = draft?.mentions ?? [];
     editingId = draft?.editingId ?? null;
     beforeEdit = draft?.beforeEdit ?? null;
-    closeSuggestions();
+    closeSuggestions(true);
     error();
     count();
   }
@@ -234,21 +273,35 @@ export function createPartyJournal(
     renderSuggestions();
   }
   function renderSuggestions() {
-    el('suggestions').replaceChildren(
-      ...options.map((option, index) => {
-        const node = document.createElement('div');
+    closingSuggestions?.cancel();
+    closingSuggestions = undefined;
+    suggestions.inert = false;
+    while (suggestions.childElementCount > options.length) suggestions.lastElementChild.remove();
+    options.forEach((option, index) => {
+      let node = suggestions.children[index];
+      if (!node) {
+        node = document.createElement('div');
         node.id = `hp-journal-option-${index}`;
         node.setAttribute('role', 'option');
-        node.setAttribute('aria-selected', String(index === active));
-        node.textContent = `${option.label}${option.description ? ` · ${option.description}` : ''}${option.visited ? ' · visited' : ''}${index === active ? ' · Tab ↹' : ''}`;
         node.dataset.index = index;
-        return node;
-      }),
-    );
-    el('suggestions').hidden = false;
+        suggestions.append(node);
+      }
+      const selected = String(index === active);
+      if (node.getAttribute('aria-selected') !== selected)
+        node.setAttribute('aria-selected', selected);
+      const text = `${option.label}${option.description ? ` · ${option.description}` : ''}${option.visited ? ' · visited' : ''}${index === active ? ' · Tab ↹' : ''}`;
+      if (node.textContent !== text) node.textContent = text;
+    });
+    if (suggestions.hidden) {
+      suggestions.hidden = false;
+      animateUI(suggestions, [
+        { opacity: 0, transform: 'translateY(4px)' },
+        { opacity: 1, transform: 'none' },
+      ]);
+    }
     input.setAttribute('aria-expanded', 'true');
     input.setAttribute('aria-activedescendant', `hp-journal-option-${active}`);
-    el('suggestions').children[active]?.scrollIntoView({ block: 'nearest' });
+    suggestions.children[active]?.scrollIntoView({ block: 'nearest', behavior: 'instant' });
   }
   function accept(index = active) {
     const option = options[index];
@@ -313,8 +366,10 @@ export function createPartyJournal(
       !event.shiftKey
     ) {
       event.preventDefault();
-      if (event.key === 'Escape') closeSuggestions();
-      else if (event.key === 'Tab' || event.key === 'Enter') accept();
+      if (event.key === 'Escape') {
+        event.stopPropagation();
+        closeSuggestions();
+      } else if (event.key === 'Tab' || event.key === 'Enter') accept();
       else {
         active = (active + (event.key === 'ArrowDown' ? 1 : -1) + options.length) % options.length;
         renderSuggestions();
@@ -327,8 +382,8 @@ export function createPartyJournal(
       submit(input.value, mentions, true);
     }
   });
-  listen(input, 'blur', closeSuggestions);
-  listen(el('suggestions'), 'pointerdown', (event) => {
+  listen(input, 'blur', () => closeSuggestions());
+  listen(suggestions, 'pointerdown', (event) => {
     const option = event.target.closest('[data-index]');
     if (option) {
       event.preventDefault();
@@ -526,10 +581,8 @@ export function createPartyJournal(
     }
     refreshDiscoveries = refreshMentions = false;
     if (!next && !entries.length) {
-      const node = document.createElement('p');
-      node.className = 'hp-journal-empty';
-      node.textContent = 'Your party’s story begins here.';
-      nodes.push(node);
+      emptyMessage.textContent = `No entries for this ${unit}.`;
+      nodes.push(empty);
     }
     if (!next && helpWeek === viewedWeek)
       nodes.push(entryNode({ kind: 'help', text: helpText(), mentions: [] }, true));
@@ -550,10 +603,12 @@ export function createPartyJournal(
     if (!state || isBusy()) return;
     const week = Math.min(currentWeek + 1, Math.max(1, Number(value)));
     if (!Number.isSafeInteger(week)) return;
+    const changed = viewedWeek !== week;
     saveDraft();
     viewedWeek = week;
     restoreDraft();
     paint('reset', revealId);
+    if (changed) revealUI(future() ? el('new-week') : entriesHost);
     el('announcement').textContent = `${time().label} ${viewedWeek}`;
   }
   for (const button of host.querySelectorAll('[data-week-page]'))
@@ -665,13 +720,21 @@ export function createPartyJournal(
             : entry.kind === 'explore'
               ? content.innerText
               : content.textContent;
+        if (button.hasAttribute('aria-busy')) return;
+        button.setAttribute('aria-busy', 'true');
         try {
           await copyText(text);
+          if (!showing() || !entriesHost.contains(row)) return;
+          confirmCopy(button);
+          if (!row.contains(document.activeElement)) return;
           error();
           el('announcement').textContent = 'Journal entry copied';
           if (event.detail) deactivate(id, event);
         } catch {
-          error('The entry could not be copied. Select its text and copy it manually.');
+          if (showing() && entriesHost.contains(row))
+            error('The entry could not be copied. Select its text and copy it manually.');
+        } finally {
+          button.removeAttribute('aria-busy');
         }
         return;
       }
@@ -870,8 +933,28 @@ export function createPartyJournal(
     if (editingId !== null && !journal?.some((entry) => entry.id === editingId)) cancelEdit();
     paint(changedCampaign || (changedPeriod && viewedWeek === currentWeek) ? 'reset' : undefined);
   }
+  function showJournalChange(previous, previousRows) {
+    if (!showing() || previous.campaign.id !== campaignId || previousRows === rows) return;
+    const before = previous.campaign.journal;
+    if (!journal?.length || journal === before) return;
+    // Entry IDs are monotonic. Pagination, artwork disclosure changes and
+    // returning to a hidden journal must never replay a saved result.
+    const latest = journal.at(-1);
+    if (latest.id > (before?.at(-1)?.id ?? 0)) {
+      const row = rows.get(latest.id);
+      if (row) (latest.kind === 'note' ? tintUI : revealUI)(row.node);
+    } else if (journal.length === before?.length) {
+      for (const [id, row] of rows) {
+        const prior = previousRows.get(id)?.entry;
+        if (prior && prior.text !== row.entry.text)
+          (row.entry.kind === 'note' ? tintUI : revealUI)(row.node);
+      }
+    }
+  }
   return {
     update(next) {
+      const previous = showing() ? state : null;
+      const previousRows = rows;
       refreshDiscoveries ||=
         next.campaign.exploration !== state?.campaign.exploration ||
         next.visibility !== state?.visibility ||
@@ -886,6 +969,7 @@ export function createPartyJournal(
       const hidden = next.partySelected === false;
       if (section.hidden !== hidden) section.hidden = hidden;
       reveal();
+      if (previous) showJournalChange(previous, previousRows);
     },
     reveal,
     showWeek(week) {
@@ -893,6 +977,7 @@ export function createPartyJournal(
       log.scrollIntoView({ block: 'nearest' });
     },
     dispose() {
+      closeSuggestions(true);
       listeners.abort();
       resize.disconnect();
     },

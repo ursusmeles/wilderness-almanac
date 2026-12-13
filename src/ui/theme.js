@@ -19,6 +19,7 @@ export function createUITheme({ storage, onChange }) {
 
   function apply() {
     const scheme = preference;
+    if (root.dataset.theme !== scheme) changingTheme(root);
     root.dataset.theme = scheme;
     const meta = document.querySelector('meta[name="theme-color"]');
     if (meta) meta.content = meta.dataset[scheme];
@@ -69,4 +70,23 @@ export function createUITheme({ storage, onChange }) {
     choose,
     dispose: () => listeners.abort(),
   };
+}
+
+// A palette swap must reach the controls and their backgrounds on the same paint.
+const themeFrames = new WeakMap();
+export function changingTheme(root) {
+  cancelAnimationFrame(themeFrames.get(root));
+  root.dataset.themeChanging = '';
+  themeFrames.set(
+    root,
+    requestAnimationFrame(() => {
+      themeFrames.set(
+        root,
+        requestAnimationFrame(() => {
+          delete root.dataset.themeChanging;
+          themeFrames.delete(root);
+        }),
+      );
+    }),
+  );
 }

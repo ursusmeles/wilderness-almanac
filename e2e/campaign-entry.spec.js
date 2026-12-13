@@ -41,8 +41,11 @@ test('direct campaign URLs start in the workspace rather than flashing the libra
     await requested.promise;
     await expect(page.locator('#campaign-workspace')).toBeVisible();
     await expect(page.locator('#campaign-workspace')).toHaveAttribute('aria-busy', 'true');
-    await expect(page.locator('#hp-loading')).toHaveText('Loading campaign map…');
+    await expect(page.locator('#hp-loading > span')).toHaveText(
+      /^(Loading campaign map|Preparing map)…$/,
+    );
     await expect(page.locator('#hp-loading svg')).toBeVisible();
+    await expect(page.getByText('Preparing map…', { exact: true })).toBeVisible();
     await expect(page.locator('#campaign-menu')).toBeHidden();
   } finally {
     script.resolve();
@@ -50,6 +53,8 @@ test('direct campaign URLs start in the workspace rather than flashing the libra
   }
   await expect(page.locator('#hp-scene canvas')).toBeVisible();
   await expect(page.locator('#campaign-workspace')).not.toHaveAttribute('inert');
+  await expect(page.locator('.preparing-map')).toHaveCount(0);
+  await expect(page.locator('#entry-recovery')).toBeHidden();
   await page.reload();
   await expect(page.locator('#hp-scene canvas')).toBeVisible();
   await expect(page.locator('#campaign-menu')).toBeHidden();
@@ -90,7 +95,9 @@ test('existing campaign paints a sized workspace before its map module loads', a
     await expect(page.locator('#campaign-menu')).toBeHidden();
     await expect(workspace).toHaveAttribute('aria-busy', 'true');
     await expect(workspace.getByText('Test campaign', { exact: true })).toBeVisible();
-    await expect(page.locator('#hp-loading')).toHaveText('Loading campaign map…');
+    await expect(page.locator('#hp-loading > span')).toHaveText(
+      /^(Loading campaign map|Preparing map)…$/,
+    );
     await expect(page.locator('#hp-loading svg')).toBeVisible();
     await expect(page.locator('#hp-scene canvas')).toHaveCount(0);
     const projection = await page.locator('.hp-map-skeleton').evaluate((element) => {
@@ -168,7 +175,9 @@ test('existing campaign paints a sized workspace before its map module loads', a
   });
   try {
     await page.getByRole('button', { name: 'Enter Test campaign', exact: true }).click();
-    await expect(page.locator('#hp-loading')).toHaveText('Loading campaign map…');
+    await expect(page.locator('#hp-loading > span')).toHaveText(
+      /^(Loading campaign map|Preparing map)…$/,
+    );
     await expect(page.locator('#hp-loading svg')).toBeVisible();
     await expect(page.locator('#campaign-menu')).toBeHidden();
     await expect(page.locator('#hp-scene canvas')).toHaveCount(1);

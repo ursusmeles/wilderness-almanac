@@ -1,4 +1,4 @@
-import { openDialog } from './dialog-focus.js';
+import { afterDialogFade, openDialog } from './dialog-focus.js';
 import { afterPaint } from './view-navigation.js';
 import { PREFERENCE_NAMES as preferenceNames } from '../generation/world-preferences.js';
 import { createCampaign } from '../application/campaign-records.js';
@@ -30,6 +30,8 @@ export function createCampaignCreator({
   const artStyle = () => artInput.querySelector('input:checked').value;
   const generateButton = el('generate');
   const createButton = el('create');
+  const generateLabel = generateButton.querySelector('.cc-feedback-label > span');
+  const createLabel = createButton.querySelector('.cc-feedback-label > span');
   const status = el('preview-status');
   const listeners = new AbortController();
   const listen = (target, type, handler) =>
@@ -37,6 +39,7 @@ export function createCampaignCreator({
   let draft;
   let renderer;
   let revision = 0;
+  let statusTimer;
   const previewObserver = new MutationObserver(syncPreviewStatus);
 
   const preferences = () =>
@@ -52,19 +55,57 @@ export function createCampaignCreator({
   const seedValid = () => Boolean(seedInput.value.trim()) && seedInput.value.length <= 128;
 
   function feedback(text, error = false) {
+    clearTimeout(statusTimer);
+    status.hidden = false;
     if (status.textContent !== text) status.textContent = text;
     status.dataset.kind = error ? 'error' : 'status';
   }
 
+  // The button acknowledges a request immediately. Only longer jobs need
+  // another message over the preview. Keep the same deadline across stages.
+  function progress(text) {
+    if (status.dataset.kind !== 'pending') {
+      status.dataset.kind = 'pending';
+      status.hidden = true;
+      statusTimer = setTimeout(() => {
+        status.hidden = false;
+      }, 800);
+    }
+    if (status.textContent !== text) status.textContent = text;
+  }
+
+  function previewFailed() {
+    draft.needsGeneration = draft.failed = true;
+    feedback('Couldn’t generate preview.', true);
+    sync();
+  }
+
+  // A failed renderer can no longer vouch for the map on screen. Recover
+  // the last completed layout once, never the incomplete replacement.
+  function recoverPreview() {
+    const previous = draft.lastReady;
+    draft.preview = draft.lastReady = undefined;
+    releasePreview();
+    if (previous) {
+      try {
+        paintPreview(draft.view, previous);
+        draft.preview = previous;
+        if (!draft.nameEdited) nameInput.value = previous.world.name;
+      } catch {
+        releasePreview();
+      }
+    }
+    previewFailed();
+  }
+
   function syncPreviewStatus() {
-    if (!draft || draft.busy || draft.needsGeneration || status.dataset.kind === 'error') return;
+    if (!draft || draft.busy) return;
     const state = el('scene').querySelector('canvas')?.dataset.renderState;
-    if (state === 'error') {
-      draft.needsGeneration = true;
-      releasePreview();
-      feedback('Could not prepare the preview. Try generating it again.', true);
-      sync();
-    } else feedback(state === 'ready' ? 'Preview ready.' : 'Building preview…');
+    if (state === 'error') return recoverPreview();
+    if (state === 'ready') draft.lastReady = draft.preview;
+    if (draft.needsGeneration || draft.createFailed) return;
+    if (state === 'ready') feedback('Preview ready.');
+    else progress('Building preview…');
   }
 
   function sync() {
@@ -85,8 +126,11 @@ export function createCampaignCreator({
     el('restore').disabled = busy;
     generateButton.classList.toggle('hp-working', busy && !creating);
     createButton.classList.toggle('hp-working', creating);
-    generateButton.querySelector('span').textContent =
-      busy && !creating ? 'Generating…' : 'Generate preview';
+    const generateText =
+      busy && !creating ? 'Generating…' : draft.failed ? 'Retry' : 'Generate preview';
+    if (generateLabel.textContent !== generateText) generateLabel.textContent = generateText;
+    if (draft.failed) generateButton.setAttribute('aria-describedby', status.id);
+    else generateButton.removeAttribute('aria-describedby');
     delete generateButton.dataset.tooltip;
     delete createButton.dataset.tooltip;
     if (!busy && !seedValid()) generateButton.dataset.tooltip = 'Enter a seed';
@@ -96,7 +140,8 @@ export function createCampaignCreator({
     else if (!busy && !nameInput.value.trim())
       createButton.dataset.tooltip = 'Enter a campaign name';
     createButton.setAttribute('aria-describedby', 'cc-preview-status');
-    createButton.textContent = creating ? 'Creating campaign…' : 'Create campaign';
+    const createText = creating ? 'Creating campaign…' : 'Create campaign';
+    if (createLabel.textContent !== createText) createLabel.textContent = createText;
     for (const [button, working] of [
       [generateButton, busy && !creating],
       [createButton, creating],
@@ -109,12 +154,18 @@ export function createCampaignCreator({
     el('title-name').textContent = nameInput.value.trim() || 'New campaign';
   }
 
-  function changedGeneration() {
+  function matchesPreview() {
     const world = draft.preview?.world;
-    draft.needsGeneration =
-      !world ||
-      seedInput.value.trim() !== world.seed ||
-      preferenceNames.some((name) => Number(el(name).value) !== world.preferences[name]);
+    return (
+      world &&
+      seedInput.value.trim() === world.seed &&
+      preferenceNames.every((name) => Number(el(name).value) === world.preferences[name])
+    );
+  }
+
+  function changedGeneration() {
+    draft.failed = draft.createFailed = false;
+    draft.needsGeneration = !matchesPreview();
     if (draft.needsGeneration) feedback('Preview needs updating.');
     else syncPreviewStatus();
     sync();
@@ -146,15 +197,28 @@ export function createCampaignCreator({
     previewObserver.disconnect();
     renderer?.dispose();
     renderer = undefined;
+    delete el('scene').dataset.seed;
   }
 
   function close() {
     revision++;
-    expand(false);
-    releasePreview();
+    clearTimeout(statusTimer);
+    previewObserver.disconnect();
+    const instant = draft?.creating || listeners.signal.aborted;
+    dialog.toggleAttribute('data-instant-close', instant);
     discardDialog.close();
     dialog.close();
     draft = undefined;
+    if (instant) releasePreview();
+    else if (renderer) {
+      // Stop work at native close. Retain the last frame for the exit only.
+      const retiring = renderer;
+      retiring.pauseBuild();
+      retiring.setMotion(false);
+      afterDialogFade(dialog, () => {
+        if (renderer === retiring) releasePreview();
+      });
+    }
   }
 
   function requestClose() {
@@ -213,14 +277,15 @@ export function createCampaignCreator({
   }
 
   async function generate(initial = false) {
-    if (!draft || draft.busy) return;
+    if (!draft || draft.busy || (!initial && generateButton.disabled)) return;
     if (!seedValid()) {
       seedInput.reportValidity();
       return;
     }
     const current = ++revision;
     draft.busy = true;
-    feedback('Generating map…');
+    draft.failed = draft.createFailed = false;
+    progress('Generating…');
     sync();
     try {
       await afterPaint();
@@ -234,19 +299,19 @@ export function createCampaignCreator({
         ),
       ]);
       if (current !== revision || !draft) return;
-      paintPreview(view, preview);
+      try {
+        paintPreview(view, preview);
+      } catch {
+        return recoverPreview();
+      }
       draft.preview = preview;
       draft.view = view;
       seedInput.value = preview.world.seed;
       if (!draft.nameEdited) nameInput.value = preview.world.name;
       draft.needsGeneration = false;
       if (initial) draft.initial = snapshot();
-      feedback('Building preview…');
-    } catch (error) {
-      if (current === revision && draft) {
-        draft.needsGeneration = true;
-        feedback(`Could not prepare the preview. ${error.message}`, true);
-      }
+    } catch {
+      if (current === revision && draft) previewFailed();
     } finally {
       if (current === revision && draft) {
         draft.busy = false;
@@ -286,7 +351,6 @@ export function createCampaignCreator({
     for (const name of preferenceNames) el(name).value = '0';
     updateSliders();
     changedGeneration();
-    feedback('Preferences reset.');
   });
   listen(paletteInput, 'change', () => {
     renderer?.setPalette(library.get(paletteInput.value).colors);
@@ -296,7 +360,11 @@ export function createCampaignCreator({
   listen(artInput, 'change', () => {
     if (!draft || draft.busy) return;
     if (draft.preview) {
-      paintPreview(draft.view, draft.preview, { preserveFraming: true });
+      try {
+        paintPreview(draft.view, draft.preview, { preserveFraming: true });
+      } catch {
+        return recoverPreview();
+      }
       syncPreviewStatus();
     }
     sync();
@@ -305,11 +373,10 @@ export function createCampaignCreator({
   listen(el('restore'), 'click', () => {
     const settings = draft.preview.world;
     seedInput.value = settings.seed;
+    if (!draft.nameEdited) nameInput.value = settings.name;
     for (const name of preferenceNames) el(name).value = String(settings.preferences[name]);
     updateSliders();
-    draft.needsGeneration = false;
-    feedback('Preview settings restored.');
-    sync();
+    changedGeneration();
   });
   listen(el('zoom-in'), 'click', () => renderer?.zoom(1.2));
   listen(el('zoom-out'), 'click', () => renderer?.zoom(1 / 1.2));
@@ -341,6 +408,7 @@ export function createCampaignCreator({
   });
   listen(createButton, 'click', async () => {
     if (!draft || createButton.disabled) return;
+    if (!matchesPreview()) return changedGeneration();
     const palette = library.get(paletteInput.value);
     const campaign = createCampaign(
       draft.preview.world,
@@ -353,6 +421,8 @@ export function createCampaignCreator({
     campaign.name = nameInput.value.trim();
     campaign.nameEdited = draft.nameEdited;
     draft.busy = draft.creating = true;
+    draft.createFailed = false;
+    progress('Creating campaign…');
     sync();
     const current = draft;
     const resume = renderer?.pauseBuild?.();
@@ -364,6 +434,7 @@ export function createCampaignCreator({
     } catch (error) {
       if (draft !== current) return;
       resume?.();
+      draft.createFailed = true;
       feedback(`Could not open the campaign. ${error.message}`, true);
     } finally {
       if (draft === current) {
@@ -380,6 +451,10 @@ export function createCampaignCreator({
     },
     open() {
       if (dialog.open || draft?.creating || listeners.signal.aborted) return;
+      releasePreview();
+      dialog.removeAttribute('data-instant-close');
+      delete status.dataset.kind;
+      status.hidden = true;
       seedInput.value = freshSeed();
       nameInput.value = 'New campaign';
       paletteInput.replaceChildren(

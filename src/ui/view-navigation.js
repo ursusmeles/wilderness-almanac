@@ -20,10 +20,14 @@ export function createViewNavigation(menu, workspace) {
   let menuScroll = 0;
   /** @type {HTMLElement | undefined} */
   let menuOrigin;
-  const clear = () => {
-    menu.inert = workspace.inert = false;
+  // A slow decorative snapshot must never hold focus or block the next input.
+  const interrupt = () => transition?.skipTransition();
+  function endTransition() {
+    transition = undefined;
     delete document.documentElement.dataset.viewDirection;
-  };
+    for (const type of ['pointerdown', 'keydown', 'wheel'])
+      document.removeEventListener(type, interrupt, true);
+  }
   /**
    * @param {'forward' | 'back'} direction
    * @param {() => void} prepare
@@ -32,6 +36,8 @@ export function createViewNavigation(menu, workspace) {
    */
   async function show(direction, prepare, load, origin) {
     if (disposed) return false;
+    interrupt();
+    endTransition();
     const forward = direction === 'forward';
     const outgoing = forward ? menu : workspace;
     const incoming = forward ? workspace : menu;
@@ -75,31 +81,42 @@ export function createViewNavigation(menu, workspace) {
       ) {
         document.documentElement.dataset.viewDirection = direction;
         try {
-          transition = document.startViewTransition(commit);
+          const current = document.startViewTransition(commit);
+          transition = current;
+          for (const type of ['pointerdown', 'keydown', 'wheel'])
+            document.addEventListener(type, interrupt, { capture: true, passive: true });
+          const done = () => {
+            if (transition === current) endTransition();
+          };
+          current.finished.then(done, () => {
+            commit();
+            done();
+          });
         } catch {
+          endTransition();
           commit();
         }
       } else commit();
-      const animated = transition?.finished.catch(() => commit());
       await committedView;
       if (disposed) return false;
       if (load) {
         await afterPaint();
         if (disposed || (await load()) === false) return false;
       }
-      await animated;
       succeeded = !disposed;
       return succeeded;
     } finally {
-      if (!succeeded) transition?.skipTransition();
-      transition = undefined;
+      if (!succeeded) {
+        interrupt();
+        endTransition();
+      }
       if (!disposed) {
         if (!succeeded) {
           incoming.hidden = true;
           outgoing.hidden = false;
           window.scrollTo({ top: forward ? menuScroll : 0, behavior: 'instant' });
         }
-        clear();
+        menu.inert = workspace.inert = false;
         const visible = succeeded ? incoming : outgoing;
         const target =
           visible === menu
@@ -126,8 +143,9 @@ export function createViewNavigation(menu, workspace) {
     },
     dispose() {
       disposed = true;
-      transition?.skipTransition();
-      clear();
+      interrupt();
+      endTransition();
+      menu.inert = workspace.inert = false;
     },
   };
 }

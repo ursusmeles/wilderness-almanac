@@ -3,7 +3,7 @@ import { readMapLink } from './ui/map-link.js';
 import { createCampaign } from './application/campaign-records.js';
 import { palettes, paletteNames, DEFAULT_PALETTE } from './palette.js';
 import { campaignMapBackground, campaignUITheme } from './ui/campaign-theme.js';
-import { createUITheme } from './ui/theme.js';
+import { changingTheme, createUITheme } from './ui/theme.js';
 import { readUIPreferences, saveUIPreferences } from './ui/ui-preferences.js';
 import { createBrowserStore } from './persistence/browser-store.js';
 import { createSaveStatus } from './ui/save-status.js';
@@ -62,13 +62,20 @@ let defaultTimeOfDay = saved.defaultTimeOfDay ?? 'dawn';
 let defaultMapArtStyle = saved.defaultMapArtStyle ?? 'low-poly';
 let defaultTimeIncrement = saved.timeIncrement ?? 'week';
 let campaignHistory;
-const saveStatus = createSaveStatus(({ campaigns, preferences, message }) => {
-  document.getElementById('campaign-save-warning').hidden = !campaigns && !preferences;
-  document.getElementById('campaign-save-message').textContent = message;
-  element('save-warning').hidden = !campaigns && !preferences;
-  element('save-message').textContent = message;
-  element('download-unsaved').hidden = !campaigns;
-});
+const saveProgress = document.getElementById('save-progress');
+const saveStatus = createSaveStatus(
+  ({ campaigns, preferences, message }) => {
+    document.getElementById('campaign-save-warning').hidden = !campaigns && !preferences;
+    document.getElementById('campaign-save-message').textContent = message;
+    element('save-warning').hidden = !campaigns && !preferences;
+    element('save-message').textContent = message;
+    element('download-unsaved').hidden = !campaigns;
+  },
+  (saving) => {
+    saveProgress.hidden = !saving;
+    saveProgress.togglePopover?.(saving);
+  },
+);
 const listeners = new AbortController();
 const listen = (target, type, handler) =>
   target.addEventListener(type, handler, { signal: listeners.signal });
@@ -236,6 +243,7 @@ async function openCampaign(
 
 async function showMenu() {
   await navigation.show('back', () => {
+    loadingShell.clear();
     workspace?.leave();
     document.title = 'The Wilderness Almanac';
     campaignMenu.show();
@@ -246,6 +254,11 @@ function applyWorkspaceTheme() {
   const campaign = openingCampaign ?? workspace?.snapshot()?.campaign;
   const colors = campaign?.colors ?? initialColors;
   const { panel, ...roles } = campaignUITheme(colors, document.documentElement.dataset.theme);
+  if (
+    root.style.getPropertyValue('--hp-bg') !== roles.bg ||
+    root.style.getPropertyValue('--hp-text') !== roles.text
+  )
+    changingTheme(root);
   for (const [role, value] of Object.entries(roles)) root.style.setProperty(`--hp-${role}`, value);
   root.style.setProperty('--hp-panel-bg', panel);
   root.style.setProperty(
@@ -415,8 +428,8 @@ campaignHistory = createCampaignHistory({
 });
 /** Restore the library when startup does not resolve to a campaign. @returns {void} */
 function showInitialMenu() {
-  loadingShell.finish();
   root.hidden = true;
+  loadingShell.finish();
   root.inert = false;
   campaignMenu.show();
   document.title = 'The Wilderness Almanac';
@@ -473,12 +486,14 @@ if (import.meta.hot)
   import.meta.hot.dispose(() => {
     disposed = true;
     workspace?.dispose();
+    loadingShell.clear();
     navigation.dispose();
     campaignHistory.dispose();
     listeners.abort();
     controlTooltips.dispose();
     uiTheme.dispose();
     campaignMenu.dispose();
+    saveStatus.dispose();
     browserStore.close();
     campaignCreator.dispose();
     paletteManager.dispose();

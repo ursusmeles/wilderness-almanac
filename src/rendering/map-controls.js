@@ -5,6 +5,17 @@ import { combineOutlines, createOutlineCache } from './selection-outlines.js';
 import { fitPreviewCamera } from './preview-framing.js';
 import { createMapPicker } from './map-picking.js';
 
+const FOCUS_MS = 220;
+
+/** Match --ease-out-3: invert x = t²(0.9 + 0.1t), then evaluate y.
+ * @param {number} progress
+ */
+function focusEase(progress) {
+  let t = Math.sqrt(progress);
+  for (let i = 0; i < 3; i++) t = Math.sqrt(progress / (0.9 + 0.1 * t));
+  return t * t * (3 - 2 * t);
+}
+
 /**
  * Own camera navigation, selection rings and pointer lifetimes for a shared cell list.
  * @param {import('./map-renderer-types.js').ControlsOptions} options
@@ -86,6 +97,7 @@ export function createMapControls({
   }
   /** @param {string} key @param {import('./map-renderer-types.js').SelectionOptions} [options] */
   function choose(key, { notify = true, additive = false, fromMap = false } = {}) {
+    cancelFocus();
     cancelTap();
     cancelHover();
     lastTap = null;
@@ -177,6 +189,7 @@ export function createMapControls({
    */
   function changeZoom(factor, from, to = from) {
     if (!navigation) return false;
+    cancelFocus();
     const next = Math.min(12, Math.max(0.7, zoom * factor));
     if (from && to) {
       const rect = host.getBoundingClientRect();
@@ -202,6 +215,7 @@ export function createMapControls({
   function pan(horizontal, vertical) {
     if (!navigation) return false;
     if (pointers.size || partyPointer !== null) return false;
+    cancelFocus();
     camera.updateMatrixWorld();
     const right = new THREE.Vector3().setFromMatrixColumn(camera.matrixWorld, 0);
     const up = new THREE.Vector3().setFromMatrixColumn(camera.matrixWorld, 1);
@@ -216,9 +230,40 @@ export function createMapControls({
     draw();
     return true;
   }
-  /** @param {string} key @param {{hexesWide?: number}} [options] */
-  function focus(key, { hexesWide } = {}) {
+  /** @type {{start: number, from: THREE.Vector3, to: THREE.Vector3, fromZoom: number, toZoom: number, events: AbortController} | undefined} */
+  let focusMove;
+  function cancelFocus() {
+    focusMove?.events.abort();
+    focusMove = undefined;
+  }
+  function updateFocusProjection() {
+    camera.zoom = zoom;
+    camera.updateProjectionMatrix();
+    camera.updateMatrixWorld();
+    pendingHover = hoverPoint;
+  }
+  /** Advance inside the shared render frame, before picking and drawing. @param {number} now */
+  function advanceFocus(now) {
+    if (!focusMove) return false;
+    const { start, from, to, fromZoom, toZoom } = focusMove;
+    const progress = Math.max(0, now - start) / FOCUS_MS;
+    if (progress >= 1 || renderer.domElement.dataset.motion !== 'ambient') {
+      camera.position.copy(to);
+      zoom = toZoom;
+      cancelFocus();
+    } else {
+      const t = focusEase(progress);
+      zoom = THREE.MathUtils.lerp(fromZoom, toZoom, t);
+      // Interpolate in screen space so zooming in cannot push the target away first.
+      camera.position.lerpVectors(from, to, (t * toZoom) / zoom);
+    }
+    updateFocusProjection();
+    return Boolean(focusMove);
+  }
+  /** @param {string} key @param {{hexesWide?: number, animate?: boolean}} [options] */
+  function focus(key, { hexesWide, animate = false } = {}) {
     if (!navigation) return false;
+    cancelFocus();
     const cell = cells.find((cell) => cell.key === key);
     if (!cell) return false;
     camera.updateMatrixWorld();
@@ -226,9 +271,12 @@ export function createMapControls({
     const up = new THREE.Vector3().setFromMatrixColumn(camera.matrixWorld, 1);
     const target = new THREE.Vector3(cell.g.position.x, cell.top, cell.g.position.z);
     const delta = target.sub(camera.position);
-    camera.position.addScaledVector(right, delta.dot(right)).addScaledVector(up, delta.dot(up));
+    const to = camera.position
+      .clone()
+      .addScaledVector(right, delta.dot(right))
+      .addScaledVector(up, delta.dot(up));
     // Find party frames a fixed horizontal span; Inspector pins retain a closer view.
-    zoom = Math.min(
+    const toZoom = Math.min(
       12,
       Math.max(
         0.7,
@@ -237,10 +285,34 @@ export function createMapControls({
           : Math.max(zoom, (camera.top - camera.bottom) / 6),
       ),
     );
-    camera.zoom = zoom;
-    camera.updateProjectionMatrix();
-    camera.updateMatrixWorld();
-    pendingHover = hoverPoint;
+    if (toZoom === zoom && to.distanceToSquared(camera.position) < 1e-20) return true;
+    if (
+      animate &&
+      renderer.domElement.dataset.motion === 'ambient' &&
+      !pointers.size &&
+      partyPointer === null
+    ) {
+      const events = new AbortController();
+      // Capture before the workspace handles shortcuts, gestures or another control.
+      for (const type of ['pointerdown', 'keydown', 'wheel'])
+        host.ownerDocument.addEventListener(type, cancelFocus, {
+          capture: true,
+          passive: true,
+          signal: events.signal,
+        });
+      focusMove = {
+        start: performance.now(),
+        from: camera.position.clone(),
+        to,
+        fromZoom: zoom,
+        toZoom,
+        events,
+      };
+    } else {
+      camera.position.copy(to);
+      zoom = toZoom;
+      updateFocusProjection();
+    }
     draw();
     return true;
   }
@@ -578,6 +650,7 @@ export function createMapControls({
   observer.observe(host);
   return {
     camera,
+    advanceFocus,
     resize,
     applyBufferSize,
     updateHover,
@@ -593,6 +666,7 @@ export function createMapControls({
     },
     /** @param {import('./map-renderer-types.js').RefreshOptions} [options] */
     refresh({ resetView = false, fitContent: fit = false, preserveFraming = false } = {}) {
+      cancelFocus();
       cancelHover();
       extents = undefined;
       map.updateWorldMatrix(true, true);
@@ -613,6 +687,7 @@ export function createMapControls({
       else resize();
     },
     cancelInteraction() {
+      cancelFocus();
       clearHover();
       interactionRevision++;
       cancelLongPress();
@@ -632,6 +707,7 @@ export function createMapControls({
     focus,
     /** @param {Iterable<string> | null} keys */
     setSelection(keys) {
+      cancelFocus();
       selectionKeys = keys === null ? null : new Set(keys);
       showSelection();
       draw();
@@ -639,6 +715,7 @@ export function createMapControls({
     zoom: changeZoom,
     pan,
     dispose() {
+      cancelFocus();
       cancelHover();
       pick = () => null;
       cancelLongPress();

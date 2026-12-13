@@ -3,6 +3,7 @@ import { explorationTextLimit } from '../application/exploration-records.js';
 import { openDialog } from './dialog-focus.js';
 import { discoveryLabels, renderDiscoveryList } from './discovery-list.js';
 import { reconcileRows } from './journal-rows.js';
+import { revealUI, tintUI } from './motion.js';
 import './hex-journal.css';
 
 function node(tag, className = '', text = '') {
@@ -92,7 +93,6 @@ function openPrompt(command, initialText, run, onSaved) {
   form.append(error, footer);
   dialog.append(form);
   document.body.append(dialog);
-  dialog.addEventListener('close', () => dialog.remove(), { once: true });
   form.addEventListener('submit', (event) => {
     event.preventDefault();
     const result = run({
@@ -105,7 +105,7 @@ function openPrompt(command, initialText, run, onSaved) {
       onSaved();
     } else error.textContent = result.error || 'Unable to update this hex.';
   });
-  openDialog(dialog, confirmation ? cancel : text);
+  openDialog(dialog, confirmation ? cancel : text, { removeOnClose: true });
 }
 
 export function createHexJournal(
@@ -128,10 +128,36 @@ export function createHexJournal(
   const hint = node('p', 'hp-hex-hint');
   const empty = node('p', 'hp-hex-hint', 'No discoveries recorded.');
 
-  function run(command, { key, campaignId }) {
+  function showChange({ action, id }, before, after) {
+    if (!after || after === before) return;
+    if (action === 'note' || action === 'editNote') {
+      const note =
+        action === 'note' ? after.notes.at(-1) : after.notes.find((row) => row.id === id);
+      const entry = notes.get(note?.id)?.entry;
+      if (entry && note.text !== before?.notes.find((row) => row.id === note.id)?.text)
+        tintUI(entry);
+    } else if (action === 'add' || action === 'edit') {
+      const discovery =
+        action === 'add'
+          ? after.discoveries.at(-1)
+          : after.discoveries.find((row) => row.id === id);
+      const entry = discoveries?.targets.get(discovery?.id);
+      if (
+        entry &&
+        discovery.sentence !== before?.discoveries.find((row) => row.id === discovery.id)?.sentence
+      )
+        tintUI(entry);
+    } else if (['explore', 'reexplore', 'regenerate'].includes(action)) {
+      for (const [discoveryId, entry] of discoveries?.targets ?? [])
+        if (!before?.discoveries.some((row) => row.id === discoveryId)) revealUI(entry);
+    }
+  }
+  function run(command, { key, campaignId, hex }) {
     if (isBusy() || !visible() || displayed.key !== key || displayed.campaignId !== campaignId)
       return { ok: false, error: 'Select this hex and try again.' };
-    return onAction({ ...command, key });
+    const result = onAction({ ...command, key });
+    if (result.ok) showChange(command, hex, displayed.hex);
+    return result;
   }
   function apply(action) {
     const origin = document.activeElement;
@@ -154,9 +180,21 @@ export function createHexJournal(
           // A removed or regenerated row cannot receive native dialog focus.
           // Keep the reader at the same position, falling back to the last row.
           const summaries = host.querySelectorAll('summary');
-          const target = origin.isConnected
-            ? origin
-            : (summaries[Math.min(index, summaries.length - 1)] ?? addNote);
+          let target = origin;
+          if (!origin.isConnected) {
+            const summary = summaries[Math.min(index, summaries.length - 1)];
+            target = summary ?? addNote;
+            // Editing a description can replace its links and heading.
+            // Return to the same action on the surviving discovery.
+            if (action === 'edit') {
+              const details = discoveries?.targets.get(data.id)?.querySelector('details');
+              if (details) {
+                details.open = true;
+                const slot = [...origin.parentElement.children].indexOf(origin);
+                target = details.querySelectorAll('button')[slot] ?? target;
+              }
+            }
+          }
           target.focus();
           target.scrollIntoView({ block: 'nearest' });
         },
@@ -209,14 +247,14 @@ export function createHexJournal(
     }
     error.textContent = '';
     const fog = campaign.fogOfWar;
-    displayed = { key, campaignId: campaign.id, fog };
+    const hex = campaign.exploration?.hexes[key];
+    displayed = { key, campaignId: campaign.id, fog, hex };
     if (fog && !campaign.hexEdits?.cells[key]?.visited) {
       hint.textContent = 'Visit this hex to open its Journal.';
       reconcileRows(host, [hint]);
       return;
     }
     const cell = state.world.cells.find((cell) => cell.key === key);
-    const hex = campaign.exploration?.hexes[key];
     const water = ['ocean', 'lake'].includes(cell.water);
     const tools = [];
     if (hex?.week) {

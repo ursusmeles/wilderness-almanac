@@ -1,4 +1,5 @@
 import { cloneTemplate } from './templates.js';
+import { createInspectorPreview } from './inspector-preview.js';
 import { hexAddress } from '../generation/hex.js';
 import { timeIncrementLabels } from '../application/campaign-time.js';
 import {
@@ -28,30 +29,15 @@ export function createPartyInspector(
   const listeners = new AbortController();
   const listen = (target, type, callback) =>
     target.addEventListener(type, callback, { signal: listeners.signal });
-  let state,
-    metadata,
-    frame,
-    signature = '';
+  const portrait = createInspectorPreview(el('preview'), visible);
+  let state, metadata;
   function refreshPreview() {
-    cancelAnimationFrame(frame);
-    if (!state || !visible()) return;
-    const party = state.campaign.partyToken,
-      color = party.color ?? colorFor(state.campaign.colors);
-    const key = JSON.stringify([
-      party.style,
-      color,
-      state.campaign.colors,
-      state.campaign.artStyle,
-    ]);
-    if (signature === key) return;
-    frame = requestAnimationFrame(() => {
-      if (!visible()) return;
-      const src = preview(party, state.campaign.colors, color);
-      if (src) {
-        el('preview').src = src;
-        signature = key;
-      }
-    });
+    if (!state) return;
+    const { partyToken: party, colors, artStyle } = state.campaign;
+    const color = party.color ?? colorFor(colors);
+    portrait.refresh([party.style, color, colors.join(','), artStyle], () =>
+      preview(party, colors, color),
+    );
   }
   listen(el('reveal'), 'click', () => {
     const shown = el('reveal').getAttribute('aria-expanded') !== 'true';
@@ -144,7 +130,7 @@ export function createPartyInspector(
     },
     dispose() {
       listeners.abort();
-      cancelAnimationFrame(frame);
+      portrait.dispose();
     },
   };
 }

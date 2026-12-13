@@ -95,6 +95,9 @@
     <link rel="stylesheet" href="/src/styles.css" />
   </head>
   <body>
+    <output id="save-progress" class="save-progress" popover="manual" role="status" hidden
+      >Saving…</output
+    >
     <main>
       <section id="campaign-menu" class="campaign-menu" aria-labelledby="almanac-title">
         <div class="campaign-menu-content">
@@ -184,7 +187,7 @@
               </svg>
             </button>
             <p class="campaign-storage-note">
-              Saved on this device. Export a campaign to take it with you.
+              Campaigns stay on this device. Export a campaign to take it with you.
             </p>
             <div id="campaign-save-warning" class="save-warning" role="status" hidden>
               <p id="campaign-save-message"></p>
@@ -232,7 +235,9 @@
               </a>
               <nav aria-label="Footer">
                 <ul class="cluster" role="list">
-                  <li><a href="https://wilderness.al/">Home</a></li>
+                  <li>
+                    <a href="https://wilderness.al/"><span>Home</span></a>
+                  </li>
                   <li>
                     <a
                       class="cluster footer-github"
@@ -247,7 +252,7 @@
                       >
                         <use href="/icons/pixelarticons.svg#github"></use>
                       </svg>
-                      GitHub
+                      <span>GitHub</span>
                     </a>
                   </li>
                 </ul>
@@ -255,11 +260,12 @@
             </div>
             <div class="repel footer-colophon">
               <small>
-                Made by <a href="https://h62.pl" rel="author">Mateusz Nowak</a> for creative GMs.
+                Made by <a href="https://h62.pl" rel="author"><span>Mateusz Nowak</span></a> for
+                creative GMs.
                 <br />
                 Free and open source under
                 <a href="https://github.com/ursusmeles/wilderness-almanac/blob/main/LICENSE"
-                  >AGPLv3</a
+                  ><span>AGPLv3</span></a
                 >.
               </small>
               <div class="cluster">
@@ -436,26 +442,32 @@
                   Regenerate map
                 </button>
               </div>
-              <div class="settings-group stack" id="settings-import-group">
-                <div class="settings-import cluster">
-                  <button type="button" id="import-campaign">
-                    <svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true">
-                      <use href="/icons/pixelarticons.svg#upload"></use></svg
-                    >Import campaign
-                  </button>
-                  <span id="settings-filename">No file selected</span>
-                  <input type="file" id="campaign-file" accept=".json,application/json" hidden />
+              <div class="settings-group stack">
+                <div class="settings-group stack" id="settings-import-group">
+                  <p class="settings-note" id="settings-import-note">
+                    Choose an exported campaign JSON file. Save imports it as a separate campaign.
+                  </p>
+                  <div class="settings-import cluster">
+                    <button
+                      type="button"
+                      id="import-campaign"
+                      aria-describedby="settings-import-note settings-filename settings-message"
+                    >
+                      <svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true">
+                        <use href="/icons/pixelarticons.svg#upload"></use></svg
+                      >Import campaign
+                    </button>
+                    <span id="settings-filename">No file selected</span>
+                    <input type="file" id="campaign-file" accept=".json,application/json" hidden />
+                  </div>
                 </div>
-                <p class="settings-note">
-                  Choose an exported campaign JSON file. Save imports it as a separate campaign.
-                </p>
+                <output
+                  id="settings-message"
+                  class="campaign-message"
+                  role="status"
+                  aria-live="polite"
+                ></output>
               </div>
-              <output
-                id="settings-message"
-                class="campaign-message"
-                role="status"
-                aria-live="polite"
-              ></output>
             </div>
             <footer class="dialog-actions cluster">
               <button type="button" id="settings-cancel">Cancel</button>
@@ -487,7 +499,7 @@
           </header>
           <div class="account-content stack">
             <p id="account-description">
-              Work stays in this browser. Sign in to save and load account copies.
+              Work stays in this browser. Choose when to save or load an account copy.
             </p>
             <form id="account-email-form" class="stack">
               <label for="account-email">Email</label>
@@ -607,9 +619,12 @@
           <div class="cc-body">
             <section class="cc-preview" aria-label="Map preview">
               <div id="cc-scene" class="cc-scene"></div>
-              <output id="cc-preview-status" class="cc-preview-status" aria-live="polite"
-                >Preparing preview…</output
-              >
+              <output
+                id="cc-preview-status"
+                class="cc-preview-status"
+                aria-live="polite"
+                hidden
+              ></output>
               <div class="cc-map-controls" role="group" aria-label="Preview controls">
                 <button
                   class="icon-button"
@@ -791,10 +806,14 @@
             <button type="button" id="cc-generate">
               <svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true">
                 <use href="/icons/pixelarticons.svg#refresh"></use></svg
-              ><span>Generate preview</span>
+              ><span class="cc-feedback-label" data-reserve="Generate preview"
+                ><span>Generate preview</span></span
+              >
             </button>
             <button type="button" id="cc-create" class="primary-button" disabled>
-              Create campaign
+              <span class="cc-feedback-label" data-reserve="Creating campaign…"
+                ><span>Create campaign</span></span
+              >
             </button>
           </footer>
         </dialog>
@@ -878,9 +897,13 @@
                 <dt class="campaign-time-label">Week</dt>
                 <dd class="campaign-week"></dd>
               </div>
-              <div>
+              <div class="campaign-palette-field">
                 <dt>Palette</dt>
-                <dd class="campaign-palette"></dd>
+                <dd>
+                  <span class="campaign-chips" aria-hidden="true"
+                    ><span></span><span></span><span></span></span
+                  ><span class="campaign-palette"></span>
+                </dd>
               </div>
               <div class="campaign-ratio">
                 <dt>Water / land</dt>
@@ -1138,6 +1161,7 @@
           </div>
         </dialog>
       </section>
+      <a id="entry-recovery" href="/" hidden>Back to campaigns</a>
     </main>
 
     <template id="party-journal-entry-template">
@@ -1502,7 +1526,7 @@
             </button>
             <h3 id="hp-hex-name" tabindex="-1"></h3>
           </div>
-          <span id="hp-hex-address" class="hp-pixel"></span>
+          <span id="hp-hex-address" class="hp-metadata"></span>
           <dl class="hp-hex-distances" aria-label="Distances in hex steps">
             <div>
               <dt>Nearest settlement</dt>
@@ -1639,7 +1663,7 @@
     </template>
     <template id="batch-inspector-template">
       <div class="hp-batch-overview">
-        <h3 id="hp-batch-count" tabindex="-1" class="hp-pixel" role="status"></h3>
+        <h3 id="hp-batch-count" tabindex="-1" class="hp-metadata" role="status"></h3>
         <div class="hp-inspector-edit-actions">
           <button type="button" id="hp-batch-all">Select all</button>
           <button type="button" id="hp-batch-clear">Clear selection</button>

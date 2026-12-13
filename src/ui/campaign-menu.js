@@ -1,3 +1,5 @@
+import { revealUI } from './motion.js';
+import { confirmCopy } from './copy-feedback.js';
 import { openDialog } from './dialog-focus.js';
 import { createLibrarySummaries, validIcon } from './library-summaries.js';
 import { cloneTemplate } from './templates.js';
@@ -61,7 +63,8 @@ export function createCampaignMenu({
   }
 
   function recoveryNotice() {
-    const { reason, readOnly, preservedCount, hasRecovery } = store.status();
+    const { reason, readOnly, preservedCount, hasRecovery, durability, pending } = store.status();
+    saveStatus.pending(pending);
     const message = document.getElementById('campaign-recovery-message');
     let text = '';
     if (reason === 'conflict')
@@ -84,11 +87,13 @@ export function createCampaignMenu({
     document.getElementById('campaign-recovery').hidden = !message.textContent;
     document.getElementById('download-campaign-recovery').hidden = !hasRecovery;
     const note = menu.querySelector('.campaign-storage-note');
-    if (note)
-      note.textContent =
-        store.status().durability === 'granted'
-          ? 'Saved on this device. Export a campaign to take it with you.'
-          : 'Saved in this browser. Export backups; the browser may clear local data.';
+    const storageNote =
+      reason || readOnly
+        ? 'Export a backup before leaving this page.'
+        : durability === 'granted'
+          ? 'Campaigns stay on this device. Export a campaign to take it with you.'
+          : 'Campaigns stay in this browser. Export backups in case local data is cleared.';
+    if (note && note.textContent !== storageNote) note.textContent = storageNote;
   }
 
   async function save({ palettes, activeCampaignId, changedCampaignIds } = {}) {
@@ -131,23 +136,55 @@ export function createCampaignMenu({
     shuffle.disabled = opening || images.length < 2;
     const img = card.querySelector('.campaign-icon img');
     const placeholder = card.querySelector('.campaign-icon-placeholder');
-    const previous =
-      card.dataset.iconSeed === campaign.seed && img.dataset.hexKey === campaign.iconKey
-        ? img.getAttribute('src')
-        : '';
-    const image = images.find((entry) => entry.key === campaign.iconKey)?.image || previous;
+    const key = campaign.iconKey;
+    const seed = campaign.seed;
+    const source = images.find((entry) => entry.key === key)?.image;
     img.alt = `Terrain hex from ${campaign.name}`;
-    if (image) {
-      img.src = image;
-      img.dataset.hexKey = campaign.iconKey ?? '';
-      card.dataset.iconSeed = campaign.seed;
-    } else {
+    const unchanged = card.dataset.iconSeed === seed && img.dataset.hexKey === key;
+    if (unchanged && (!source || img.getAttribute('src') === source)) return;
+    function fallback() {
+      placeholder.style.removeProperty('background-image');
+      placeholder.hidden = false;
+      img.hidden = true;
       img.removeAttribute('src');
       delete img.dataset.hexKey;
       delete card.dataset.iconSeed;
     }
-    img.hidden = !image;
-    placeholder.hidden = Boolean(image);
+    const current = () =>
+      card.isConnected &&
+      card.iconRequest === request &&
+      !listeners.signal.aborted &&
+      campaign.iconKey === key &&
+      campaign.seed === seed;
+    if (!source) return fallback();
+
+    // Decode offscreen to keep the current cover until its replacement is
+    // usable. A failed shuffle must not mislabel the previous hex as this one.
+    const decoded = new Image();
+    decoded.src = source;
+    try {
+      await decoded.decode();
+    } catch {
+      if (current() && !unchanged) fallback();
+      return;
+    }
+    if (!current()) return;
+    if (!img.hidden && img.src) {
+      placeholder.style.backgroundImage = `url("${img.src}")`;
+      placeholder.hidden = false;
+    }
+    img.src = source;
+    img.dataset.hexKey = key;
+    card.dataset.iconSeed = seed;
+    img.hidden = false;
+    const fade = revealUI(img);
+    const finish = () => {
+      if (img.getAttribute('src') !== source) return;
+      placeholder.hidden = true;
+      placeholder.style.removeProperty('background-image');
+    };
+    if (fade) fade.finished.then(finish, finish);
+    else finish();
   }
 
   function labelActions(card, campaign) {
@@ -178,6 +215,9 @@ export function createCampaignMenu({
     const existing = new Map([...list.children].map((card) => [card.dataset.id, card]));
     const cards = [];
     document.getElementById('campaign-count').textContent = campaigns.length;
+    newButton.querySelector('strong + span').textContent = campaigns.length
+      ? 'An unexplored world'
+      : 'Create your first world to start exploring.';
     for (const campaign of campaigns) {
       const card =
         existing.get(campaign.id) ?? cloneTemplate('campaign-template').firstElementChild;
@@ -191,6 +231,9 @@ export function createCampaignMenu({
         new Date(campaign.createdAt),
       );
       card.querySelector('.campaign-palette').textContent = campaign.paletteName;
+      card.querySelectorAll('.campaign-chips span').forEach((chip, index) => {
+        chip.style.backgroundColor = campaign.colors[index];
+      });
       card.querySelector('.campaign-week').textContent = String(campaignWeek(campaign));
       card.querySelector('.campaign-time-label').textContent = timeIncrementLabels(
         getTimeIncrement(campaign),
@@ -421,14 +464,21 @@ export function createCampaignMenu({
       openDialog(deleteDialog);
       return;
     }
+    if (button.hasAttribute('aria-busy')) return;
+    const current = () =>
+      !opening && !menu.hidden && button.isConnected && !listeners.signal.aborted;
+    const progress = setTimeout(() => {
+      if (current()) setMessage(action === 'copy' ? 'Copying seed…' : 'Copying map link…');
+    }, 800);
     try {
-      button.disabled = true;
       button.setAttribute('aria-busy', 'true');
       button.classList.add('hp-working');
-      setMessage(action === 'copy' ? 'Copying seed…' : 'Copying map link…');
       await copyText(action === 'copy' ? campaign.seed : mapLink(window.location.href, campaign));
+      if (!current()) return;
+      confirmCopy(button);
       setMessage(action === 'copy' ? 'Seed copied' : 'Map link copied');
     } catch {
+      if (!current()) return;
       setMessage(
         action === 'copy'
           ? 'Could not copy. Select the seed text to copy it.'
@@ -436,7 +486,7 @@ export function createCampaignMenu({
         true,
       );
     } finally {
-      button.disabled = opening;
+      clearTimeout(progress);
       button.removeAttribute('aria-busy');
       button.classList.remove('hp-working');
     }

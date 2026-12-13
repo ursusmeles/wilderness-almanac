@@ -3,6 +3,37 @@ import assert from 'node:assert/strict';
 import { createSaveStatus } from '../src/ui/save-status.js';
 import { createMapConsole } from '../src/ui/map-console.js';
 
+test('slow save feedback follows the whole queue without reannouncing errors', (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const progress = [];
+  const warnings = [];
+  const status = createSaveStatus(
+    (warning) => warnings.push(warning),
+    (active) => progress.push(active),
+  );
+  status.pending(true);
+  t.mock.timers.tick(799);
+  status.pending(false);
+  t.mock.timers.tick(200);
+  assert.deepEqual(progress, []);
+  status.update('campaigns', false);
+  status.pending(true);
+  t.mock.timers.tick(600);
+  status.pending(true);
+  t.mock.timers.tick(200);
+  assert.deepEqual(progress, [true]);
+  status.pending(true);
+  t.mock.timers.tick(900);
+  status.pending(false);
+  assert.deepEqual(progress, [true, false]);
+  assert.equal(warnings.length, 2);
+  assert.equal(warnings.at(-1).campaigns, true);
+  status.pending(true);
+  status.dispose();
+  t.mock.timers.tick(900);
+  assert.deepEqual(progress, [true, false]);
+});
+
 test('failed writes remain visible through action notices, hovering and map/menu changes', () => {
   let warning;
   let feedback;

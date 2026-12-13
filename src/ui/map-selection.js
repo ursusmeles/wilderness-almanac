@@ -139,7 +139,7 @@ export function createMapSelection(
   listen(element('find-party'), 'click', () => {
     selectParty(() => {
       const party = session.snapshot().campaign.partyToken;
-      getRenderer().focus(party.key, { hexesWide: 9 / 1.2 ** 3 });
+      getRenderer().focus(party.key, { hexesWide: 9 / 1.2 ** 3, animate: true });
       notify(`Showing ${party.name ?? 'Adventurers'} token`);
     });
   });

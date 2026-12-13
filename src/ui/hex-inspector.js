@@ -1,4 +1,6 @@
 import { openDialog } from './dialog-focus.js';
+import { createInspectorPreview } from './inspector-preview.js';
+import { revealUI, tintUI } from './motion.js';
 import { TERRAIN_OPTIONS, terrainValue, terrainPatch } from './terrain-options.js';
 import { SETTLEMENT_TYPES } from '../generation/hex-edits.js';
 import { inspectDistances } from '../generation/campaign-world.js';
@@ -69,10 +71,8 @@ export function createHexInspector(
     dirty = false,
     roadDirty = false,
     pending,
-    frame,
-    previewTile,
-    previewColors,
-    previewArtStyle;
+    initialFields;
+  const artwork = createInspectorPreview(el('preview'), visible);
   const unsaved = cloneTemplate('unsaved-hex-dialog-template').firstElementChild;
   host.closest('#campaign-workspace').append(unsaved);
 
@@ -233,14 +233,28 @@ export function createHexInspector(
         : {}),
     };
   }
+  function fieldValues() {
+    const values = new Map();
+    for (const select of el('fields').querySelectorAll('select'))
+      values.set(select.closest('label'), select.value);
+    values.set(el('road'), el('road-summary').textContent);
+    return values;
+  }
   async function apply(button = el('apply')) {
     if ((await onApply(patch(), button)) === false) return false;
     setEditing(false);
+    for (const [field, value] of fieldValues())
+      if (!field.hidden && initialFields?.get(field) !== value) tintUI(field);
     el('edit').focus({ preventScroll: true });
     return true;
   }
   listen(el('edit'), 'click', () => {
+    const hidden = [...el('form').querySelectorAll('[hidden]')].filter(
+      (node) => !node.parentElement.closest('[hidden]'),
+    );
+    initialFields = fieldValues();
     setEditing(true);
+    for (const control of hidden) if (!control.hidden) revealUI(control);
     el('terrain').focus({ preventScroll: true });
   });
   listen(el('cancel'), 'click', () => {
@@ -291,26 +305,9 @@ export function createHexInspector(
     } else el('terrain').focus({ preventScroll: true });
   });
   function refreshPreview() {
-    cancelAnimationFrame(frame);
-    if (!state || !visible()) return;
-    if (
-      previewTile === state.tile &&
-      previewColors === state.colors.join(',') &&
-      previewArtStyle === state.artStyle
-    )
-      return;
-    frame = requestAnimationFrame(() => {
-      if (!visible()) return;
-      const src = preview(state.tile, state.colors);
-      el('preview').hidden = !src;
-      if (src) {
-        previewTile = state.tile;
-        previewColors = state.colors.join(',');
-        previewArtStyle = state.artStyle;
-        el('preview').src = src;
-      }
-      el('preview').alt = `Isometric view of ${el('name').textContent}`;
-    });
+    if (!state) return;
+    const { tile, colors, artStyle } = state;
+    artwork.refresh([tile, colors.join(','), artStyle], () => preview(tile, colors));
   }
   function beforeLeave(action) {
     if (dirty) {
@@ -324,12 +321,6 @@ export function createHexInspector(
   return {
     update(next) {
       const same = state?.cell.key === next.cell.key;
-      if (next.fogOfWar && state?.tile !== next.tile) {
-        cancelAnimationFrame(frame);
-        el('preview').removeAttribute('src');
-        el('preview').hidden = true;
-        previewTile = null;
-      }
       state = next;
       el('name').textContent = describeHex({
         ...next.cell,
@@ -340,6 +331,7 @@ export function createHexInspector(
         .slice(2)
         .join(' · ');
       el('address').textContent = hexAddress(next.cell);
+      el('preview').alt = `Isometric view of ${el('name').textContent}`;
       host.dataset.hexKey = next.cell.key;
       const distances = inspectDistances(next.world, next.cell);
       for (const [name, value] of Object.entries(distances))
@@ -393,7 +385,7 @@ export function createHexInspector(
     },
     dispose() {
       listeners.abort();
-      cancelAnimationFrame(frame);
+      artwork.dispose();
       unsaved.remove();
     },
   };

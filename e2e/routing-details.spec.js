@@ -84,7 +84,9 @@ test('browser Back during an active entry transition is queued and leaves entry 
   await page.goto('/');
   await page.locator('.campaign-enter').click();
   await expect(page.locator('#hp-scene canvas')).toBeVisible();
+  await expect(page.locator('#campaign-workspace')).not.toHaveAttribute('inert');
   await page.evaluate(() => history.back());
+  await expect(page.locator('#campaign-menu')).toBeVisible();
   await page.evaluate(() => window.releaseEntry());
   await expect(page.locator('#campaign-menu')).toBeVisible();
   await expect(page.locator('#campaign-menu')).not.toHaveAttribute('inert');

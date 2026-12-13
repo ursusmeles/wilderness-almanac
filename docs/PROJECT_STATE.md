@@ -156,7 +156,11 @@ Inspector road exits edit reciprocal connections and reject impassable sides. Ad
 Hex and party selections are exclusive. Hex selection shows Inspector and the
 persistent hex Journal panel; party selection shows one combined Party panel. Multiselect
 edits commit atomically with one Undo action. Party movement marks destinations
-visited without moving the camera. Find party explicitly focuses the token.
+visited without moving the camera. Find party pans and zooms together over
+220 ms on explicit request. Input interrupts it at the current pose. Entry
+and restoration position the camera immediately. All party styles land in
+180 ms. Movement Off or reduced motion skips the landing and camera travel.
+The existing 400 ms party nudge still follows its own reduced-motion check.
 On mobile, the Inspector and hex Journal start collapsed. The map fills the
 space above their headers. Opening a tool extends the page below the map.
 The workspace and expanded map follow the browser's visual viewport height
@@ -166,7 +170,12 @@ the campaign card when available. Journal edits keep focus on a useful action,
 and switching tools preserves older Party Journal entries and drafts.
 Tapping an enabled control skips automatic help. Disabled reasons and
 explicit Pixelart warnings remain available on touch, alongside mouse hover
-and keyboard descriptions.
+and keyboard descriptions. Hover help waits 300 ms and keyboard focus shows it
+immediately. A successful copy shows a check in place for 1.5 seconds. New
+panel content fades into the final layout without resizing the map in steps.
+The library shows each campaign's saved swatches beside its palette details.
+Slow local writes show Saving… after 800 ms. Failed writes offer retry and
+download. Account transfers remain manual and report their own status.
 
 Wheel zoom holds the map under the pointer. Pinch follows the touch midpoint.
 Keyboard and button zoom stay centred. Hover is recalculated when the camera
@@ -211,6 +220,8 @@ fog updates still conceal hidden terrain immediately. Mesh preparation can yield
 within a tile, including during river triangulation. Movement off and reduced motion
 skip arrivals. Campaign entry applies the campaign colors and shows its sized
 loading workspace with a static hex grid before renderer loading or generation.
+Preparing map… appears after 800 ms without terrain and Back to campaigns
+appears after eight seconds. Both clear as soon as the first terrain appears.
 The grid remains beneath the permanently transparent map canvas while terrain
 arrives, then disappears when the map settles. PNG snapshots composite the
 background separately; the live canvas stays transparent.
@@ -246,7 +257,9 @@ controls own canvas sizing so panel/window resizing keeps pointer selection and
 party dragging aligned; incoming chunks preserve stationary hover feedback.
 Creation previews use the same seven-hex start around the map centre, then animate
 remaining chunks. They preserve pan/zoom between generations and honour default
-Movement Off and reduced motion. Create keeps the preview visible until the workspace
+Movement Off and reduced motion. Changed inputs mark the existing preview
+as stale. A failed refresh offers Retry and retains the last valid result.
+Create keeps the preview visible until the workspace
 takes over and reuses matching numeric map data. Closing or creating releases
 the preview renderer and its unfinished work.
 

@@ -7,19 +7,18 @@
   --text-heading: 1.25rem;
   --text-title: 1.5rem;
   --lh-reading: 1.5;
+  --metadata-font: var(--f-medium) var(--text-control)/var(--lh-reading) var(--f-body);
   --control-size: 2.5rem;
   --control-compact-size: 2rem;
-  --control-font: var(--f-regular) var(--text-control)/var(--lh-medium) var(--f-body);
+  --control-font: var(--f-medium) var(--text-control)/var(--lh-medium) var(--f-body);
   --hex-shape: polygon(50% 0, 100% 25%, 100% 75%, 50% 100%, 0 75%, 0 25%);
   --focus-width: 2px;
-  --button-press-scale: 0.95;
+  --d-press: 80ms;
+  --d-surface: 180ms;
   --loading-duration: 1.2s;
   --panel-margin: var(--space-3xs-2xs);
   --library-max-width: 64rem;
   --dialog-backdrop: rgb(from var(--brand-ink) r g b / 0.8);
-  /* Open Props circular easing, retained from the app's navigation feedback. */
-  --ease-circ-in: cubic-bezier(0.6, 0.04, 0.98, 0.335);
-  --ease-circ-out: cubic-bezier(0.075, 0.82, 0.165, 1);
   --ease-out-3: cubic-bezier(0, 0, 0.3, 1);
 }
 

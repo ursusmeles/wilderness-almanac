@@ -211,6 +211,7 @@ export function createSettings({
         reading = false;
         fileInput.value = '';
         sync();
+        el('message').scrollIntoView({ block: 'nearest', behavior: 'instant' });
       }
     }
   });

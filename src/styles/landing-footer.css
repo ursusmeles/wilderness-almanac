@@ -31,7 +31,10 @@
     text-decoration: none;
     text-decoration-thickness: 0.08em;
     text-underline-offset: var(--link-underline-offset);
-    transition: var(--t-color);
+    & > span:not(.logo) {
+      display: inline-block;
+      text-decoration: inherit;
+    }
 
     &:is(:hover, :focus-visible) {
       color: var(--c-color-link-hover);
@@ -182,7 +185,7 @@
     inline-size: var(--logo-width);
     max-inline-size: 100%;
     aspect-ratio: var(--logo-ratio);
-    color: var(--c-accent);
+    color: inherit;
 
     & > span {
       display: block;
@@ -253,18 +256,12 @@
     --button-min-height: 2.5rem;
     --button-hit-size: 2.5rem;
     --button-icon-size: var(--icon-small);
-    --button-press-scale: 0.8;
-    --button-lift: -2px;
     --button-bg: var(--c-surface);
     --button-color: var(--c-text);
     --button-border: var(--c-border);
     --button-hover-bg: var(--c-surface-hover);
     --button-hover-color: var(--c-text);
     --button-hover-border: var(--c-text-muted);
-    --button-y: 0px;
-    --button-scale: 1;
-    --button-ease: var(--ease-out-3);
-    --button-duration: var(--d-normal);
     --button-surface: var(--button-bg);
     --button-edge: var(--button-border);
     display: inline-flex;
@@ -289,7 +286,6 @@
     appearance: none;
     user-select: none;
     transition: none;
-    scale: 1;
 
     & > span {
       display: inline-flex;
@@ -306,10 +302,15 @@
       color: inherit;
       background-color: var(--button-surface);
       pointer-events: none;
-      transform: translateY(var(--button-y)) scale(var(--button-scale));
-      transition:
-        transform var(--button-duration) var(--button-ease),
-        border-color var(--d-fast) var(--ease-out-3);
+      @media (prefers-reduced-motion: no-preference) {
+        transition:
+          background-color var(--d-fast) var(--ease-out-3),
+          border-color var(--d-fast) var(--ease-out-3);
+
+        & > * {
+          transition: translate var(--d-fast) var(--ease-out-3);
+        }
+      }
 
       & > svg {
         inline-size: var(--button-icon-size);
@@ -318,7 +319,6 @@
     }
 
     &:focus-visible:not(:disabled) {
-      --button-y: var(--button-lift);
       --button-surface: var(--button-hover-bg);
       --button-edge: var(--button-hover-border);
       color: var(--button-hover-color);
@@ -326,42 +326,21 @@
 
     @media (hover: hover) and (pointer: fine) {
       &:hover:not(:disabled) {
-        --button-y: var(--button-lift);
         --button-surface: var(--button-hover-bg);
         --button-edge: var(--button-hover-border);
         color: var(--button-hover-color);
       }
     }
 
-    &:active:not(:disabled) {
-      --button-y: var(--button-lift);
-      --button-scale: var(--button-press-scale);
-      --button-ease: var(--ease-circ-out);
-      --button-duration: var(--d-fast);
-      --button-surface: var(--button-hover-bg);
-      --button-edge: var(--button-hover-border);
-      color: var(--button-hover-color);
+    @media (prefers-reduced-motion: no-preference) {
+      &:active:not(:disabled) > span > * {
+        translate: 0 1px;
+        transition-duration: var(--d-press);
+      }
     }
 
     @media (max-width: 760px), (pointer: coarse) {
       --button-hit-size: var(--control-min-target);
-    }
-
-    @media (prefers-reduced-motion: reduce) {
-      --button-lift: 0px;
-      --button-press-scale: 1;
-    }
-  }
-
-  @media (prefers-reduced-motion: reduce) {
-    &,
-    & *,
-    & *::before,
-    & *::after {
-      animation-duration: 0.01ms !important;
-      animation-iteration-count: 1 !important;
-      transition-duration: 0.01ms !important;
-      scroll-behavior: auto !important;
     }
   }
 }
