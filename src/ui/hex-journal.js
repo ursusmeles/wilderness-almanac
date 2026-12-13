@@ -2,6 +2,7 @@ import { timeIncrementLabels } from '../application/campaign-time.js';
 import { explorationTextLimit } from '../application/exploration-records.js';
 import { openDialog } from './dialog-focus.js';
 import { discoveryLabels, renderDiscoveryList } from './discovery-list.js';
+import { reconcileRows } from './journal-rows.js';
 import './hex-journal.css';
 
 function node(tag, className = '', text = '') {
@@ -51,7 +52,7 @@ const prompts = {
   ],
 };
 
-function openPrompt(command, initialText, run) {
+function openPrompt(command, initialText, run, onSaved) {
   const [title, submitLabel, confirmation] = prompts[command.action];
   const dialog = node('dialog', 'hp-hex-dialog');
   dialog.setAttribute('aria-label', title);
@@ -99,97 +100,168 @@ function openPrompt(command, initialText, run) {
       ...(!confirmation ? { text: text.value.trim() } : {}),
       ...(command.action === 'add' ? { type: category.value } : {}),
     });
-    if (result.ok) dialog.close();
-    else error.textContent = result.error || 'Unable to update this hex.';
+    if (result.ok) {
+      dialog.close();
+      onSaved();
+    } else error.textContent = result.error || 'Unable to update this hex.';
   });
   openDialog(dialog, confirmation ? cancel : text);
 }
 
-export function createHexJournal(host, { onAction, onNavigate, getTimeIncrement, isBusy }) {
-  let selected, campaignId;
+export function createHexJournal(
+  host,
+  { onAction, onNavigate, getTimeIncrement, isBusy, visible = () => true },
+) {
+  let displayed, pending, discoveries;
+  const notes = new Map();
   host.classList.add('hp-hex-journal');
-  function update(state) {
+  const error = node('output', 'hp-journal-error');
+  error.setAttribute('role', 'alert');
+  const toolbar = node('div', 'hp-hex-toolbar cluster');
+  const footer = node('div', 'hp-hex-footer cluster');
+  const addDiscovery = button('Add discovery', prompt('add'));
+  const addNote = button('Add note', prompt('note'));
+  const explore = button('Explore hex', () => apply('explore'), 'primary-button');
+  const undo = button('Undo', () => apply('undo'));
+  const period = node('span', 'hp-hex-period');
+  const reexplore = actions(period, [button('Re-explore hex', prompt('reexplore'))]);
+  const hint = node('p', 'hp-hex-hint');
+  const empty = node('p', 'hp-hex-hint', 'No discoveries recorded.');
+
+  function run(command, { key, campaignId }) {
+    if (isBusy() || !visible() || displayed.key !== key || displayed.campaignId !== campaignId)
+      return { ok: false, error: 'Select this hex and try again.' };
+    return onAction({ ...command, key });
+  }
+  function apply(action) {
+    const origin = document.activeElement;
+    const result = run({ action }, displayed);
+    if (!result.ok) error.textContent = result.error;
+    else if (!origin?.isConnected)
+      (host.querySelector('summary') ?? (explore.isConnected ? explore : addNote)).focus();
+  }
+  function prompt(action, data, text = '') {
+    return (event) => {
+      const context = displayed;
+      const origin = event.currentTarget;
+      const row = origin.closest('details')?.querySelector('summary');
+      const index = [...host.querySelectorAll('summary')].indexOf(row);
+      openPrompt(
+        { action, ...data },
+        typeof text === 'function' ? text() : text,
+        (command) => run(command, context),
+        () => {
+          // A removed or regenerated row cannot receive native dialog focus.
+          // Keep the reader at the same position, falling back to the last row.
+          const summaries = host.querySelectorAll('summary');
+          const target = origin.isConnected
+            ? origin
+            : (summaries[Math.min(index, summaries.length - 1)] ?? addNote);
+          target.focus();
+          target.scrollIntoView({ block: 'nearest' });
+        },
+      );
+    };
+  }
+  function heading(label, row, description) {
+    const id = row.id;
+    const controls = [button('Add note', prompt('note', { discoveryId: id }))];
+    if (!displayed.fog) {
+      controls.push(button('Edit', prompt('edit', { id }, description)));
+      if (!row.manual) controls.push(button('Regenerate', prompt('regenerate', { id })));
+      controls.push(button('Remove', prompt('remove', { id })));
+    }
+    return actions(label, controls);
+  }
+  function noteRow(note) {
+    let row = notes.get(note.id);
+    if (!row) {
+      const entry = node('div', 'hp-hex-note');
+      const paragraph = node('p');
+      entry.append(
+        actions(node('span', '', 'Note'), [
+          button(
+            'Edit',
+            prompt('editNote', { id: note.id }, () => paragraph.textContent),
+          ),
+          button('Remove', prompt('removeNote', { id: note.id })),
+        ]),
+        paragraph,
+      );
+      row = { entry, paragraph };
+      notes.set(note.id, row);
+    }
+    if (row.paragraph.textContent !== note.text) row.paragraph.textContent = note.text;
+    return row.entry;
+  }
+
+  function reveal() {
+    if (!pending || !visible() || pending.partySelected || pending.multiEdit || !pending.selected)
+      return;
+    const state = pending;
+    pending = undefined;
     const { campaign, selected: key } = state;
-    host.replaceChildren();
-    if (state.partySelected || state.multiEdit || !key) return;
-    if (key !== selected || campaign.id !== campaignId) host.scrollTop = 0;
-    selected = key;
-    campaignId = campaign.id;
+    if (key !== displayed?.key || campaign.id !== displayed?.campaignId) {
+      host.scrollTop = 0;
+      notes.clear();
+      discoveries = undefined;
+      reexplore.open = false;
+    }
+    error.textContent = '';
     const fog = campaign.fogOfWar;
+    displayed = { key, campaignId: campaign.id, fog };
     if (fog && !campaign.hexEdits?.cells[key]?.visited) {
-      host.append(node('p', 'hp-hex-hint', 'Visit this hex to open its Journal.'));
+      hint.textContent = 'Visit this hex to open its Journal.';
+      reconcileRows(host, [hint]);
       return;
     }
     const cell = state.world.cells.find((cell) => cell.key === key);
     const hex = campaign.exploration?.hexes[key];
     const water = ['ocean', 'lake'].includes(cell.water);
-    const run = (command) => {
-      if (isBusy() || selected !== key || campaignId !== campaign.id)
-        return { ok: false, error: 'Select this hex and try again.' };
-      return onAction({ ...command, key });
-    };
-    const error = node('output', 'hp-journal-error');
-    error.setAttribute('role', 'alert');
-    const apply = (action) => {
-      const result = run({ action });
-      if (!result.ok) error.textContent = result.error;
-    };
-    const prompt =
-      (action, data, text = '') =>
-      () =>
-        openPrompt({ action, ...data }, text, run);
-
-    const toolbar = node('div', 'hp-hex-toolbar cluster');
+    const tools = [];
     if (hex?.week) {
-      const period = timeIncrementLabels(getTimeIncrement()).label;
-      const label = node('span', 'hp-hex-period', 'Explored · ' + period + ' ' + hex.week);
-      toolbar.append(
-        actions(label, !fog && !water ? [button('Re-explore hex', prompt('reexplore'))] : []),
-      );
-    } else if (water)
-      toolbar.append(node('p', 'hp-hex-hint', 'Explore open water from a nearby shore.'));
-    else if (fog && key !== campaign.partyToken.key)
-      toolbar.append(node('p', 'hp-hex-hint', 'Move the party here to explore.'));
-    else toolbar.append(button('Explore hex', () => apply('explore'), 'primary-button'));
-    if (state.canUndo && state.explorationUndoKey === key)
-      toolbar.append(button('Undo ' + state.undoLabel, () => apply('undo')));
-    host.append(toolbar, error);
-
-    function heading(label, row, description) {
-      const id = row.id;
-      const controls = [button('Add note', prompt('note', { discoveryId: id }))];
-      if (!fog) {
-        controls.push(button('Edit', prompt('edit', { id }, description)));
-        if (!row.manual) controls.push(button('Regenerate', prompt('regenerate', { id })));
-        controls.push(button('Remove', prompt('remove', { id })));
+      const label = 'Explored · ' + timeIncrementLabels(getTimeIncrement()).label + ' ' + hex.week;
+      if (period.textContent !== label) period.textContent = label;
+      if (!fog && !water) tools.push(reexplore);
+      else {
+        hint.textContent = label;
+        tools.push(hint);
       }
-      return actions(label, controls);
+    } else if (water || (fog && key !== campaign.partyToken.key)) {
+      hint.textContent = water
+        ? 'Explore open water from a nearby shore.'
+        : 'Move the party here to explore.';
+      tools.push(hint);
+    } else tools.push(explore);
+    if (state.canUndo && state.explorationUndoKey === key) {
+      undo.textContent = 'Undo ' + state.undoLabel;
+      tools.push(undo);
     }
+    reconcileRows(toolbar, tools);
+    reconcileRows(footer, fog ? [addNote] : [addDiscovery, addNote]);
 
-    function appendNotes(container, discoveryId) {
-      for (const note of hex?.notes ?? []) {
-        if (note.discoveryId !== discoveryId) continue;
-        const entry = node('div', 'hp-hex-note');
-        entry.append(
-          actions(node('span', '', 'Note'), [
-            button('Edit', prompt('editNote', { id: note.id }, note.text)),
-            button('Remove', prompt('removeNote', { id: note.id })),
-          ]),
-          node('p', '', note.text),
-        );
-        container.append(entry);
-      }
+    discoveries = renderDiscoveryList(host, state, key, onNavigate, {
+      heading,
+      previous: discoveries,
+    });
+    const children = [toolbar, error];
+    if (discoveries) children.push(discoveries.list);
+    if (hex?.week && !hex.discoveries.length) children.push(empty);
+    const grouped = Map.groupBy(hex?.notes ?? [], (note) => note.discoveryId);
+    for (const [id, item] of discoveries?.targets ?? []) {
+      const content = [...item.children].filter((child) => !child.matches('.hp-hex-note'));
+      reconcileRows(item, [...content, ...(grouped.get(id) ?? []).map(noteRow)]);
     }
-
-    renderDiscoveryList(host, state, key, onNavigate, { heading, appendNotes });
-    if (hex?.week && !hex.discoveries.length)
-      host.append(node('p', 'hp-hex-hint', 'No discoveries recorded.'));
-    appendNotes(host);
-    const footer = node('div', 'hp-hex-footer cluster');
-    if (!fog) footer.append(button('Add discovery', prompt('add')));
-    footer.append(button('Add note', prompt('note')));
-    host.append(footer);
+    children.push(...(grouped.get(undefined) ?? []).map(noteRow), footer);
+    reconcileRows(host, children);
+    for (const [id, { entry }] of notes) if (!host.contains(entry)) notes.delete(id);
   }
 
-  return { update };
+  return {
+    update(next) {
+      pending = next;
+      reveal();
+    },
+    reveal,
+  };
 }

@@ -155,7 +155,16 @@ test('DOM gate requires a ready canvas, visible workspace and no loading shell',
     }
   }
   globalThis.MutationObserver = Observer;
-  const workspace = { hidden: true, hasAttribute: () => loading };
+  const nativeWindow = globalThis.window;
+  globalThis.window = Object.assign(
+    /** @type {Window & typeof globalThis} */ (/** @type {unknown} */ (new EventTarget())),
+    { setTimeout: globalThis.setTimeout },
+  );
+  const workspace = Object.assign(new EventTarget(), {
+    hidden: true,
+    hasAttribute: () => loading,
+    ownerDocument: new EventTarget(),
+  });
   let loading = true;
   let state = 'building';
   const scene = { querySelector: () => ({ getAttribute: () => state }) };
@@ -187,5 +196,53 @@ test('DOM gate requires a ready canvas, visible workspace and no loading shell',
     assert.equal(connected, false);
   } finally {
     globalThis.MutationObserver = original;
+    globalThis.window = nativeWindow;
   }
+});
+
+test('an active read keeps the renderer until settled and cannot publish after replacement', async () => {
+  const h = harness();
+  h.gate();
+  let resolve = () => {};
+  let refreshed = 0;
+  let cancelled = false;
+  const refresh = () => {
+    refreshed++;
+  };
+  h.queue.preview(
+    'hex-inspector',
+    ['old'],
+    (signal) =>
+      new Promise((done) => {
+        resolve = () => done('old');
+        signal.addEventListener('abort', () => {
+          cancelled = true;
+        });
+      }),
+    refresh,
+  );
+  h.tick();
+  const next = () => h.queue.preview('hex-inspector', ['new'], () => 'new', refresh);
+  assert.equal(next(), '');
+  assert.equal(cancelled, true);
+  assert.equal(h.callbacks.size, 0);
+  resolve();
+  await new Promise((done) => setImmediate(done));
+  assert.equal(refreshed, 0);
+  h.tick();
+  assert.equal(next(), 'new');
+  assert.equal(refreshed, 1);
+});
+
+test('the visible inspector and chosen cover take priority over gallery alternatives', () => {
+  const h = harness();
+  const ran = /** @type {string[]} */ ([]);
+  for (const key of ['gallery-alternate', 'gallery-tile', 'hex-inspector']) {
+    void h.queue.enqueue(key, () => ran.push(key));
+  }
+  h.gate();
+  h.tick();
+  h.tick();
+  h.tick();
+  assert.deepEqual(ran, ['hex-inspector', 'gallery-tile', 'gallery-alternate']);
 });

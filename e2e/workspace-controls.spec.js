@@ -152,3 +152,40 @@ test('mobile party placement rejects the opening click, cancellation inspects, a
   expect((await library(page)).campaigns[0].hexEdits.cells[destination].visited).toBe(true);
   await expect(canvas).toBeFocused();
 });
+
+test('touch help keeps adjacent controls clear while warnings and keyboard help stay available', async ({
+  page,
+}, info) => {
+  test.skip(info.project.name !== 'mobile', 'touch input');
+  await openCampaign(page, { expandInspector: false });
+  const tooltip = page.locator('#control-tooltip');
+  const party = page.locator('#hp-find-party');
+  for (const control of [party, page.locator('#hp-fog'), page.locator('#hp-in')]) {
+    await control.tap();
+    await expect(tooltip).toBeHidden();
+  }
+  await page.keyboard.press('Tab');
+  await party.focus();
+  await expect(tooltip).toBeVisible();
+  await expect(party).toHaveAttribute('aria-describedby', /control-tooltip/);
+  await page.keyboard.press('Escape');
+  await expect(tooltip).toBeHidden();
+
+  await page.locator('#hp-back-menu').tap();
+  await expect(page.locator('.campaign-enter')).toBeFocused();
+  await page.locator('#open-settings').tap();
+  const save = page.locator('#settings-save');
+  await expect(save).toBeDisabled();
+  await save.scrollIntoViewIfNeeded();
+  const bounds = await save.boundingBox();
+  await page.touchscreen.tap(bounds.x + bounds.width / 2, bounds.y + bounds.height / 2);
+  await expect(tooltip).toBeVisible();
+  await expect(tooltip).toHaveText('No changes made');
+  await page.locator('#settings-art-style input[value="pixelart"]').tap();
+  await expect(tooltip).toBeVisible();
+  await expect(tooltip).toHaveText('Warning: uses more resources.');
+  await expect(page.locator('#settings-art-style input[value="pixelart"]')).toHaveAttribute(
+    'aria-describedby',
+    'settings-pixelart-warning',
+  );
+});

@@ -75,6 +75,17 @@ test('each week filters its entries, retains drafts and loads older messages wit
       },
     });
     ui.update(session.snapshot());
+    window.editWhileHidden = () => {
+      session.select('0,0');
+      ui.update(session.snapshot());
+      session.editJournal(1, 'A longer first entry. '.repeat(10), []);
+      ui.update(session.snapshot());
+    };
+    window.returnToJournal = () => {
+      session.selectParty();
+      ui.update(session.snapshot());
+      ui.reveal();
+    };
   });
   const entries = page.locator('.hp-journal-entry'),
     log = page.locator('#hp-journal-log'),
@@ -108,6 +119,24 @@ test('each week filters its entries, retains drafts and loads older messages wit
   await expect(entries).toHaveCount(125);
   await expect(entries.first()).toContainText('Entry 1:');
   await input.fill('Draft for Week 1');
+  const reader = await entries.nth(80).elementHandle();
+  const offset = (row) =>
+    row.getBoundingClientRect().top -
+    document.querySelector('.hp-journal-pagination').getBoundingClientRect().bottom;
+  await reader.evaluate((row) => {
+    const header = document.querySelector('.hp-journal-pagination');
+    document.getElementById('hp-journal-log').scrollTop +=
+      row.getBoundingClientRect().top - header.getBoundingClientRect().bottom + 7;
+  });
+  const position = await reader.evaluate(offset);
+  await page.evaluate(() => window.editWhileHidden());
+  await expect(log).toBeHidden();
+  await expect(entries.first()).toContainText('Entry 1:');
+  await page.evaluate(() => window.returnToJournal());
+  await expect(entries.first()).toContainText('A longer first entry.');
+  await expect(input).toHaveValue('Draft for Week 1');
+  expect(await reader.evaluate((row) => row.isConnected)).toBe(true);
+  expect(Math.abs((await reader.evaluate(offset)) - position)).toBeLessThanOrEqual(1);
   await page.locator('[data-week-page="next"]').click();
   await expect(entries).toHaveCount(50);
   await expect(input).toHaveValue('');

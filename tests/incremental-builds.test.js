@@ -13,9 +13,9 @@ import { DIRECTIONS } from '../src/generation/hex.js';
 
 /**
  * Deterministic scheduler; each build exhausts the budget.
- * @param {Pick<import('../src/rendering/incremental-builds.js').IncrementalOptions<Tile, Record>, 'priority' | 'preparePriority'>} [priorities]
+ * @param {Partial<Pick<import('../src/rendering/incremental-builds.js').IncrementalOptions<Tile, Record>, 'priority' | 'preparePriority' | 'build' | 'yieldTask'>>} [overrides]
  */
-function harness(priorities = {}) {
+function harness(overrides = {}) {
   let serial = 0,
     clock = 0,
     frame = 0;
@@ -31,13 +31,13 @@ function harness(priorities = {}) {
   let target = [];
   let pending = false;
   const controller = createIncrementalBuilds({
-    ...priorities,
     /** @param {Tile[]} tiles @param {string} style */
     build(tiles, style) {
       const record = { id: ++serial, tiles, style };
       built.push(record);
-      return record;
+      return { next: () => ({ done: true, value: record }) };
     },
+    ...overrides,
     show(entries, layout, loading) {
       displayed = entries;
       target = layout;
@@ -400,4 +400,143 @@ test('source/style invalidation and clear detach, cancel and release every retai
   assert.equal(h.frames.size, 0);
   assert.equal(h.view().displayed.length, 0);
   assert.equal(h.released.length, h.built.length);
+});
+
+test('campaign revisions swap only changed prepared chunks and preserve the original partition', () => {
+  const h = harness();
+  const scope = {};
+  const source = tiles([0, 1, 4, 8]).map((tile) => ({ ...tile, props: [{ x: 1 }] }));
+  h.controller.show(source, source, 'low-poly', '0,0', scope);
+  h.controller.flush();
+  const before = h.view().displayed.map(({ record }) => record);
+  const updated = structuredClone(source);
+  updated[2].props[0].x = 2;
+  h.controller.show(updated, updated, 'low-poly', '8,0', scope);
+  assert.deepEqual(
+    h.view().displayed.map(({ record }) => record),
+    before,
+  );
+  assert.equal(h.released.length, 0);
+  h.controller.flush();
+  assert.equal(h.built.length, 4);
+  assert.deepEqual(h.released, [before[1]]);
+  assert.deepEqual(
+    h.view().displayed.map(({ record }) => record),
+    [before[0], h.built[3], before[2]],
+  );
+  h.controller.show(updated, updated, 'low-poly', '8,0', {});
+  assert.equal(h.view().displayed.length, 0, 'a new entry never inherits imagery');
+  assert.equal(h.released.length, 4);
+  h.controller.clear();
+});
+
+test('rapid edits and fog concealment retire outgoing and cached records exactly once', () => {
+  const h = harness(),
+    scope = {};
+  const source = tiles([0, 4, 8]);
+  h.controller.show(fog(source, 'visited'), source, 'low-poly', undefined, scope);
+  h.controller.flush();
+  h.controller.show(source, source, 'low-poly', undefined, scope);
+  h.controller.flush();
+  const changed = source.map((tile) => ({ ...tile, top: 1 }));
+  h.controller.show(changed, changed, 'low-poly', undefined, scope);
+  assert.equal(h.released.length, 3, 'only the old fog cache is unmounted');
+  h.tick();
+  const stale = [...h.frames.values()][0];
+  h.controller.show(source, source, 'low-poly', undefined, scope);
+  assert.equal(h.view().displayed.length, 3);
+  h.controller.show(fog(source), source, 'low-poly', undefined, scope);
+  assert.equal(h.view().displayed.length, 0);
+  assert.equal(h.released.length, 7);
+  stale(0);
+  h.controller.flush();
+  assert.equal(h.view().displayed.length, 3);
+  h.controller.show(source, source, 'pixelart', undefined, scope);
+  assert.equal(h.view().displayed.length, 3, 'a style swap can reuse the old frame');
+  h.controller.clear();
+  assert.equal(h.released.length, h.built.length);
+});
+
+test('budget applies inside a single tile, with cancellation and synchronous snapshot completion', () => {
+  let starts = 0,
+    closed = 0;
+  const h = harness({
+    *build(tiles, style) {
+      const id = ++starts;
+      try {
+        yield;
+        yield;
+        return { id, tiles, style };
+      } finally {
+        closed++;
+      }
+    },
+  });
+  const source = tiles([0]);
+  h.controller.show(source, source, 'low-poly');
+  h.tick();
+  assert.equal(starts, 1);
+  assert.equal(closed, 0);
+  assert.equal(h.view().displayed.length, 0);
+  const stale = [...h.frames.values()][0];
+  h.controller.show(fog(source), source, 'low-poly');
+  assert.equal(closed, 1);
+  stale(0);
+  h.tick();
+  h.tick();
+  assert.equal(h.view().displayed.length, 0);
+  h.controller.flush();
+  assert.equal(starts, 2);
+  assert.equal(closed, 2);
+  assert.equal(h.view().displayed[0].record.id, 2);
+  assert.equal(h.view().pending, false);
+  assert.equal(h.frames.size, 0);
+  h.controller.clear();
+  assert.equal(h.released.length, 1);
+});
+
+test('a paused preview keeps its frame and resumes only if still current', () => {
+  const h = harness();
+  const source = tiles([0, 4, 8]);
+  h.controller.show(source, source, 'low-poly');
+  h.tick();
+  const stale = [...h.frames.values()][0];
+  const resume = h.controller.pause();
+  stale(0);
+  assert.equal(h.frames.size, 0);
+  assert.equal(h.view().displayed.length, 1);
+  resume();
+  h.tick();
+  assert.equal(h.view().displayed.length, 2);
+  const discarded = h.controller.pause();
+  h.controller.clear();
+  discarded();
+  assert.equal(h.frames.size, 0);
+  assert.equal(h.released.length, 2);
+});
+
+test('task continuations respect the starting paint and cannot revive an earlier revision', () => {
+  /** @type {Array<() => void>} */
+  const tasks = [];
+  const h = harness({ yieldTask: (resume) => tasks.push(resume) });
+  const source = tiles([0, 4, 8, 12]);
+  h.controller.show(source, source, 'low-poly', '0,0');
+  h.tick();
+  h.tick();
+  assert.equal(tasks.length, 0);
+  assert.equal(h.built.length, 1);
+  h.tick();
+  assert.equal(tasks.length, 1);
+  assert.equal(h.frames.size, 0);
+  tasks[0]();
+  assert.equal(h.built.length, 3);
+  assert.equal(tasks.length, 2);
+  h.controller.show(fog(source), source, 'low-poly');
+  tasks[1]();
+  assert.equal(h.view().displayed.length, 0);
+  h.controller.flush();
+  assert.equal(tasks.length, 2);
+  assert.equal(h.built.length, 7);
+  h.controller.clear();
+  assert.equal(h.released.length, 7);
 });

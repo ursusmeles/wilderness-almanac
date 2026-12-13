@@ -147,6 +147,16 @@ export function createPartyToken({ host, draw, onMove, onSelect, artStyle = 'low
     { signal: listeners.signal },
   );
   return {
+    clear() {
+      cancelAnimationFrame(frame);
+      frame = 0;
+      state = tiles = undefined;
+      selected = dragging = moved = false;
+      nudge = drop = -1;
+      leanX = leanZ = 0;
+      root.rotation.set(0, 0, 0);
+      delete host.dataset.partySelected;
+    },
     setArtStyle(value) {
       artStyle = value;
     },
@@ -172,7 +182,7 @@ export function createPartyToken({ host, draw, onMove, onSelect, artStyle = 'low
       draw();
     },
     start(event, camera) {
-      if (!piece || document.hidden) return false;
+      if (!piece || !state || document.hidden) return false;
       cast(event, camera);
       root.updateWorldMatrix(true, true);
       if (!ray.intersectObject(root, true).length) return false;
@@ -232,7 +242,7 @@ export function createPartyToken({ host, draw, onMove, onSelect, artStyle = 'low
     setSelected: select,
     setTimeOfDay: daylight.setMode,
     render(renderer, camera) {
-      if (piece) {
+      if (piece && state) {
         renderer.clearDepth();
         renderer.render(scene, camera);
       }

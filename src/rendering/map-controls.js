@@ -1,9 +1,7 @@
 // @ts-check
 import * as THREE from 'three';
 import { MAP_CAMERA_POSITION, MAP_LOOK_AT_HEIGHT } from '../map-framing.js';
-import { resolveRiverSurface } from '../generation/river-surface-cache.js';
-import { geometryFrom } from './geometry.js';
-import { surfaceHeight } from '../generation/math.js';
+import { combineOutlines, createOutlineCache } from './selection-outlines.js';
 import { fitPreviewCamera } from './preview-framing.js';
 import { createMapPicker } from './map-picking.js';
 
@@ -40,79 +38,51 @@ export function createMapControls({
   const camera = new THREE.OrthographicCamera(-8, 8, 6, -6, 0.1, 180);
   camera.position.set(...MAP_CAMERA_POSITION);
   camera.lookAt(0, MAP_LOOK_AT_HEIGHT, 0);
-  /** @param {import('./map-renderer-types.js').ControlCell} cell */
-  function ringGeometry(cell) {
-    const points = [],
-      surface = cell.surface || resolveRiverSurface(cell.riverSurface),
-      mountain = !!surface,
-      n = cell.riverSurface ? 28 : mountain ? 8 : 1;
-    const corners =
-      cell.riverCorners ||
-      cell.corners ||
-      Array.from({ length: 6 }, (_, k) => [
-        Math.sin((k * Math.PI) / 3),
-        Math.cos((k * Math.PI) / 3),
-      ]);
-    /** @param {number} k @param {number} t @param {number} factor */
-    function point(k, t, factor) {
-      const a = corners[k],
-        b = corners[(k + 1) % 6],
-        x = (a[0] + (b[0] - a[0]) * t) * factor,
-        z = (a[1] + (b[1] - a[1]) * t) * factor;
-      return [x, cell.top + (mountain ? Math.max(0, surfaceHeight(surface, x, z)) : 0) + 0.018, z];
-    }
-    for (let k = 0; k < 6; k++)
-      for (let j = 0; j < n; j++) {
-        const a = point(k, j / n, mountain ? 0.966 : 0.932),
-          b = point(k, j / n, mountain ? 0.996 : 0.977),
-          c = point(k, (j + 1) / n, mountain ? 0.996 : 0.977),
-          d = point(k, (j + 1) / n, mountain ? 0.966 : 0.932);
-        points.push(...a, ...b, ...c, ...a, ...c, ...d);
-      }
-    return geometryFrom(points);
-  }
+  const outline = createOutlineCache();
   const activeRing = new THREE.Mesh(new THREE.BufferGeometry(), materials.line),
     hoverRing = new THREE.Mesh(new THREE.BufferGeometry(), materials.hover);
   scene.add(activeRing, hoverRing);
   hoverRing.visible = false;
+  /** @param {THREE.Mesh} ring @param {Float32Array} points */
+  function setGeometry(ring, points) {
+    ring.geometry.dispose();
+    ring.geometry = new THREE.BufferGeometry();
+    ring.geometry.setAttribute('position', new THREE.BufferAttribute(points, 3));
+    ring.geometry.computeVertexNormals();
+  }
   /** @param {THREE.Mesh} ring @param {import('./map-renderer-types.js').ControlCell} cell */
   function setRing(ring, cell) {
-    ring.geometry.dispose();
-    ring.geometry = ringGeometry(cell);
-    ring.position.set(cell.g.position.x, 0, cell.g.position.z);
+    const { positions, x, z } = outline(cell);
+    if (ring.geometry.attributes.position?.array !== positions) setGeometry(ring, positions);
+    ring.position.set(x, 0, z);
   }
   /** @type {string | null} */
   let selected = null;
-  /** @type {string[] | null} */
+  /** @type {Set<string> | null} */
   let selectionKeys = null;
+  /** @param {string} key */
+  const isSelected = (key) => (selectionKeys ? selectionKeys.has(key) : selected === key);
+  /** @type {import('./selection-outlines.js').Outline[]} */
+  let batch = [];
   /** @type {string | null} */
   let hovered = null;
   let zoom = 1,
     fitContent = false;
   function showSelection() {
     if (selectionKeys === null) {
+      batch = [];
       const cell = cells.find((cell) => cell.key === selected);
       activeRing.visible = Boolean(cell);
       if (cell) setRing(activeRing, cell);
       return;
     }
-    const points = [];
-    const keys = new Set(selectionKeys);
-    for (const cell of cells.filter((cell) => keys.has(cell.key))) {
-      const geometry = ringGeometry(cell);
-      const positions = geometry.attributes.position;
-      for (let index = 0; index < positions.count; index++)
-        points.push(
-          positions.getX(index) + cell.g.position.x,
-          positions.getY(index),
-          positions.getZ(index) + cell.g.position.z,
-        );
-      geometry.dispose();
-    }
-    activeRing.geometry.dispose();
-    activeRing.geometry = geometryFrom(points);
+    const keys = selectionKeys;
+    const next = cells.filter((cell) => keys.has(cell.key)).map(outline);
+    activeRing.visible = next.length > 0;
+    if (next.length === batch.length && next.every((part, i) => part === batch[i])) return;
+    batch = next;
+    setGeometry(activeRing, combineOutlines(batch));
     activeRing.position.set(0, 0, 0);
-    activeRing.visible = points.length > 0;
   }
   /** @param {string} key @param {import('./map-renderer-types.js').SelectionOptions} [options] */
   function choose(key, { notify = true, additive = false, fromMap = false } = {}) {
@@ -129,6 +99,36 @@ export function createMapControls({
   }
   activeRing.visible = false;
   let frameInsets = { left: 0, right: 0 };
+  const bufferSize = new THREE.Vector2();
+  let bufferWidth = 0,
+    bufferHeight = 0;
+  /** @type {{width: number, height: number} | undefined} */
+  let extents;
+  // Changing the canvas backing store clears its pixels. Wait until the frame
+  // that paints the new view, even when several resize notifications arrive.
+  function applyBufferSize() {
+    if (!bufferWidth || !bufferHeight) return;
+    renderer.getSize(bufferSize);
+    if (bufferSize.x !== bufferWidth || bufferSize.y !== bufferHeight)
+      renderer.setSize(bufferWidth, bufferHeight, false);
+    bufferWidth = bufferHeight = 0;
+  }
+  // The axes are fixed across zoom, pan and resize. Measure once per layout.
+  function mapExtents() {
+    camera.updateMatrixWorld();
+    const right = new THREE.Vector3().setFromMatrixColumn(camera.matrixWorld, 0);
+    const up = new THREE.Vector3().setFromMatrixColumn(camera.matrixWorld, 1);
+    const point = new THREE.Vector3();
+    let width = 5,
+      height = 4;
+    for (const cell of cells) {
+      const ridgeHeight = cell.surface ? Math.max(...cell.surface.vertices.map((v) => v[1])) : 0;
+      point.set(cell.g.position.x, cell.top + ridgeHeight, cell.g.position.z);
+      width = Math.max(width, Math.abs(point.dot(right)) + 1.5);
+      height = Math.max(height, Math.abs(point.dot(up)) + 1.5);
+    }
+    return { width, height };
+  }
   function setFrameInsets({ left = 0, right = 0 } = {}) {
     frameInsets = {
       left: Number.isFinite(left) ? Math.max(0, left) : 0,
@@ -145,7 +145,8 @@ export function createMapControls({
       h = host.clientHeight;
     if (!w || !h) return;
     pendingHover = hoverPoint;
-    renderer.setSize(w, h, false);
+    bufferWidth = w;
+    bufferHeight = h;
     const contentWidth = Math.max(1, w - frameInsets.left - frameInsets.right);
     if (fitContent && fitPreviewCamera(camera, map, contentWidth / h)) {
       // Extend the frustum for shadows without changing the fitted map scale.
@@ -157,17 +158,7 @@ export function createMapControls({
       draw();
       return;
     }
-    camera.updateMatrixWorld();
-    const right = new THREE.Vector3().setFromMatrixColumn(camera.matrixWorld, 0);
-    const up = new THREE.Vector3().setFromMatrixColumn(camera.matrixWorld, 1);
-    let width = 5,
-      height = 4;
-    for (const cell of cells) {
-      const ridgeHeight = cell.surface ? Math.max(...cell.surface.vertices.map((v) => v[1])) : 0;
-      const point = new THREE.Vector3(cell.g.position.x, cell.top + ridgeHeight, cell.g.position.z);
-      width = Math.max(width, Math.abs(point.dot(right)) + 1.5);
-      height = Math.max(height, Math.abs(point.dot(up)) + 1.5);
-    }
+    const { width, height } = (extents ??= mapExtents());
     const vertical = Math.max(height, width / (w / h)) * 1.06;
     camera.left = (-vertical * w) / h;
     camera.right = (vertical * w) / h;
@@ -177,18 +168,39 @@ export function createMapControls({
     camera.updateProjectionMatrix();
     draw();
   }
-  /** @param {number} factor */
-  function changeZoom(factor) {
+  /**
+   * Keep the same world point under the cursor or moving pinch midpoint.
+   * Keyboard, buttons and double-tap slide retain the centre of the view.
+   * @param {number} factor
+   * @param {import('./map-renderer-types.js').PointerPosition} [from]
+   * @param {import('./map-renderer-types.js').PointerPosition} [to]
+   */
+  function changeZoom(factor, from, to = from) {
     if (!navigation) return false;
-    zoom = Math.min(12, Math.max(0.7, zoom * factor));
+    const next = Math.min(12, Math.max(0.7, zoom * factor));
+    if (from && to) {
+      const rect = host.getBoundingClientRect();
+      if (rect.width && rect.height) {
+        const cx = rect.left + rect.width / 2,
+          cy = rect.top + rect.height / 2;
+        const dx =
+          (((from.x - cx) / zoom - (to.x - cx) / next) * (camera.right - camera.left)) / rect.width;
+        const dy =
+          (((cy - from.y) / zoom - (cy - to.y) / next) * (camera.top - camera.bottom)) /
+          rect.height;
+        camera.position.add(new THREE.Vector3(dx, dy, 0).applyQuaternion(camera.quaternion));
+        camera.updateMatrixWorld();
+      }
+    }
+    zoom = next;
     camera.zoom = zoom;
     camera.updateProjectionMatrix();
+    pendingHover = hoverPoint;
     draw();
   }
   /** @param {number} horizontal @param {number} vertical */
   function pan(horizontal, vertical) {
     if (!navigation) return false;
-    cancelHover();
     if (pointers.size || partyPointer !== null) return false;
     camera.updateMatrixWorld();
     const right = new THREE.Vector3().setFromMatrixColumn(camera.matrixWorld, 0);
@@ -200,16 +212,13 @@ export function createMapControls({
     const step = 2 * Math.sqrt(3);
     camera.position.addScaledVector(right, horizontal * step).addScaledVector(up, vertical * step);
     camera.updateMatrixWorld();
-    hovered = null;
-    onHover(null);
-    hoverRing.visible = false;
+    pendingHover = hoverPoint;
     draw();
     return true;
   }
   /** @param {string} key @param {{hexesWide?: number}} [options] */
   function focus(key, { hexesWide } = {}) {
     if (!navigation) return false;
-    cancelHover();
     const cell = cells.find((cell) => cell.key === key);
     if (!cell) return false;
     camera.updateMatrixWorld();
@@ -231,6 +240,7 @@ export function createMapControls({
     camera.zoom = zoom;
     camera.updateProjectionMatrix();
     camera.updateMatrixWorld();
+    pendingHover = hoverPoint;
     draw();
     return true;
   }
@@ -240,6 +250,8 @@ export function createMapControls({
   /** @param {number} x @param {number} y @returns {string | null} */
   function hit(x, y) {
     const rect = host.getBoundingClientRect();
+    if (x < rect.left || y < rect.top || x >= rect.left + rect.width || y >= rect.top + rect.height)
+      return null;
     mouse.set(((x - rect.left) / rect.width) * 2 - 1, (-(y - rect.top) / rect.height) * 2 + 1);
     camera.updateMatrixWorld();
     raycaster.setFromCamera(mouse, camera);
@@ -266,6 +278,16 @@ export function createMapControls({
   function cancelHover() {
     pendingHover = hoverPoint = undefined;
   }
+  function clearHover() {
+    cancelHover();
+    hovered = null;
+    // A click can also put coordinates in the readout without a hover ring.
+    onHover(null);
+    if (hoverRing.visible) {
+      hoverRing.visible = false;
+      draw();
+    }
+  }
   function updateHover() {
     if (!pendingHover) return;
     const { x, y } = pendingHover;
@@ -274,7 +296,7 @@ export function createMapControls({
     if (key === hovered) return;
     hovered = key;
     onHover(key);
-    hoverRing.visible = !!key && !(selectionKeys ?? [selected]).includes(key);
+    hoverRing.visible = !!key && !isSelected(key);
     if (hoverRing.visible)
       setRing(
         hoverRing,
@@ -309,7 +331,6 @@ export function createMapControls({
   let slideZoom = false,
     slideTapSelected = false,
     pinched = false,
-    pinchDistance = 0,
     interactionRevision = 0;
   function cancelTap() {
     clearTimeout(tapTimer);
@@ -323,7 +344,7 @@ export function createMapControls({
   listen(host, 'pointerdown', (e) => {
     if (!navigation) return;
     if (e.button !== 0) return;
-    cancelHover();
+    clearHover();
     cancelLongPress();
     const secondTap =
       e.pointerType === 'touch' &&
@@ -365,8 +386,8 @@ export function createMapControls({
         touchMultiSelect && e.pointerType === 'touch' && !slideZoom
           ? hit(e.clientX, e.clientY)
           : null;
-      const keys = selectionKeys ?? (selected ? [selected] : []);
-      if (key && keys.length && !keys.includes(key)) {
+      const hasSelection = selectionKeys ? selectionKeys.size > 0 : selected !== null;
+      if (key && hasSelection && !isSelected(key)) {
         longPressTimer = setTimeout(() => {
           longPressed = true;
           choose(key, { additive: true, fromMap: true });
@@ -375,12 +396,7 @@ export function createMapControls({
     } else {
       pinched = true;
       slideZoom = false;
-      const [a, b] = [...pointers.values()];
-      pinchDistance = Math.hypot(a.x - b.x, a.y - b.y);
     }
-    hoverRing.visible = false;
-    hovered = null;
-    onHover(null);
   });
   listen(host, 'pointermove', (e) => {
     if (!navigation) return;
@@ -389,18 +405,26 @@ export function createMapControls({
       /** @type {import('./map-renderer-types.js').PartyController} */ (party).move(e, camera);
       return;
     }
-    if (pointers.has(e.pointerId)) {
+    const previous = pointers.get(e.pointerId);
+    if (previous) {
       if (longPressed) return;
       if (start && Math.hypot(e.clientX - start.x, e.clientY - start.y) >= 6) {
         gestureMoved = true;
         cancelLongPress();
       }
-      pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      const current = { x: e.clientX, y: e.clientY };
+      pointers.set(e.pointerId, current);
       if (pointers.size === 2) {
         const [a, b] = [...pointers.values()];
-        const d = Math.hypot(a.x - b.x, a.y - b.y);
-        if (pinchDistance > 0) changeZoom(d / pinchDistance);
-        pinchDistance = d;
+        const other = a === current ? b : a;
+        const before = Math.hypot(previous.x - other.x, previous.y - other.y);
+        const after = Math.hypot(current.x - other.x, current.y - other.y);
+        if (before > 0)
+          changeZoom(
+            after / before,
+            { x: (previous.x + other.x) / 2, y: (previous.y + other.y) / 2 },
+            { x: (current.x + other.x) / 2, y: (current.y + other.y) / 2 },
+          );
         return;
       }
       if (last) {
@@ -473,7 +497,16 @@ export function createMapControls({
           };
           tapTimer = setTimeout(flushTap, 300);
         }
-      } else if (key && !slideTapSelected) choose(key, { additive, fromMap: true });
+      } else if (key && !slideTapSelected) {
+        const revision = interactionRevision;
+        choose(key, { additive, fromMap: true });
+        // A click supplies a fresh position after pointerdown invalidated hover.
+        // Keep it for camera changes unless selection started a new interaction.
+        if (e.pointerType === 'mouse' && revision === interactionRevision && selected === key) {
+          hovered = key;
+          hoverPoint = { x: e.clientX, y: e.clientY };
+        }
+      }
     }
     last = null;
     start = null;
@@ -501,13 +534,7 @@ export function createMapControls({
   listen(host, 'contextmenu', (event) => {
     if (longPressTimer !== undefined || longPressed) event.preventDefault();
   });
-  listen(host, 'pointerleave', () => {
-    cancelHover();
-    hovered = null;
-    onHover(null);
-    hoverRing.visible = false;
-    draw();
-  });
+  listen(host, 'pointerleave', clearHover);
   if (navigation)
     listen(
       host,
@@ -517,7 +544,7 @@ export function createMapControls({
         // Firefox and some mouse drivers report lines/pages rather than pixels.
         const mode = e.deltaMode;
         const unit = mode === 1 ? 16 : mode === 2 ? host.clientHeight : 1;
-        changeZoom(Math.exp(-e.deltaY * unit * 0.001));
+        changeZoom(Math.exp(-e.deltaY * unit * 0.001), { x: e.clientX, y: e.clientY });
       },
       { passive: false },
     );
@@ -552,6 +579,7 @@ export function createMapControls({
   return {
     camera,
     resize,
+    applyBufferSize,
     updateHover,
     setFrameInsets,
     isInteracting: () => pointers.size > 0 || partyPointer !== null,
@@ -566,6 +594,7 @@ export function createMapControls({
     /** @param {import('./map-renderer-types.js').RefreshOptions} [options] */
     refresh({ resetView = false, fitContent: fit = false, preserveFraming = false } = {}) {
       cancelHover();
+      extents = undefined;
       map.updateWorldMatrix(true, true);
       pick = picker();
       fitContent = fit;
@@ -577,14 +606,14 @@ export function createMapControls({
         camera.position.set(24, 30, 37);
         camera.lookAt(0, 0.3, 0);
       }
-      if (selected && cells.some((cell) => cell.key === selected))
-        choose(selected, { notify: false });
-      if (selectionKeys !== null) showSelection();
+      const present = selected && cells.some((cell) => cell.key === selected);
+      if (selected && present) choose(selected, { notify: false });
+      if (selectionKeys !== null || !present) showSelection();
       if (preserveFraming) draw();
       else resize();
     },
     cancelInteraction() {
-      cancelHover();
+      clearHover();
       interactionRevision++;
       cancelLongPress();
       cancelTap();
@@ -603,7 +632,7 @@ export function createMapControls({
     focus,
     /** @param {Iterable<string> | null} keys */
     setSelection(keys) {
-      selectionKeys = keys === null ? null : [...keys];
+      selectionKeys = keys === null ? null : new Set(keys);
       showSelection();
       draw();
     },
@@ -616,6 +645,7 @@ export function createMapControls({
       cancelTap();
       listeners.abort();
       observer.disconnect();
+      batch = [];
       for (const ring of [activeRing, hoverRing]) {
         ring.geometry.dispose();
         ring.removeFromParent();

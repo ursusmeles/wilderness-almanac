@@ -6,6 +6,7 @@ import { test, expect, revealInspector } from './fixtures.js';
 /** @typedef {{kind: string, key: string | null, job: string | null, src: string, ready: boolean, state: string | null, loading: boolean, hidden: boolean}} Preview */
 /**
  * @typedef {object} Probe
+ * @property {number} hiddenDraws
  * @property {boolean} holdBuilds
  * @property {Map<number, FrameRequestCallback>} held
  * @property {Job[]} jobs
@@ -14,7 +15,7 @@ import { test, expect, revealInspector } from './fixtures.js';
  * @property {(callback: FrameRequestCallback) => number} schedule
  * @property {(handle: number) => void} cancel
  * @property {() => void} release
- * @property {(kind: string, key: string | null, src: string) => string} record
+ * @property {(kind: string, key: string | null, src: Promise<string>) => Promise<string>} record
  */
 /** @typedef {typeof window & { __deferredPreviewProbe: Probe }} ProbeWindow */
 
@@ -38,6 +39,7 @@ async function instrument(page) {
     /** @type {Probe} */
     const probe = {
       holdBuilds: true,
+      hiddenDraws: 0,
       held: new Map(),
       jobs: [],
       calls: [],
@@ -58,16 +60,19 @@ async function instrument(page) {
         for (const callback of probe.held.values()) nativeFrame(callback);
         probe.held.clear();
       },
-      record(kind, key, src) {
+      async record(kind, key, result) {
         const workspace = document.querySelector('#campaign-workspace');
         const hidden = !(workspace instanceof HTMLElement) || workspace.hidden;
         const loading = workspace?.hasAttribute('data-loading') ?? true;
         const state =
           document.querySelector('#hp-scene canvas')?.getAttribute('data-render-state') ?? null;
+        const job = probe.currentJob;
+        const src = await result;
+        if (!src) return src;
         probe.calls.push({
           kind,
           key,
-          job: probe.currentJob,
+          job,
           src,
           state,
           loading,
@@ -81,6 +86,14 @@ async function instrument(page) {
   });
   /** @type {Record<string, Array<[string, string]>>} */
   const replacements = {
+    'rendering/map-renderer': [
+      [
+        'renderer.render(scene, controls.camera);',
+        `if (host.id === 'hp-scene' && host.closest('#campaign-workspace').hidden)
+          window.__deferredPreviewProbe.hiddenDraws++;
+        renderer.render(scene, controls.camera);`,
+      ],
+    ],
     'rendering/incremental-builds': [
       [
         'schedule = requestAnimationFrame,',
@@ -99,16 +112,13 @@ async function instrument(page) {
         const job = { id: probe.jobs.length, key, ran: false, cancelled: false };
         probe.jobs.push(job);
         const originalRun = run;
-        run = () => {
+        run = (signal) => {
           job.ran = true;
           probe.currentJob = key;
-          try { return originalRun(); } finally { probe.currentJob = null; }
+          try { return originalRun(signal); } finally { probe.currentJob = null; }
         };`,
       ],
-      [
-        'cancel: () => resolve(undefined),',
-        'cancel: () => { job.cancelled = true; resolve(undefined); },',
-      ],
+      ['controller.abort();', 'job.cancelled = true; controller.abort();'],
     ],
     'ui/map-view': [
       [
@@ -142,7 +152,12 @@ async function instrument(page) {
 async function state(page) {
   return page.evaluate(() => {
     const probe = /** @type {ProbeWindow} */ (window).__deferredPreviewProbe;
-    return { jobs: probe.jobs, calls: probe.calls, held: probe.held.size };
+    return {
+      jobs: probe.jobs,
+      calls: probe.calls,
+      held: probe.held.size,
+      hiddenDraws: probe.hiddenDraws,
+    };
   });
 }
 /** @param {Page} page */
@@ -208,9 +223,30 @@ test('optional previews wait for actual main-map readiness, then populate party 
   await screenshot(page, info, 'previews-pending');
   expect((await state(page)).calls).toEqual([]);
 
+  const canvas = page.locator('#hp-scene canvas');
+  await canvas.scrollIntoViewIfNeeded();
+  const box = await canvas.boundingBox();
+  if (!box) throw new Error('Missing canvas');
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(box.x + box.width / 2 + 20, box.y + box.height / 2);
   await release(page);
-  await expect(page.locator('#hp-scene canvas')).toHaveAttribute('data-render-state', 'ready');
+  await expect(canvas).toHaveAttribute('data-render-state', 'ready');
+  await page.evaluate(
+    () => new Promise((resolve) => requestIdleCallback(resolve, { timeout: 1000 })),
+  );
+  expect((await state(page)).jobs.some((job) => job.ran)).toBe(false);
+  await page.mouse.up();
   await expect(page.locator('#hp-find-party-preview')).toBeVisible();
+  const dimensions = await page.locator('#hp-find-party-preview').evaluate(async (node) => {
+    const image = /** @type {HTMLImageElement} */ (node);
+    await image.decode();
+    return {
+      actual: image.naturalWidth,
+      expected: Math.ceil(image.getBoundingClientRect().width) * Math.min(devicePixelRatio, 2),
+    };
+  });
+  expect(dimensions.actual).toBeCloseTo(dimensions.expected, 0);
   await expectInspectorImage(page, '0,0');
   await screenshot(page, info, 'inspector-ready');
   await page.getByRole('button', { name: 'Find party', exact: true }).click();
@@ -229,11 +265,11 @@ test('optional previews wait for actual main-map readiness, then populate party 
   expect(calls.some((call) => call.job === 'party-inspector')).toBe(true);
   expect(
     calls.every((call) => call.ready),
-    'every synchronous preview starts after the real readiness gate',
+    'every preview starts after the real readiness gate',
   ).toBe(true);
   expect(
     calls.every((call) => typeof call.src === 'string' && call.src.startsWith('data:image/')),
-    'preview APIs still return real image strings synchronously',
+    'preview APIs resolve to real image strings',
   ).toBe(true);
   await party.scrollIntoViewIfNeeded();
   await screenshot(page, info, 'party-ready');
@@ -252,7 +288,10 @@ test('selection and Back/reopen churn cancel obsolete preview jobs and display o
   await expect(
     page.getByRole('button', { name: 'Enter Test campaign', exact: true }),
   ).toBeVisible();
-  expect((await state(page)).calls).toEqual([]);
+  await page.evaluate(
+    () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))),
+  );
+  expect(await state(page)).toMatchObject({ calls: [], held: 0, hiddenDraws: 0 });
   expect(
     (await state(page)).jobs
       .filter((job) => oldJobs.includes(job.id))
@@ -291,6 +330,14 @@ test('warm reopen hides the previous Inspector image while its replacement is qu
   await page.goto('/campaign/test-campaign');
   await expectBuilding(page);
   await selectPending(page, '0,0');
+  const pending = (await state(page)).jobs.findLast((job) => job.key === 'hex-inspector');
+  if (!pending) throw new Error('Inspector preview was not queued');
+  const divider = page.getByRole('separator', { name: 'Resize map and side panels' });
+  if (await divider.isVisible()) await divider.press('Enter');
+  else await page.getByRole('button', { name: 'Close Inspector', exact: true }).click();
+  await expect(page.locator('#hp-inspector-body')).toBeHidden();
+  expect((await state(page)).jobs[pending.id]).toMatchObject({ cancelled: true, ran: false });
+  await revealInspector(page);
   await release(page);
   await expectInspectorImage(page, '0,0');
   const previous = await page.locator('#hp-hex-preview').getAttribute('src');

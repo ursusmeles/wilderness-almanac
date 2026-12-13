@@ -13,8 +13,7 @@ import { campaignWeek } from '../application/party-token.js';
 import { periodEvent, timeIncrementLabels } from '../application/campaign-time.js';
 import { copyText } from './map-link.js';
 import { renderDiscoveryList } from './discovery-list.js';
-
-const PAGE_SIZE = 50;
+import { journalWindow, reconcileRows } from './journal-rows.js';
 
 // Span offsets refer to saved plain text. Kbd nodes are derived, never stored HTML.
 function diceSpans(entry) {
@@ -113,6 +112,7 @@ export function createPartyJournal(
     onEdit,
     isBusy,
     getTimeIncrement = () => 'week',
+    visible = () => true,
   },
 ) {
   host.replaceChildren(cloneTemplate('party-journal-template'));
@@ -120,7 +120,8 @@ export function createPartyJournal(
   const section = host.querySelector('.hp-journal'),
     input = el('input'),
     log = el('log'),
-    entriesHost = el('entries');
+    entriesHost = el('entries'),
+    header = host.querySelector('.hp-journal-pagination');
   const listeners = new AbortController();
   const listen = (target, type, callback) =>
     target.addEventListener(type, callback, { signal: listeners.signal });
@@ -132,12 +133,14 @@ export function createPartyJournal(
     displayedIncrement,
     currentWeek,
     viewedWeek = 1,
-    shown = PAGE_SIZE,
-    newer = 0,
-    helpWeek,
-    frame;
-  let editingEntry = false,
-    editingId = null,
+    range,
+    helpWeek;
+  let rows = new Map(),
+    entries = [],
+    pinned = true,
+    refreshDiscoveries = false,
+    refreshMentions = false;
+  let editingId = null,
     beforeEdit = null,
     inactiveEntryId,
     inactivePointer;
@@ -146,8 +149,7 @@ export function createPartyJournal(
     options = [],
     active = 0,
     match;
-  const pageEntries = () =>
-    (state?.campaign.journal ?? []).filter((entry) => entry.week === viewedWeek);
+  const showing = () => state && state.partySelected !== false && visible();
   const future = () => viewedWeek > currentWeek;
   const time = () => timeIncrementLabels(getTimeIncrement());
   const helpText = () => journalHelp(getTimeIncrement());
@@ -454,16 +456,37 @@ export function createPartyJournal(
     artworkDisclosure(node, entry, defaultArtworkOpen);
     return node;
   }
-  function paint(bottom = false, preserve = false, revealId) {
-    if (!state) return;
-    cancelAnimationFrame(frame);
-    const previousHeight = log.scrollHeight,
-      previousTop = log.scrollTop;
-    const entries = pageEntries(),
-      next = future();
+  function atEnd() {
+    return (
+      range?.end === entries.length && log.scrollHeight - log.clientHeight - log.scrollTop <= 2
+    );
+  }
+  function readingPosition() {
+    const top = header.getBoundingClientRect().bottom;
+    const children = entriesHost.children;
+    let low = 0,
+      high = children.length;
+    while (low < high) {
+      const mid = (low + high) >>> 1;
+      if (children[mid].getBoundingClientRect().bottom <= top) low = mid + 1;
+      else high = mid;
+    }
+    const row = children[low];
+    if (row)
+      return {
+        id: Number(row.dataset.entryId),
+        index: low,
+        offset: row.getBoundingClientRect().top - top,
+      };
+  }
+  function paint(page, revealId) {
+    if (!showing()) return;
+    const bottom = page === 'reset' || (!page && atEnd());
+    const anchor = bottom ? undefined : readingPosition();
+    const next = future();
     const { unit, label, plural } = time();
     el('week').textContent = `${label} ${viewedWeek}`;
-    host.querySelector('.hp-journal-pagination').setAttribute('aria-label', `Journal ${plural}`);
+    header.setAttribute('aria-label', `Journal ${plural}`);
     el('start').textContent = `Start new ${unit}`;
     for (const button of host.querySelectorAll('[data-week-page]')) {
       const direction = button.dataset.weekPage;
@@ -474,28 +497,34 @@ export function createPartyJournal(
       const backwards = ['first', 'previous'].includes(button.dataset.weekPage);
       button.disabled = backwards ? viewedWeek === 1 : viewedWeek >= currentWeek + 1;
     }
-    // A repeat exploration can jump far back in the log. Load its page without
-    // first creating every entry that came after it.
-    if (bottom || newer >= entries.length) newer = 0;
-    if (revealId !== undefined) {
-      const index = entries.findIndex((entry) => entry.id === revealId);
-      if (index >= 0) newer = Math.max(0, entries.length - index - shown);
-    }
-    const end = entries.length - newer;
-    el('older').hidden = next || shown >= end;
-    el('newer').hidden = next || !newer;
+
+    if (page !== 'older' && page !== 'newer')
+      entries = (journal ?? []).filter((entry) => entry.week === viewedWeek);
+    range = journalWindow(entries, range, { page: bottom ? 'reset' : page, anchor, revealId });
+    el('older').hidden = next || !range.start;
+    el('newer').hidden = next || range.end === entries.length;
     el('new-week').hidden = !next;
     entriesHost.hidden = next;
-    const allEntries = state.campaign.journal ?? [];
     const latestArtwork = new Set([
-      allEntries.findLast((entry) => entry.kind === 'abstract')?.id,
-      allEntries.findLast((entry) => entry.kind === 'oracle')?.id,
+      journal?.findLast((entry) => entry.kind === 'abstract')?.id,
+      journal?.findLast((entry) => entry.kind === 'oracle')?.id,
     ]);
-    const nodes = next
-      ? []
-      : entries
-          .slice(Math.max(0, end - shown), end)
-          .map((entry) => entryNode(entry, false, latestArtwork.has(entry.id)));
+    const previous = rows;
+    rows = new Map();
+    const nodes = [];
+    for (const entry of entries.slice(range.start, range.end)) {
+      const prior = previous.get(entry.id);
+      const artworkOpen = artworkOverrides.get(entry.id) ?? latestArtwork.has(entry.id);
+      const reusable =
+        prior?.entry === entry &&
+        prior.artworkOpen === artworkOpen &&
+        !(refreshDiscoveries && entry.kind === 'explore') &&
+        !(refreshMentions && entry.mentions?.some((ref) => ref.type === 'hex'));
+      const node = reusable ? prior.node : entryNode(entry, false, artworkOpen);
+      rows.set(entry.id, { entry, node, artworkOpen });
+      nodes.push(node);
+    }
+    refreshDiscoveries = refreshMentions = false;
     if (!next && !entries.length) {
       const node = document.createElement('p');
       node.className = 'hp-journal-empty';
@@ -504,18 +533,18 @@ export function createPartyJournal(
     }
     if (!next && helpWeek === viewedWeek)
       nodes.push(entryNode({ kind: 'help', text: helpText(), mentions: [] }, true));
-    entriesHost.replaceChildren(...nodes);
+    reconcileRows(entriesHost, nodes);
     count();
-    frame = requestAnimationFrame(() => {
-      const target =
-        revealId === undefined ? null : entriesHost.querySelector(`[data-entry-id="${revealId}"]`);
-      if (target) {
-        const header = host.querySelector('.hp-journal-pagination');
-        log.scrollTop += target.getBoundingClientRect().top - header.getBoundingClientRect().bottom;
-      } else if (bottom) log.scrollTop = log.scrollHeight;
-      else if (preserve) log.scrollTop = previousTop + log.scrollHeight - previousHeight;
-      else log.scrollTop = previousTop;
-    });
+    const target =
+      rows.get(revealId ?? anchor?.id)?.node ??
+      (anchor && nodes[Math.min(anchor.index, nodes.length - 1)]);
+    if (target) {
+      log.scrollTop +=
+        target.getBoundingClientRect().top -
+        header.getBoundingClientRect().bottom -
+        (anchor?.offset ?? 0);
+    } else if (bottom) log.scrollTop = log.scrollHeight;
+    pinned = atEnd();
   }
   function goToWeek(value, revealId) {
     if (!state || isBusy()) return;
@@ -523,9 +552,8 @@ export function createPartyJournal(
     if (!Number.isSafeInteger(week)) return;
     saveDraft();
     viewedWeek = week;
-    shown = PAGE_SIZE;
     restoreDraft();
-    paint(true, false, revealId);
+    paint('reset', revealId);
     el('announcement').textContent = `${time().label} ${viewedWeek}`;
   }
   for (const button of host.querySelectorAll('[data-week-page]'))
@@ -537,19 +565,13 @@ export function createPartyJournal(
       );
     });
   function loadOlder() {
-    if (shown + newer < pageEntries().length) {
-      shown += PAGE_SIZE;
-      paint(false, true);
-    }
+    if (range?.start) paint('older');
   }
   listen(el('older'), 'click', loadOlder);
-  listen(el('newer'), 'click', () => {
-    const amount = Math.min(newer, PAGE_SIZE);
-    shown += amount;
-    newer -= amount;
-    paint();
-  });
+  listen(el('newer'), 'click', () => paint('newer'));
   listen(log, 'scroll', () => {
+    if (!showing()) return;
+    pinned = atEnd();
     if (!future() && log.scrollTop < 16) loadOlder();
   });
 
@@ -647,7 +669,7 @@ export function createPartyJournal(
           await copyText(text);
           error();
           el('announcement').textContent = 'Journal entry copied';
-          deactivate(id, event);
+          if (event.detail) deactivate(id, event);
         } catch {
           error('The entry could not be copied. Select its text and copy it manually.');
         }
@@ -665,17 +687,13 @@ export function createPartyJournal(
         deactivate(id, event, input);
         return;
       }
-      editingEntry = true;
+      const neighbour = row.nextElementSibling ?? row.previousElementSibling;
       let result;
-      try {
-        if (id === 'help') {
-          helpWeek = undefined;
-          paint();
-          result = { ok: true };
-        } else result = onEntryAction?.(action, Number(id));
-      } finally {
-        editingEntry = false;
-      }
+      if (id === 'help') {
+        helpWeek = undefined;
+        paint();
+        result = { ok: true };
+      } else result = onEntryAction?.(action, Number(id));
       if (!result?.ok) {
         error(result?.error ?? 'This entry could not be updated.');
         return;
@@ -687,7 +705,14 @@ export function createPartyJournal(
           : action === 'delete'
             ? 'Journal entry deleted'
             : 'Journal entry rerolled';
-      deactivate(id, event);
+      if (!event.detail) {
+        const updated = rows.get(Number(id))?.node;
+        const target =
+          updated?.querySelector(`[data-entry-action="${action}"]:not([hidden])`) ??
+          updated ??
+          (neighbour?.isConnected && neighbour.tabIndex >= 0 ? neighbour : input);
+        target.focus();
+      } else deactivate(id, event);
       return;
     }
     const mention = event.target.closest('button[data-mention-type]');
@@ -715,13 +740,7 @@ export function createPartyJournal(
       error(`Explore from the current ${time().unit}.`);
       return;
     }
-    editingEntry = edited;
-    let outcome;
-    try {
-      outcome = edited ? onEdit?.(editingId, text, refs) : onSubmit(text, refs, viewedWeek);
-    } finally {
-      editingEntry = false;
-    }
+    const outcome = edited ? onEdit?.(editingId, text, refs) : onSubmit(text, refs, viewedWeek);
     if (!outcome?.ok) {
       error(outcome?.error ?? 'This entry could not be saved.');
       input.focus();
@@ -730,7 +749,7 @@ export function createPartyJournal(
     error();
     if (outcome.help) {
       helpWeek = viewedWeek;
-      paint(true);
+      paint('reset');
     } else if (outcome.clear) {
       helpWeek = undefined;
       clearInactive();
@@ -759,7 +778,9 @@ export function createPartyJournal(
   }
   listen(el('form'), 'submit', (event) => {
     event.preventDefault();
+    const keyboardSubmit = event.submitter?.matches(':focus-visible');
     submit(input.value, mentions, true);
+    if (keyboardSubmit && event.submitter.disabled) input.focus();
   });
   listen(el('start'), 'click', () => {
     if (isBusy() || viewedWeek !== currentWeek + 1) return;
@@ -785,6 +806,7 @@ export function createPartyJournal(
   const appearance = host.closest('#campaign-workspace')?.querySelector('.hp-map-options');
   const mobile = matchMedia('(max-width: 760px), (max-width: 1024px) and (max-height: 500px)');
   function alignInput() {
+    if (!showing()) return;
     if (!appearance || mobile.matches || !section.clientHeight) {
       section.style.removeProperty('--journal-input-height');
       return;
@@ -806,55 +828,66 @@ export function createPartyJournal(
       section.style.setProperty('--journal-input-height', height);
   }
   const resize = new ResizeObserver(() => {
+    if (!showing()) return;
     alignInput();
-    if (log.clientHeight && log.scrollHeight - log.scrollTop - log.clientHeight < 80)
-      log.scrollTop = log.scrollHeight;
+    if (pinned && log.clientHeight) log.scrollTop = log.scrollHeight;
   });
   resize.observe(log);
   resize.observe(host);
   if (appearance) resize.observe(appearance);
   listen(mobile, 'change', alignInput);
+  function reveal() {
+    if (!showing()) return;
+    const changedCampaign = campaignId !== state.campaign.id;
+    const nextWeek = campaignWeek(state.campaign);
+    const increment = time().unit;
+    const changedPeriod = nextWeek !== currentWeek;
+    const changedIncrement = increment !== displayedIncrement;
+    if (
+      !changedCampaign &&
+      !changedPeriod &&
+      !changedIncrement &&
+      !refreshDiscoveries &&
+      !refreshMentions &&
+      journal === state.campaign.journal
+    )
+      return;
+
+    if (journal !== state.campaign.journal) helpWeek = undefined;
+    journal = state.campaign.journal;
+    if (changedCampaign || changedIncrement) rows.clear();
+    displayedIncrement = increment;
+    const followWeek = changedPeriod && viewedWeek === currentWeek;
+    currentWeek = nextWeek;
+    if (changedCampaign || followWeek) {
+      saveDraft();
+      campaignId = state.campaign.id;
+      viewedWeek = nextWeek;
+      if (changedCampaign) artworkOverrides.clear();
+      clearInactive();
+      restoreDraft();
+    }
+    if (editingId !== null && !journal?.some((entry) => entry.id === editingId)) cancelEdit();
+    paint(changedCampaign || (changedPeriod && viewedWeek === currentWeek) ? 'reset' : undefined);
+  }
   return {
     update(next) {
-      const changedCampaign = campaignId !== next.campaign.id,
-        nextWeek = campaignWeek(next.campaign),
-        nextIncrement = time().unit;
-      if (changedCampaign) saveDraft();
-      const changed =
-        changedCampaign ||
-        next.campaign.journal !== journal ||
+      refreshDiscoveries ||=
         next.campaign.exploration !== state?.campaign.exploration ||
         next.visibility !== state?.visibility ||
         next.explorationUndoKey !== state?.explorationUndoKey ||
         (next.explorationUndoKey &&
-          (next.canUndo !== state?.canUndo || next.undoLabel !== state?.undoLabel)) ||
-        nextWeek !== currentWeek ||
-        nextIncrement !== displayedIncrement;
-      if (next.campaign.journal !== journal) helpWeek = undefined;
+          (next.canUndo !== state?.canUndo || next.undoLabel !== state?.undoLabel));
+      refreshMentions ||=
+        next.visibleLayout !== state?.visibleLayout ||
+        next.world !== state?.world ||
+        next.visibility !== state?.visibility;
       state = next;
-      campaignId = next.campaign.id;
-      displayedIncrement = nextIncrement;
-      if (changedCampaign) {
-        artworkOverrides.clear();
-        viewedWeek = nextWeek;
-        currentWeek = nextWeek;
-        shown = PAGE_SIZE;
-        clearInactive();
-        restoreDraft();
-      } else if (nextWeek !== currentWeek) {
-        if (viewedWeek === currentWeek) viewedWeek = nextWeek;
-        currentWeek = nextWeek;
-      }
-      journal = next.campaign.journal;
-      section.hidden = next.partySelected === false;
-      if (editingId !== null && !journal?.some((entry) => entry.id === editingId)) cancelEdit();
-      if (changed) paint(!editingEntry);
-      count();
-      alignInput();
+      const hidden = next.partySelected === false;
+      if (section.hidden !== hidden) section.hidden = hidden;
+      reveal();
     },
-    reveal() {
-      paint(true);
-    },
+    reveal,
     showWeek(week) {
       goToWeek(week);
       log.scrollIntoView({ block: 'nearest' });
@@ -862,7 +895,6 @@ export function createPartyJournal(
     dispose() {
       listeners.abort();
       resize.disconnect();
-      cancelAnimationFrame(frame);
     },
   };
 }

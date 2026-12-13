@@ -27,14 +27,26 @@ imported nor deleted. Current localStorage keys hold noncritical UI preferences
 and theme only. Existing database namespace discovery remains: a unique previous
 `:campaigns` database can be reused; ambiguous candidates block writes.
 
+The separate, disposable `wilderness-almanac:library-summaries` database stores
+one summary per campaign ID. It contains a digest of the world inputs, the
+water percentage, map radius and optional fallback icon key. No journals or
+edit payloads are copied into it. A cache miss or unavailable storage leaves
+campaign actions available while visible cards request summaries from a worker.
+The cache is excluded from recovery, export and account sync.
+
 ## Transactions and conflicts
 
 Each campaign's party, visits, edits and journal changes commit together.
 Hex discoveries and attached notes live in the campaign row. The separately
 stored Party Journal references them by hex key. Campaign/palette changes may
 share one transaction; aborted writes leave the committed snapshot intact.
-Unchanged records and journal entries are not rewritten. Saves coalesce into at
-most one in-flight and one pending full snapshot.
+Startup groups Party Journal rows once by campaign. For ordinary edits the
+caller supplies the changed campaign IDs. The store validates those records and
+reuses detached, validated values for the rest. Saves coalesce into one active
+and one pending snapshot, carrying forward earlier queued edits. Only changed
+records and journal rows are written. Appearance awaits the session's original
+write. Full-library operations, recovery, imports and retries retain validation
+of the complete input.
 
 Revisions are checked inside the write transaction. Stale changes fail instead of
 overwriting another tab; independent campaigns can still save. Deleted-campaign

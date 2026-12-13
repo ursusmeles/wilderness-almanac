@@ -228,6 +228,10 @@
   }
   .campaign-library {
     flex: 1;
+    /* Avoid presenting an empty library and a moving New campaign target. */
+    &[aria-busy='true'] .campaign-list {
+      min-block-size: 100svh;
+    }
   }
   .almanac-heading {
     position: relative;
@@ -622,6 +626,9 @@
     & dd {
       overflow-wrap: anywhere;
       font: var(--text-control)/var(--lh-reading) var(--f-display);
+    }
+    & .campaign-ratio dd {
+      min-inline-size: min(9ch, 100%);
     }
     @media (max-width: 640px) {
       grid-area: meta;

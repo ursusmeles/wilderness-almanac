@@ -183,6 +183,15 @@ test('selected river rings and party height resolve from metadata before chunk g
     party.render(renderer);
     assert.deepEqual(partyPosition, position);
     assert.ok(position && position[1] > tile.top);
+    party.clear();
+    deferredCells.length = 0;
+    party.cancel();
+    partyPosition = undefined;
+    party.render(renderer);
+    assert.equal(partyPosition, undefined, 'the library has no stale party overlay');
+    party.set(state, cells);
+    party.render(renderer);
+    assert.deepEqual(partyPosition, position, 'the next entry places the party again');
   } finally {
     party.dispose();
     controls.dispose();
@@ -199,9 +208,9 @@ test('snapshot flush builds all 40 chunks and realizes the exact eager terrain',
   const built = new Set();
   const controller = createIncrementalBuilds({
     /** @param {Tile[]} chunk */
-    build(chunk) {
+    *build(chunk) {
       chunks++;
-      meshes.setMap(chunk);
+      meshes.release(meshes.show(yield* meshes.buildSteps(chunk)));
       for (const tile of chunk) {
         built.add(tile.key);
         if (tile.riverSurface) {
@@ -227,6 +236,33 @@ test('snapshot flush builds all 40 chunks and realizes the exact eager terrain',
     assert.equal(built.size, tiles.length);
   } finally {
     controller.clear();
+    meshes.dispose();
+    registry.dispose();
+  }
+});
+
+test('cancelling an unfinished batch releases its terrain without publishing it', () => {
+  const tiles = layout();
+  const tile = tiles.find((cell) => !cell.riverSurface);
+  assert.ok(tile);
+  const registry = createMapMaterials();
+  const meshes = createMapMeshes(registry);
+  const disposed = new Set();
+  const original = THREE.BufferGeometry.prototype.dispose;
+  THREE.BufferGeometry.prototype.dispose = function () {
+    assert.ok(!disposed.has(this), 'release partial geometries once');
+    disposed.add(this);
+    original.call(this);
+  };
+  try {
+    const steps = meshes.buildSteps([tile]);
+    assert.equal(steps.next().done, false);
+    assert.equal(meshes.group.children.length, 0);
+    steps.return(/** @type {never} */ (undefined));
+    assert.ok(disposed.size > 0);
+    assert.equal(meshes.group.children.length, 0);
+  } finally {
+    THREE.BufferGeometry.prototype.dispose = original;
     meshes.dispose();
     registry.dispose();
   }

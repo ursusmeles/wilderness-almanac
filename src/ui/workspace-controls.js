@@ -49,10 +49,8 @@ export function createWorkspaceControls(
     button.setAttribute('aria-label', enabled ? 'Exit expanded map' : 'Expand map to viewport');
     button.setAttribute('aria-pressed', String(enabled));
     button.dataset.tooltip = enabled ? 'Exit expanded map' : 'Expand map';
-    if (!enabled) {
-      syncSelectionWidth();
-      refreshPreview();
-    }
+    if (!enabled) syncSelectionWidth();
+    refreshPreview();
   }
 
   function syncPartyKeys() {

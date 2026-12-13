@@ -5,7 +5,7 @@ import { generateWorld } from '../src/generation/world.js';
 import { createCampaign } from '../src/application/campaigns.js';
 import { createCampaignSession } from '../src/application/campaign-session.js';
 import { prepareCampaignMap } from '../src/application/prepare-campaign-map.js';
-import { prepareCampaignEntry } from '../src/ui/prepare-campaign-entry.js';
+import { prepareCampaignEntry, prepareCampaignPreview } from '../src/ui/prepare-campaign-entry.js';
 
 const world = generateWorld('heliotest');
 const campaign = createCampaign(world, ['#cdab8f', '#0b365e', '#11b329'], 'Custom');
@@ -74,6 +74,55 @@ test('prepared commit matches synchronous open, including initial party visit an
   assert.deepEqual(campaign, before);
   b.openPrepared(campaign, prepared);
   assert.deepEqual(b.snapshot(), a.snapshot());
+});
+
+test('creation reuses the draft data only after the renderer is available', async () => {
+  const preview = prepareCampaignPreview('heliotest', { water: -1 });
+  const created = createCampaign(preview.world, campaign.colors, 'Custom', 0, 'dusk', 'pixelart');
+  const view = gate();
+  const pending = prepareCampaignEntry(created, () => view.promise, { preview });
+  view.resolve();
+  const prepared = await pending;
+  assert.ok(prepared);
+  assert.equal(prepared.baseWorld, preview.world);
+  assert.equal(prepared.dressing, preview.dressing);
+  assert.equal(prepared.layout, preview.layout);
+  const session = createCampaignSession({ persist: () => saved });
+  session.openPrepared(created, prepared);
+  const replay = createCampaignSession({ persist: () => saved });
+  replay.open(created);
+  assert.deepEqual(session.snapshot(), replay.snapshot());
+  await assert.rejects(
+    prepareCampaignEntry(
+      created,
+      async () => {
+        throw new Error('renderer unavailable');
+      },
+      { preview },
+    ),
+    /renderer unavailable/,
+  );
+});
+
+test('stale preview data cannot replace edits, changed generation inputs or version checks', async () => {
+  const preview = prepareCampaignPreview('heliotest', campaign.preferences);
+  const session = createCampaignSession({ persist: () => saved });
+  session.open(campaign);
+  for (const other of [
+    { ...campaign, variant: 1 },
+    { ...campaign, preferences: { forests: 1 } },
+    session.snapshot().campaign,
+  ]) {
+    const prepared = await prepareCampaignEntry(other, async () => {}, { preview });
+    assert.ok(prepared);
+    assert.equal(prepared.layout, undefined);
+    assert.notEqual(prepared.baseWorld, preview.baseWorld);
+    assert.deepEqual(prepared, prepareCampaignMap(other));
+  }
+  await assert.rejects(
+    prepareCampaignEntry({ ...campaign, generatorVersion: 0 }, async () => {}, { preview }),
+    /unsupported map generator version/,
+  );
 });
 
 test('import failure leaves an existing session unchanged', async () => {

@@ -33,6 +33,7 @@ export function createMapRenderer(
     background = null,
     transparent = false,
     groundShadow = true,
+    snapshotOnly = false,
     artStyle = 'low-poly',
     createBuilds = createMapBuilds,
   } = {},
@@ -46,6 +47,7 @@ export function createMapRenderer(
     renderer = new THREE.WebGLRenderer({
       antialias: true,
       alpha: transparent,
+      preserveDrawingBuffer: snapshotOnly,
       powerPreference: 'default',
     });
   } catch (error) {
@@ -74,6 +76,7 @@ export function createMapRenderer(
   let shadowTime = NaN,
     frame = 0,
     needsRender = true,
+    suspended = false,
     disposed = false;
   const featureLighting = createFeatureLighting(scene);
   /** @type {keyof typeof DAYLIGHT} */
@@ -102,10 +105,16 @@ export function createMapRenderer(
   scene.add(stage);
   /** @type {import('./map-renderer-types.js').MapBuilds} */
   let builds;
-  /** @type {Pick<import('./incremental-map-builds.js').BuildContext, 'build' | 'show' | 'release'>} */
+  /** @type {Pick<import('./incremental-map-builds.js').BuildContext, 'build' | 'buildSteps' | 'show' | 'release'>} */
   const buildOptions = {
-    build(layout, style, context = layout) {
-      const map = meshes.build(layout, { artStyle: style });
+    build(layout, style, context) {
+      const steps = buildOptions.buildSteps(layout, style, context);
+      let result = steps.next();
+      while (!result.done) result = steps.next();
+      return result.value;
+    },
+    *buildSteps(layout, style, context = layout) {
+      const map = yield* meshes.buildSteps(layout, { artStyle: style });
       const lighting = featureLighting.build(map.lightSources, context, { artStyle: style });
       return { map, lighting, picker: null };
     },
@@ -149,6 +158,7 @@ export function createMapRenderer(
     onHover,
     party,
   });
+  let retiringPixelStyle = false;
   builds = createBuilds({
     ...buildOptions,
     renderer,
@@ -157,7 +167,11 @@ export function createMapRenderer(
     resize: controls.resize,
     featureLighting,
     draw,
-    onCommit() {
+    onCommit(pending) {
+      if (!pending && retiringPixelStyle) {
+        retiringPixelStyle = false;
+        palette.releasePixelMaterials();
+      }
       daylight.sun.shadow.needsUpdate = true;
       controls.refreshPicking();
       draw();
@@ -169,12 +183,13 @@ export function createMapRenderer(
     queueFrame();
   }
   function queueFrame() {
-    if (!frame && !disposed) frame = requestAnimationFrame(renderNow);
+    if (!frame && !disposed && !suspended && !snapshotOnly)
+      frame = requestAnimationFrame(renderNow);
   }
   function renderNow() {
     cancelAnimationFrame(frame);
     frame = 0;
-    if (disposed) return;
+    if (disposed || suspended) return;
     if (builds.tick?.(performance.now())) {
       needsRender = true;
       daylight.sun.shadow.needsUpdate = true;
@@ -190,6 +205,7 @@ export function createMapRenderer(
     renderer.domElement.dataset.zoom = String(controls.camera.zoom);
     featureLighting.update(palette.ambientTime.value, controls.camera);
     shadowFloor.material.depthWrite = !builds.animating?.();
+    controls.applyBufferSize();
     renderer.clear();
     renderer.render(scene, controls.camera);
     party?.render(renderer, controls.camera);
@@ -235,7 +251,7 @@ export function createMapRenderer(
     },
     /**
      * @param {import('./incremental-map-builds.js').Tile[]} layout
-     * @param {import('./map-renderer-types.js').RefreshOptions & {source?: import('./incremental-map-builds.js').Tile[], artStyle?: string, initialKey?: string}} [options]
+     * @param {import('./map-renderer-types.js').RefreshOptions & {source?: import('./incremental-map-builds.js').Tile[], artStyle?: string, initialKey?: string, scope?: object}} [options]
      */
     setMap(layout, options) {
       const previousStyle = artStyle;
@@ -245,13 +261,41 @@ export function createMapRenderer(
       previewPiece = null;
       if (options?.resetView) party?.deselect();
       // A fog projection names its source layout so the source build is kept.
-      builds.show(layout, options?.source ?? layout, artStyle, options?.initialKey);
-      if (previousStyle === 'pixelart' && artStyle !== previousStyle)
+      // A style swap may still have mounted pixel chunks until the last commit.
+      if (artStyle === 'pixelart') retiringPixelStyle = false;
+      else if (previousStyle === 'pixelart') retiringPixelStyle = true;
+      builds.show(layout, options?.source ?? layout, artStyle, options?.initialKey, options?.scope);
+      if (retiringPixelStyle && !builds.flush) {
+        retiringPixelStyle = false;
         palette.releasePixelMaterials();
+      }
       party?.setArtStyle(artStyle);
       renderer.domElement.dataset.artStyle = artStyle;
       daylight.sun.shadow.needsUpdate = true;
       controls.refresh(options);
+    },
+    pauseBuild: builds.pause,
+    suspend() {
+      if (suspended || disposed) return;
+      // Closing the gate first also catches draws requested by cleanup itself.
+      suspended = true;
+      cancelAnimationFrame(frame);
+      frame = 0;
+      ambientLoop.setMotion(false);
+      controls.cancelInteraction();
+      // The token and key hints share the mutable cells array with the map.
+      party?.clear();
+      partyKey = undefined;
+      keyHints?.set(undefined, [], false);
+      // Cancels the chunk scheduler and releases both source and fog records.
+      builds.clear();
+    },
+    /** Resume only at commit, immediately before installing the new map.
+     * @param {boolean} enabled
+     */
+    resume(enabled) {
+      suspended = false;
+      ambientLoop.setMotion(enabled);
     },
     cancelInteraction: controls.cancelInteraction,
     select: controls.select,
@@ -289,6 +333,35 @@ export function createMapRenderer(
     },
     zoom: controls.zoom,
     pan: controls.pan,
+    /** The offscreen renderer keeps its buffer intact across the async read.
+     * @param {AbortSignal} signal
+     */
+    async previewBlob(signal) {
+      if (!snapshotOnly || signal.aborted || disposed) return null;
+      needsRender = true;
+      renderNow();
+      // Avoid draining the main map's GPU backlog in a synchronous PNG read.
+      const gl = /** @type {WebGL2RenderingContext} */ (renderer.getContext());
+      const fence = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
+      if (fence) {
+        try {
+          gl.flush();
+          while (
+            !disposed &&
+            !signal.aborted &&
+            gl.clientWaitSync(fence, 0, 0) === gl.TIMEOUT_EXPIRED
+          )
+            await new Promise((resolve) => requestAnimationFrame(resolve));
+        } finally {
+          gl.deleteSync(fence);
+        }
+      }
+      if (disposed || signal.aborted) return null;
+      return new Promise(
+        /** @param {(value: Blob | null) => void} resolve */ (resolve) =>
+          renderer.domElement.toBlob(resolve, 'image/png'),
+      );
+    },
     /** Composite the CSS background for campaign exports, without changing the live canvas.
      * @param {{opaque?: boolean}} [options]
      */

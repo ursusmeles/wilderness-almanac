@@ -4,19 +4,20 @@ import { DIRECTIONS } from '../generation/hex.js';
 export const INITIAL_CHUNK_ID = 'initial';
 
 /** @typedef {{key: string, q: number, r: number, fogState?: string}} ChunkTile */
-/** @template T @typedef {{id: string, record: T}} ChunkEntry */
+/** @template T @typedef {{id: string, record: T, replacing?: boolean}} ChunkEntry */
 /** @template T @typedef {{signature: string, exposure: number[], record: T}} CachedChunk */
 /**
  * @template {ChunkTile} Tile
  * @template Record
  * @typedef {object} IncrementalOptions
- * @property {(tiles: Tile[], style: string) => Record} build
+ * @property {(tiles: Tile[], style: string) => Iterator<void, Record>} build
  * @property {(entries: ChunkEntry<Record>[], layout: Tile[], pending: boolean) => void} show
  * @property {(record: Record) => void} release
  * @property {(tiles: Tile[]) => number} [priority]
  * @property {() => void} [preparePriority]
  * @property {(callback: FrameRequestCallback) => number} [schedule]
  * @property {(handle: number) => void} [cancel]
+ * @property {(resume: () => void) => void} [yieldTask] Let input run between slices independently of frame rate.
  * @property {() => number} [now]
  * @property {number} [budgetMs]
  */
@@ -93,6 +94,27 @@ function conceals(before, after) {
 }
 
 /**
+ * Prepared layouts are plain data. Compare the entire tile, including generated
+ * props, shared edges and deferred surface inputs. A changed neighbour can
+ * affect these even when the edited key belongs to a different chunk.
+ * @param {unknown} a @param {unknown} b @returns {boolean}
+ */
+function sameInput(a, b) {
+  if (Object.is(a, b)) return true;
+  if (!a || !b || typeof a !== 'object' || typeof b !== 'object') return false;
+  if (Array.isArray(a))
+    return Array.isArray(b) && a.length === b.length && a.every((v, i) => sameInput(v, b[i]));
+  const keys = Object.keys(a);
+  return (
+    !Array.isArray(b) &&
+    keys.length === Object.keys(b).length &&
+    keys.every(
+      (key) => Object.hasOwn(b, key) && sameInput(Reflect.get(a, key), Reflect.get(b, key)),
+    )
+  );
+}
+
+/**
  * Owns at most a source and latest fog record per chunk: a starting hex and its
  * neighbours, then axial 4×4 groups for the remaining map. Builders run
  * outside React; a bounded RAF slice publishes retained objects to scene owners.
@@ -108,6 +130,7 @@ export function createIncrementalBuilds({
   preparePriority = () => {},
   schedule = requestAnimationFrame,
   cancel = cancelAnimationFrame,
+  yieldTask,
   now = () => performance.now(),
   budgetMs = 8,
 }) {
@@ -117,8 +140,17 @@ export function createIncrementalBuilds({
   const displayed = new Map();
   /** @type {Tile[] | undefined} */
   let origin;
+  /** A fresh identity for every campaign entry. @type {object | undefined} */
+  let scope;
+  // Invalidate both cache slots on edit. Only the currently mounted record
+  // can outlive its slot, until a replacement is published or fog conceals it.
+  /** @type {Set<Record>} */
+  const retired = new Set();
+  /** @type {Iterator<void, Record> | undefined} */
+  let work;
   /** @type {Tile[]} */
   let target = [];
+  let flushing = false;
   let style = '',
     frame = 0,
     epoch = 0;
@@ -128,17 +160,30 @@ export function createIncrementalBuilds({
   /** Publish one atomic batch, including synchronous concealment. @returns {void} */
   function publish() {
     show(
-      [...displayed].map(([id, { record }]) => ({ id, record })),
+      [...displayed].map(([id, { record }]) => ({ id, record, replacing: retired.has(record) })),
       target,
       jobs.length > 0,
     );
+    if (!retired.size) return;
+    const mounted = new Set([...displayed.values()].map(({ record }) => record));
+    for (const record of retired) {
+      if (mounted.has(record)) continue;
+      retired.delete(record);
+      release(record);
+    }
   }
-  /** Cancel stale work before releasing any record it could reference. @returns {void} */
-  function clear() {
+  /** @returns {void} */
+  function cancelWork() {
     epoch++;
     cancel(frame);
     frame = 0;
     jobs = [];
+    work?.return?.();
+    work = undefined;
+  }
+  /** Cancel stale work before releasing any record it could reference. @returns {void} */
+  function clear() {
+    cancelWork();
     displayed.clear();
     target = [];
     publish();
@@ -148,77 +193,129 @@ export function createIncrementalBuilds({
     }
     caches.clear();
     origin = undefined;
+    scope = undefined;
   }
   /** @param {number} revision @returns {void} */
   function slice(revision) {
     if (revision !== epoch) return;
     frame = 0;
     const start = now();
-    preparePriority();
-    jobs = jobs
-      .map((job) => ({ job, initial: job.id === INITIAL_CHUNK_ID, score: priority(job.tiles) }))
-      .sort(
-        (a, b) =>
-          Number(b.initial) - Number(a.initial) ||
-          a.score - b.score ||
-          (a.job.id < b.job.id ? -1 : a.job.id > b.job.id ? 1 : 0),
-      )
-      .map(({ job }) => job);
-    /** @type {Record[]} */
-    const retired = [];
-    let builtInitial = false;
+    // Finish the one partial batch first. The next batch is chosen using
+    // the latest camera, even if the previous one took several frames.
+    const active = work ? jobs.shift() : undefined;
+    if (jobs.length) {
+      preparePriority();
+      jobs = jobs
+        .map((job) => ({
+          job,
+          initial: job.id === INITIAL_CHUNK_ID && !displayed.has(job.id),
+          score: priority(job.tiles),
+        }))
+        .sort(
+          (a, b) =>
+            Number(b.initial) - Number(a.initial) ||
+            a.score - b.score ||
+            (a.job.id < b.job.id ? -1 : a.job.id > b.job.id ? 1 : 0),
+        )
+        .map(({ job }) => job);
+    }
+    if (active) jobs.unshift(active);
+    let builtInitial = false,
+      changed = false;
     do {
-      const job = jobs.shift();
+      const job = jobs[0];
       if (!job) break;
+      work ??= build(job.tiles, style);
+      const step = work.next();
+      if (!step.done) continue;
+      work = undefined;
+      jobs.shift();
       const cache = caches.get(job.id);
       if (!cache) throw new Error('Missing incremental chunk cache');
-      const record = build(job.tiles, style);
       const previous = cache[job.role];
-      const cached = { signature: job.signature, exposure: job.exposure, record };
+      const cached = { signature: job.signature, exposure: job.exposure, record: step.value };
       cache[job.role] = cached;
+      builtInitial = job.id === INITIAL_CHUNK_ID && !displayed.has(job.id);
       displayed.set(job.id, cached);
-      if (previous) retired.push(previous.record);
-      if (job.id === INITIAL_CHUNK_ID) {
-        builtInitial = true;
-        break;
-      }
+      if (previous) retired.add(previous.record);
+      changed = true;
+      if (builtInitial) break;
     } while (jobs.length && now() - start < budgetMs);
-    publish();
-    for (const record of retired) release(record);
-    if (jobs.length)
-      frame = schedule(() => {
-        if (revision !== epoch) return;
-        // The renderer's queued draw runs in this frame. Let that frame paint
-        // before another geometry build can occupy the main thread.
-        if (builtInitial) frame = schedule(() => slice(revision));
-        else slice(revision);
-      });
+    if (changed) publish();
+    if (!jobs.length || flushing) return;
+    if (!builtInitial && yieldTask) {
+      // Let input and painting run without forcing a separate GPU frame
+      // per batch. The renderer coalesces commits until its next draw.
+      yieldTask(() => slice(revision));
+      return;
+    }
+    frame = schedule(() => {
+      if (revision !== epoch) return;
+      // The renderer's queued draw runs in this frame. Let that frame paint
+      // before another geometry build can occupy the main thread.
+      if (builtInitial) frame = schedule(() => slice(revision));
+      else slice(revision);
+    });
   }
   return {
     clear,
+    /** Hold the last published preview during save. Failure can resume it.
+     * @returns {() => void}
+     */
+    pause() {
+      cancel(frame);
+      frame = 0;
+      const paused = ++epoch;
+      return () => {
+        if (epoch !== paused || !jobs.length) return;
+        const revision = ++epoch;
+        frame = schedule(() => slice(revision));
+      };
+    },
     /** Finish pending work for explicit snapshots, never for ordinary input. @returns {void} */
     flush() {
       cancel(frame);
       frame = 0;
-      while (jobs.length) {
-        slice(epoch);
-        cancel(frame);
-        frame = 0;
+      epoch++;
+      flushing = true;
+      try {
+        while (jobs.length) slice(epoch);
+      } finally {
+        flushing = false;
       }
     },
-    /** @param {Tile[]} layout @param {Tile[]} source @param {string} nextStyle @param {string} [initialKey] @returns {void} */
-    show(layout, source, nextStyle, initialKey) {
-      if (source !== origin || nextStyle !== style) {
-        clear();
+    /** @param {Tile[]} layout @param {Tile[]} source @param {string} nextStyle @param {string} [initialKey] @param {object} [nextScope] @returns {void} */
+    show(layout, source, nextStyle, initialKey, nextScope) {
+      if (source !== origin || nextStyle !== style || nextScope !== scope) {
+        const revision =
+          nextScope &&
+          nextScope === scope &&
+          origin?.length === source.length &&
+          origin.every(
+            ({ key, q, r }, i) => source[i].key === key && source[i].q === q && source[i].r === r,
+          );
+        if (revision) {
+          const updated = new Map(source.map((tile) => [tile.key, tile]));
+          for (const cache of caches.values()) {
+            const tiles = cache.tiles.map((tile) => /** @type {Tile} */ (updated.get(tile.key)));
+            if (style !== nextStyle || !sameInput(cache.tiles, tiles)) {
+              if (cache.source) retired.add(cache.source.record);
+              if (cache.fog) retired.add(cache.fog.record);
+              cache.source = cache.fog = undefined;
+            }
+            cache.tiles = tiles;
+          }
+        } else {
+          clear();
+          for (const [id, tiles] of partitionChunks(source, initialKey)) caches.set(id, { tiles });
+        }
+        scope = nextScope;
         origin = source;
         style = nextStyle;
-        for (const [id, tiles] of partitionChunks(source, initialKey)) caches.set(id, { tiles });
       }
-      cancel(frame);
-      frame = 0;
-      const revision = ++epoch;
+      cancelWork();
+      const revision = epoch;
       target = layout;
-      jobs = [];
       const projected = layout !== source;
       const role = projected ? 'fog' : 'source';
       const byKey = new Map(layout.map((tile) => [tile.key, tile]));

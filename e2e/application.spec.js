@@ -21,7 +21,7 @@ test('homepage never requests WebGL code, and cached icons survive reload withou
     'background-image',
     /default-campaign\.png/,
   );
-  expect(scripts.some((url) => url.includes('map-view-'))).toBe(false);
+  expect(scripts.some((url) => /\/(?:map-view|campaign-workspace)-/.test(url))).toBe(false);
   const initialBytes = (
     await Promise.all(scriptResponses.map(async (response) => (await response.body()).length))
   ).reduce((sum, bytes) => sum + bytes, 0);
@@ -36,6 +36,8 @@ test('homepage never requests WebGL code, and cached icons survive reload withou
   await page.getByRole('button', { name: 'Enter Test campaign', exact: true }).click();
   await expect(page.locator('#hp-scene canvas')).toBeVisible();
   expect(scripts.some((url) => url.includes('map-view-'))).toBe(true);
+  // Back deliberately cancels pending portraits. Wait for the cover under test.
+  await expect(page.locator('.campaign-icon img')).toHaveAttribute('src', /^data:image\/png/);
   await page.locator('#hp-back-menu').click();
   await expect(page.locator('.campaign-icon img')).toBeVisible();
   await expect(page.locator('.campaign-icon img')).toHaveAttribute('src', /^data:image\/png/);
@@ -47,13 +49,16 @@ test('homepage never requests WebGL code, and cached icons survive reload withou
   scripts.length = 0;
   await page.reload();
   await expect(page.locator('.campaign-icon img')).toBeVisible();
-  expect(scripts.some((url) => url.includes('map-view-'))).toBe(false);
+  expect(scripts.some((url) => /\/(?:map-view|campaign-workspace)-/.test(url))).toBe(false);
 });
 
 test('icon refresh cycles prepared previews and wraps without loading WebGL on the menu', async ({
   page,
 }) => {
   await openCampaign(page);
+  await expect
+    .poll(() => page.locator('.campaign-card').evaluate((card) => card.iconEntries?.length ?? 0))
+    .toBeGreaterThanOrEqual(8);
   await page.locator('#hp-back-menu').click();
   const card = page.locator('.campaign-card');
   const image = card.locator('.campaign-icon img');
@@ -99,6 +104,7 @@ test('Inspector can set a water hex as world icon and keep it after returning an
   await setIcon.click();
   await expect(setIcon).toBeDisabled();
   expect((await library(page)).campaigns[0].iconKey).toBe(key);
+  await expect(page.locator('.campaign-icon img')).toHaveAttribute('data-hex-key', key);
   await page.locator('#hp-back-menu').click();
   const image = page.locator('.campaign-icon img');
   await expect(image).toBeVisible();
@@ -124,8 +130,21 @@ test('campaign JSON export/import preserves edits and creates an independent sav
   expect(exported.hexEdits.cells['0,0'].visited).toBe(true);
   expect(exported.hexEdits.cells['0,0'].lock.props.length).toBeGreaterThan(0);
   await page.locator('#open-settings').click();
+  const importButton = page.getByRole('button', { name: 'Import campaign', exact: true });
+  const invalid = page.waitForEvent('filechooser');
+  await importButton.click();
+  await (
+    await invalid
+  ).setFiles({
+    name: 'invalid.json',
+    mimeType: 'application/json',
+    buffer: Buffer.from('{'),
+  });
+  await expect(page.locator('#settings-message')).toContainText('not valid JSON');
+  await expect(page.locator('#settings-save')).toBeDisabled();
+  expect((await library(page)).campaigns).toHaveLength(1);
   const chooser = page.waitForEvent('filechooser');
-  await page.getByRole('button', { name: 'Import campaign', exact: true }).click();
+  await importButton.click();
   await (
     await chooser
   ).setFiles({ name: 'campaign.json', mimeType: 'application/json', buffer: Buffer.from(source) });

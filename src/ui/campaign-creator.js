@@ -1,9 +1,8 @@
 import { openDialog } from './dialog-focus.js';
-import { generateWorld, generateDressing } from '../generation/world.js';
-import { prepareMap } from '../generation/presentation.js';
-import { createCampaign } from '../application/campaigns.js';
+import { afterPaint } from './view-navigation.js';
+import { PREFERENCE_NAMES as preferenceNames } from '../generation/world-preferences.js';
+import { createCampaign } from '../application/campaign-records.js';
 
-const preferenceNames = ['water', 'elevation', 'forests', 'settlements'];
 const preferenceLabels = {
   water: ['Much less water', 'Less water', 'Default', 'More water', 'Much more water'],
   elevation: ['Very gentle', 'Gentle', 'Default', 'Rugged', 'Very rugged'],
@@ -70,19 +69,19 @@ export function createCampaignCreator({
 
   function sync() {
     if (!draft) return;
-    const { busy, creating, needsGeneration, world } = draft;
+    const { busy, creating, needsGeneration, preview } = draft;
     nameInput.disabled = seedInput.disabled = paletteInput.disabled = busy;
     for (const input of artInput.querySelectorAll('input')) input.disabled = busy;
     el('random-seed').disabled = busy;
     for (const name of preferenceNames) el(name).disabled = busy;
     el('reset-preferences').disabled =
       busy || preferenceNames.every((name) => Number(el(name).value) === 0);
-    generateButton.disabled = busy || !seedValid() || (!needsGeneration && Boolean(world));
+    generateButton.disabled = busy || !seedValid() || (!needsGeneration && Boolean(preview));
     createButton.disabled =
-      busy || needsGeneration || !world || !seedValid() || !nameInput.value.trim();
+      busy || needsGeneration || !preview || !seedValid() || !nameInput.value.trim();
     generateButton.classList.toggle('primary-button', needsGeneration);
     createButton.classList.toggle('primary-button', !needsGeneration);
-    el('restore').hidden = !needsGeneration || !world;
+    el('restore').hidden = !needsGeneration || !preview;
     el('restore').disabled = busy;
     generateButton.classList.toggle('hp-working', busy && !creating);
     createButton.classList.toggle('hp-working', creating);
@@ -91,7 +90,7 @@ export function createCampaignCreator({
     delete generateButton.dataset.tooltip;
     delete createButton.dataset.tooltip;
     if (!busy && !seedValid()) generateButton.dataset.tooltip = 'Enter a seed';
-    else if (!busy && !needsGeneration && world)
+    else if (!busy && !needsGeneration && preview)
       generateButton.dataset.tooltip = 'Preview is up to date';
     if (!busy && needsGeneration) createButton.dataset.tooltip = 'Generate preview first';
     else if (!busy && !nameInput.value.trim())
@@ -111,12 +110,11 @@ export function createCampaignCreator({
   }
 
   function changedGeneration() {
+    const world = draft.preview?.world;
     draft.needsGeneration =
-      !draft.generatedSettings ||
-      seedInput.value.trim() !== draft.generatedSettings.seed ||
-      preferenceNames.some(
-        (name) => Number(el(name).value) !== draft.generatedSettings.preferences[name],
-      );
+      !world ||
+      seedInput.value.trim() !== world.seed ||
+      preferenceNames.some((name) => Number(el(name).value) !== world.preferences[name]);
     if (draft.needsGeneration) feedback('Preview needs updating.');
     else syncPreviewStatus();
     sync();
@@ -187,7 +185,7 @@ export function createCampaignCreator({
     });
   }
 
-  function paintPreview(view, world, layout, { preserveFraming = false } = {}) {
+  function paintPreview(view, { world, layout }, { preserveFraming = false } = {}) {
     const initialView = !renderer;
     renderer ??= view.createIncrementalMapRenderer(el('scene'), {
       motion: defaultMotion(),
@@ -197,6 +195,8 @@ export function createCampaignCreator({
     renderer.setPalette(library.get(paletteInput.value).colors);
     renderer.setBackground(backgroundFor(library.get(paletteInput.value).colors));
     renderer.setMap(layout, {
+      // Only a style switch reuses this draft's layout.
+      scope: layout,
       resetView: initialView,
       initialKey: '0,0',
       artStyle: artStyle(),
@@ -223,21 +223,22 @@ export function createCampaignCreator({
     feedback('Generating map…');
     sync();
     try {
-      await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
-      if (current !== revision || !draft) return;
-      const view = await loadMapView();
+      await afterPaint();
       if (current !== revision || !draft) return;
       const seed = seedInput.value.trim();
-      const world = generateWorld(seed, { preferences: preferences() });
-      const layout = prepareMap(world, generateDressing(world, 0), { deferRiverSurfaces: true });
-      paintPreview(view, world, layout);
-      draft.world = world;
-      draft.layout = layout;
+      const settings = preferences();
+      const [view, preview] = await Promise.all([
+        loadMapView(),
+        import('./prepare-campaign-entry.js').then(({ prepareCampaignPreview }) =>
+          prepareCampaignPreview(seed, settings),
+        ),
+      ]);
+      if (current !== revision || !draft) return;
+      paintPreview(view, preview);
+      draft.preview = preview;
       draft.view = view;
-      draft.seed = world.seed;
-      draft.generatedSettings = { seed: world.seed, preferences: preferences() };
-      seedInput.value = world.seed;
-      if (!draft.nameEdited) nameInput.value = world.name;
+      seedInput.value = preview.world.seed;
+      if (!draft.nameEdited) nameInput.value = preview.world.name;
       draft.needsGeneration = false;
       if (initial) draft.initial = snapshot();
       feedback('Building preview…');
@@ -272,8 +273,8 @@ export function createCampaignCreator({
   });
   listen(seedInput, 'input', changedGeneration);
   listen(el('random-seed'), 'click', () => {
-    draft.seed = freshSeed();
-    seedInput.value = draft.seed;
+    const seed = freshSeed();
+    seedInput.value = seed;
     changedGeneration();
   });
   for (const name of preferenceNames)
@@ -294,16 +295,16 @@ export function createCampaignCreator({
   });
   listen(artInput, 'change', () => {
     if (!draft || draft.busy) return;
-    if (draft.layout) {
-      paintPreview(draft.view, draft.world, draft.layout, { preserveFraming: true });
+    if (draft.preview) {
+      paintPreview(draft.view, draft.preview, { preserveFraming: true });
       syncPreviewStatus();
     }
     sync();
   });
   listen(generateButton, 'click', () => generate());
   listen(el('restore'), 'click', () => {
-    const settings = draft.generatedSettings;
-    draft.seed = seedInput.value = settings.seed;
+    const settings = draft.preview.world;
+    seedInput.value = settings.seed;
     for (const name of preferenceNames) el(name).value = String(settings.preferences[name]);
     updateSliders();
     draft.needsGeneration = false;
@@ -342,7 +343,7 @@ export function createCampaignCreator({
     if (!draft || createButton.disabled) return;
     const palette = library.get(paletteInput.value);
     const campaign = createCampaign(
-      draft.world,
+      draft.preview.world,
       palette.colors,
       palette.name,
       0,
@@ -353,20 +354,19 @@ export function createCampaignCreator({
     campaign.nameEdited = draft.nameEdited;
     draft.busy = draft.creating = true;
     sync();
-    releasePreview();
-    expand(false);
-    dialog.close();
+    const current = draft;
+    const resume = renderer?.pauseBuild?.();
     try {
-      await onCreate(campaign);
-      if (listeners.signal.aborted) return;
-      close();
+      // The modal covers the library until navigation swaps in the workspace.
+      // Only plain map data crosses that boundary.
+      await onCreate(campaign, { preview: draft.preview, onShell: close });
+      if (draft === current) close();
     } catch (error) {
-      if (!draft || listeners.signal.aborted) return;
-      openDialog(dialog);
-      paintPreview(draft.view, draft.world, draft.layout);
+      if (draft !== current) return;
+      resume?.();
       feedback(`Could not open the campaign. ${error.message}`, true);
     } finally {
-      if (draft) {
+      if (draft === current) {
         draft.busy = draft.creating = false;
         sync();
       }
@@ -396,7 +396,6 @@ export function createCampaignCreator({
       for (const name of preferenceNames) el(name).value = '0';
       updateSliders();
       draft = {
-        seed: seedInput.value,
         nameEdited: false,
         needsGeneration: false,
         busy: false,

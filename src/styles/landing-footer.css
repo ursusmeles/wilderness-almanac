@@ -198,7 +198,7 @@
     }
 
     & > [data-logo-wordmark] {
-      --logo-artwork: url('/brand/figma-wordmark.svg');
+      --logo-artwork: url('/brand/footer-wordmark.svg');
       inline-size: var(--logo-wordmark-width);
       aspect-ratio: 232 / 110;
     }

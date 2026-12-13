@@ -32,8 +32,8 @@ function fixture() {
   };
 }
 
-test('campaign appearance applies as one save, preserves world and edits, and rejects invalid choices', () => {
-  const { session, writes } = fixture();
+test('campaign appearance applies as one save, preserves world and edits, and rejects invalid choices', async () => {
+  const { session, writes, fail } = fixture();
   const initial = session.snapshot(),
     count = writes.length;
   const appearance = {
@@ -42,7 +42,11 @@ test('campaign appearance applies as one save, preserves world and edits, and re
     timeOfDay: 'dusk',
     artStyle: 'pixelart',
   };
-  assert.equal(session.appearance(appearance).ok, true);
+  fail(Promise.resolve({ campaignSaved: false, preferencesSaved: true }));
+  const applied = session.appearance(appearance);
+  assert.equal(applied.ok, true);
+  assert.equal(applied.state.persistence.pending, true);
+  assert.equal((await applied.persistence).saved, false);
   assert.equal(writes.length, count + 1);
   assert.equal(session.snapshot().world, initial.world);
   assert.equal(session.snapshot().dressing, initial.dressing);

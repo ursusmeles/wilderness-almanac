@@ -91,8 +91,9 @@ test('failed map loading restores the menu controls and preserves the campaign',
   await expect(page.locator('#new-campaign')).toBeEnabled();
   expect((await library(page)).campaigns).toHaveLength(1);
   await page.unroute(mapModule);
-  await page.reload();
-  await openCampaign(page);
+  await page.locator('.campaign-enter').click();
+  await expect(page.locator('#hp-scene canvas')).toBeVisible();
+  await expect(page.locator('#campaign-workspace')).not.toHaveAttribute('inert');
 });
 
 for (const mode of ['reduced motion', 'unsupported transitions'])

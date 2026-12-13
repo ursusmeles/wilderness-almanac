@@ -69,6 +69,9 @@ export function isClearableJournalRoll(entry) {
 }
 const segmenter = new Intl.Segmenter(undefined, { granularity: 'grapheme' });
 export const characterCount = (text) => [...segmenter.segment(text)].length;
+// Graphemes cannot outnumber UTF-16 code units. Most saved notes pass
+// without allocating a segment for every character on every edit.
+const exceedsLimit = (text) => text.length > JOURNAL_LIMIT && characterCount(text) > JOURNAL_LIMIT;
 const validKey = (key) => {
   if (typeof key !== 'string' || !/^-?\d{1,2},-?\d{1,2}$/.test(key)) return false;
   const [q, r] = key.split(',').map(Number);
@@ -117,7 +120,7 @@ export function validateJournal(value) {
       typeof entry.text !== 'string' ||
       !entry.text.trim() ||
       entry.text.length > 10000 ||
-      (entry.kind === 'note' && characterCount(entry.text) > JOURNAL_LIMIT)
+      (entry.kind === 'note' && exceedsLimit(entry.text))
     )
       return invalid();
     id = entry.id;
@@ -258,7 +261,7 @@ export function rollDice(source, random = Math.random) {
 }
 
 export function journalCommand(source, mentions = [], random = Math.random) {
-  if (typeof source !== 'string' || source.length > 6000 || characterCount(source) > JOURNAL_LIMIT)
+  if (typeof source !== 'string' || source.length > 6000 || exceedsLimit(source))
     throw new Error('Journal entries can contain up to 300 characters.');
   if (!source.trim()) throw new Error('Write a journal entry first.');
   const refs = validateMentions(mentions, source);

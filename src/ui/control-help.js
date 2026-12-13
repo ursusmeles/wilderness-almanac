@@ -32,8 +32,17 @@ export function createControlTooltips() {
     current = undefined;
   }
   function show(event) {
+    // A tap generates pointerup, focus and click. Only reasons and opt-in
+    // warnings need a second message over the neighbouring controls.
+    if (touch && event.type !== 'pointerup') return;
     const control = event.target.closest('[data-tooltip]');
-    if (!control?.dataset.tooltip || !control.getClientRects().length) return hide();
+    if (!control?.dataset.tooltip) return hide();
+    if (
+      touch &&
+      !control.matches(':disabled, [aria-disabled="true"], [data-tooltip-touch], :has(:disabled)')
+    )
+      return hide();
+    if (!control.getClientRects().length) return hide();
     const dialog = document.activeElement.closest('dialog[open]');
     if (dialog && !dialog.contains(control)) return hide();
     if (control !== current) {
@@ -53,6 +62,7 @@ export function createControlTooltips() {
   }
   listen('pointerdown', (event) => {
     touch = event.pointerType === 'touch';
+    if (touch) hide();
   });
   listen('pointerover', (event) => {
     if (event.pointerType !== 'touch') {

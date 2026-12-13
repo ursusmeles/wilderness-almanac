@@ -11,6 +11,8 @@ async function enter(page, variant = 0) {
   await expect(page.locator('#hp-scene canvas')).toBeVisible();
 }
 async function alphaAtCorner(image) {
+  await expect(image).toBeVisible();
+  await expect(image).toHaveAttribute('src', /^data:image\/png/);
   return image.evaluate(async (img) => {
     await img.decode();
     const canvas = document.createElement('canvas');

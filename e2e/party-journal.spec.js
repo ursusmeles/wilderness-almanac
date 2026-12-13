@@ -407,3 +407,46 @@ test('GM preparation stays out of the party log and fog hides unvisited discover
   await expect(results.first()).toHaveText(original[0]);
   expect(errors).toEqual([]);
 });
+
+test('keyboard note actions keep focus and retain the hex Journal controls', async ({ page }) => {
+  await page.goto('/?seed=heliotest&generator=10');
+  await expect(page.locator('#hp-scene canvas')).toBeVisible();
+  await expect(page.locator('#campaign-workspace')).not.toHaveAttribute('inert');
+  const hex = page.locator('#hp-tracker-body');
+  if (!(await hex.isVisible()))
+    await page.locator('[data-collapse][aria-controls="hp-tracker-body"]').press('Enter');
+  const add = hex.locator('.hp-hex-footer').getByRole('button', { name: 'Add note' });
+  const note = hex.locator('.hp-hex-note');
+  const edit = note.getByRole('button', { name: 'Edit', exact: true });
+  const dialog = page.locator('.hp-hex-dialog');
+  const toolbar = await hex.locator('.hp-hex-toolbar').elementHandle();
+  async function save(text) {
+    await expect(dialog.locator('textarea')).toBeFocused();
+    await page.keyboard.press('Control+a');
+    await page.keyboard.type(text);
+    await page.keyboard.press('Tab');
+    await page.keyboard.press('Tab');
+    await page.keyboard.press('Enter');
+    await expect(dialog).toHaveCount(0);
+  }
+  await add.press('Enter');
+  await save('Watch the gate.');
+  await expect(add).toBeFocused();
+  await expect(note).toContainText('Watch the gate.');
+  await note.locator('summary').press('Enter');
+  await page.keyboard.press('Tab');
+  await expect(edit).toBeFocused();
+  await page.keyboard.press('Enter');
+  await save('Watch the bridge.');
+  await expect(edit).toBeFocused();
+  await expect(note).toContainText('Watch the bridge.');
+  await page.keyboard.press('Tab');
+  await page.keyboard.press('Enter');
+  await expect(dialog.getByRole('button', { name: 'Cancel' })).toBeFocused();
+  await page.keyboard.press('Tab');
+  await page.keyboard.press('Enter');
+  await expect(note).toHaveCount(0);
+  await expect(add).toBeFocused();
+  await expect(add).toBeInViewport();
+  expect(await toolbar.evaluate((node) => node.isConnected)).toBe(true);
+});

@@ -35,8 +35,8 @@ async function observePreview(page) {
           framing: () => ({position: controls.camera.position.toArray(), zoom: controls.camera.zoom}),
         };
         (window.__creationProbes ??= []).push(probe);
-        const build = buildOptions.build;
-        buildOptions.build = (...args) => {
+        const build = buildOptions.buildSteps;
+        buildOptions.buildSteps = (...args) => {
           probe.builds++;
           if (probe.disposed) probe.lateBuilds++;
           return build(...args);
@@ -66,7 +66,18 @@ async function observePreview(page) {
             const action = window.__creationFirstDrawAction;
             if (action) {
               window.__creationFirstDrawAction = null;
-              queueMicrotask(() => document.querySelector(action).click());
+              queueMicrotask(() => {
+                if (action === '#cc-create') {
+                  const observeHandoff = () => {
+                    if (!document.querySelector('#campaign-workspace').hidden) return;
+                    if (!document.querySelector('#create-campaign-dialog').open &&
+                        !document.querySelector('#campaign-menu').hidden) window.__libraryFlashed = true;
+                    requestAnimationFrame(observeHandoff);
+                  };
+                  requestAnimationFrame(observeHandoff);
+                }
+                document.querySelector(action).click();
+              });
             }
           }
           if (animated && !probe.animatedSeeds.includes(seed)) probe.animatedSeeds.push(seed);
@@ -160,6 +171,19 @@ test('closing or creating after the first preview frame cancels unfinished build
   page,
 }) => {
   await observePreview(page);
+  await page.route(/\/src\/application\/prepare-campaign-map\.js(?:\?.*)?$/, async (route) => {
+    const response = await route.fetch();
+    const source = await response.text();
+    const anchor = 'return { baseWorld, world, dressing };';
+    expect(source).toContain(anchor);
+    await route.fulfill({
+      response,
+      body: source.replace(
+        anchor,
+        `window.__preparations = (window.__preparations ?? 0) + 1; ${anchor}`,
+      ),
+    });
+  });
   await page.goto('/');
   for (const action of ['#cc-dismiss', '#cc-create']) {
     await page.evaluate(
@@ -186,4 +210,6 @@ test('closing or creating after the first preview frame cancels unfinished build
     expect(stopped).toEqual({ disposed: true, builds: 1, buildsAtDispose: 1, lateBuilds: 0 });
   }
   expect((await library(page)).campaigns).toHaveLength(2);
+  expect(await page.evaluate(() => Reflect.get(window, '__libraryFlashed'))).toBeFalsy();
+  expect(await page.evaluate(() => Reflect.get(window, '__preparations'))).toBe(2);
 });

@@ -1,5 +1,6 @@
 import { hexAddress } from '../generation/hex.js';
 import { discoveryReferences, visibleDiscoveries } from '../application/exploration-records.js';
+import { reconcileRows } from './journal-rows.js';
 
 export const discoveryLabels = {
   animal: 'Animals',
@@ -118,39 +119,51 @@ function appendDescription(element, row, related, cells, onNavigate, targets) {
   return text.textContent;
 }
 
-export function renderDiscoveryList(host, state, key, onNavigate, { heading, appendNotes } = {}) {
+export function renderDiscoveryList(host, state, key, onNavigate, { heading, previous } = {}) {
   const { campaign } = state;
   const hexes = campaign.exploration?.hexes;
   const rows = hexes?.[key]?.discoveries;
   if (!rows?.length || !visibleHex(campaign, key)) return;
   const cells = (state.visibleWorld ?? state.world).cells;
   const visible = observations(campaign);
-  const list = document.createElement('ul');
+  const list = previous?.list ?? document.createElement('ul');
   list.className = 'hp-discovery-list';
-  const targets = new Map();
+  // Local links in retained rows must resolve against the latest visible set.
+  const targets = previous?.targets ?? new Map();
+  targets.clear();
+  const items = new Map();
   // Introduce each place before the people or items found there.
   const order = (row) => (row.type === 'location' ? 0 : row.type === 'item' ? 2 : 1);
   for (const row of rows.toSorted((a, b) => order(a) - order(b))) {
+    const related = visible.rows.has(row.id) ? relatedRows(row, visible) : null;
+    const prior = previous?.items.get(row.id);
+    if (
+      prior?.row === row &&
+      previous.fog === campaign.fogOfWar &&
+      (related === prior.related ||
+        (related?.length === prior.related?.length &&
+          related.every((other, index) => other === prior.related[index])))
+    ) {
+      items.set(row.id, prior);
+      if (related) targets.set(row.id, prior.item);
+      continue;
+    }
     const item = document.createElement('li');
-    if (!visible.rows.has(row.id)) {
+    items.set(row.id, { row, related, item });
+    if (!related) {
       item.textContent = 'Linked discovery hidden by fog of war.';
-      list.append(item);
       continue;
     }
     item.tabIndex = -1;
     targets.set(row.id, item);
     const label = category(row);
-    const description = appendDescription(
-      item,
-      row,
-      relatedRows(row, visible),
-      cells,
-      onNavigate,
-      targets,
-    );
+    const description = appendDescription(item, row, related, cells, onNavigate, targets);
     item.prepend(heading ? heading(label, row, description) : label);
-    appendNotes?.(item, row.id);
-    list.append(item);
   }
-  host.append(list);
+  reconcileRows(
+    list,
+    [...items.values()].map(({ item }) => item),
+  );
+  if (!list.parentNode) host.append(list);
+  return { list, targets, items, fog: campaign.fogOfWar };
 }

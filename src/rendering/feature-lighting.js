@@ -229,6 +229,7 @@ export function createFeatureLighting(scene) {
   function build(entries, cells, { artStyle = 'low-poly' } = {}) {
     const pixel = artStyle === 'pixelart';
     const built = {
+      usesLayout: false,
       glow: [],
       beams: [],
       sources: /** @type {LightSource[]} */ ([]),
@@ -267,6 +268,7 @@ export function createFeatureLighting(scene) {
       add(`${kind}:window`, addGlowTiming(window, record), source.tile.key);
       const targets = [source.tile];
       if (pixel && feature === 'city') {
+        built.usesLayout = true;
         // Only adjacent visible dry surfaces at this level receive spill.
         for (let dr = -1; dr <= 1; dr++)
           for (let dq = -1; dq <= 1; dq++) {
@@ -295,6 +297,7 @@ export function createFeatureLighting(scene) {
         source.tile.key,
       );
       if (source.kind === 'lighthouse') {
+        built.usesLayout = true;
         const sweep = lighthouseSweep(position, cells, { artStyle });
         if (sweep) {
           const material = new THREE.MeshBasicMaterial({

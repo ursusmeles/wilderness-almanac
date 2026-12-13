@@ -9,7 +9,7 @@ import {
   lockHex,
 } from '../generation/campaign-world.js';
 import { validateHexEdits, variantsFor } from '../generation/hex-edits.js';
-import { replaceCampaignMap } from './campaigns.js';
+import { chooseCampaignIcon, replaceCampaignMap } from './campaigns.js';
 import { changeHexJournal } from './hex-journal.js';
 import { TIMES_OF_DAY } from './time-of-day.js';
 import { MAP_ART_STYLES } from './map-art-style.js';
@@ -204,6 +204,9 @@ export function createCampaignSession({ persist }) {
       ...campaign,
       colors: campaign.colors.slice(),
       nameEdited: campaign.nameEdited ?? campaign.name !== world.name,
+      iconKey: world.cells.some((cell) => cell.key === campaign.iconKey)
+        ? campaign.iconKey
+        : chooseCampaignIcon(world),
       partyToken: campaign.partyToken ?? initialPartyToken(world),
     };
     if (!campaign.partyToken) record = updateHex(record, record.partyToken.key, { visited: true });
@@ -241,8 +244,8 @@ export function createCampaignSession({ persist }) {
         ...state,
         campaign: { ...state.campaign, colors: colors.slice(), paletteName, timeOfDay, artStyle },
       };
-      save();
-      return result('appearance', 'Campaign appearance saved');
+      const persistence = save();
+      return { ...result('appearance', 'Campaign appearance saved'), persistence };
     },
     fogOfWar(enabled) {
       state = { ...state, campaign: { ...state.campaign, fogOfWar: Boolean(enabled) } };

@@ -80,7 +80,8 @@
         display: none !important;
       }
       html[data-campaign-entry] #campaign-menu {
-        visibility: hidden;
+        /* Don't fetch the library's decorative images on direct campaign entry. */
+        display: none;
       }
     </style>
     <link rel="preload" href="/fonts/geist-sans.woff2" as="font" type="font/woff2" crossorigin />
@@ -111,9 +112,14 @@
             </h1>
             <p>A sandbox campaign tool for creative GMs</p>
           </hgroup>
-          <section class="campaign-library" aria-labelledby="campaign-library-title">
+          <section
+            class="campaign-library"
+            aria-labelledby="campaign-library-title"
+            aria-busy="true"
+            inert
+          >
             <header class="campaign-toolbar cluster">
-              <h2 id="campaign-library-title">Your campaigns <span id="campaign-count">0</span></h2>
+              <h2 id="campaign-library-title">Your campaigns <span id="campaign-count">…</span></h2>
               <div class="campaign-toolbar-actions">
                 <a
                   id="menu-home"
@@ -317,7 +323,7 @@
                       >Low poly</span
                     ></label
                   >
-                  <label data-tooltip="Warning: uses more resources."
+                  <label data-tooltip-touch data-tooltip="Warning: uses more resources."
                     ><input
                       type="radio"
                       name="settings-art-style"
@@ -763,7 +769,7 @@
                       >Low poly</span
                     ></label
                   >
-                  <label data-tooltip="Warning: uses more resources."
+                  <label data-tooltip-touch data-tooltip="Warning: uses more resources."
                     ><input
                       type="radio"
                       name="cc-art-style"

@@ -102,7 +102,8 @@ without model review; they do not replace behaviour or renderer fixture checks.
 | `src/persistence/`                                                | IndexedDB transactions, revisions, recovery and account HTTP client                                     |
 | `src/rendering/`                                                  | Three.js meshes, materials, lighting, picking, controls and motion                                      |
 | `src/ui/`                                                         | DOM tools, dialogs, preferences, navigation, thumbnails and lazy map entry                              |
-| `src/main.js`                                                     | UI coordination and application boot                                                                    |
+| `src/main.js`                                                     | Library boot, settings, route handling and the entry shell                                              |
+| `src/campaign-workspace.js`                                       | Lazily mounted session, inspectors, journals, map commands and preview requests                         |
 | `server/`, `functions/api/`, `compose.yaml`                       | Optional SQLite API, Cloudflare proxy and container deployment                                          |
 | `src/hero-embed.js`, `embed/hero/`, `tools/hero-scene-plugin.mjs` | Website hero embed and build-time scene data                                                            |
 | `tests/`, `e2e/`                                                  | Numeric/unit regressions and browser behavior                                                           |
@@ -155,6 +156,30 @@ validate complete edits before one commit/save; multi-edit remains atomic. Faile
 persistence keeps live edits and history available for retry/download. Palette
 changes survive hex Undo; navigation guards unsaved form drafts.
 
+## Campaign library
+
+The library renders saved metadata and actions as soon as storage resolves.
+Until then the count is pending and the list reserves space. A direct campaign
+route keeps the library out of layout, including its footer images.
+
+Keep the startup graph small. The library uses `application/campaign-records.js`
+for validation, creation and export. Importing a file loads `application/campaigns.js`
+to replay edits and validate dressing. The generator number lives in
+`generation/generator-version.js`. Library validation uses the IDs in
+`data/exploration-ids.json` without loading encounter generators. Regenerate
+them with `node tools/generate-exploration-ids.mjs` after changing animal or
+monster rules and run `node --test tests/campaign-exploration.test.js`.
+The engine's resolved activities include site-specific actions.
+
+`ui/library-summaries.js` gets water ratios and fallback icons from an existing
+world or the optional `wilderness-almanac:library-summaries` IndexedDB cache.
+A digest covers generator version, seed, normalized preferences and the structural
+fields used by `campaignWorld`. Keep `campaignWorldInput` in sync with those fields.
+A single worker handles visible misses one at a time. Leaving or rerendering the
+library discards outstanding requests. A blocked worker leaves a dash until a
+campaign opens. The thumbnail cache and bundled fallback work independently.
+Campaign saves, recovery and exports do not depend on either cache.
+
 ## Campaign entry
 
 Campaign entry commits the workspace loading shell before importing the renderer
@@ -172,29 +197,59 @@ renderer share the numeric night tint. It needs neither renderer imports nor Web
 markup on retry if a WebGL error replaced it with a message. The grid uses the
 initial camera projection and horizontal span from `map-framing.js`, rather than
 an arbitrary hex size. Projection tests keep the static SVG in sync with the
-camera constants on desktop and mobile. After that paint opportunity, renderer loading and
-pure `prepareCampaignMap` data preparation start together, so module fetching can
-overlap main-thread generation. This is not worker execution or speculative
-prewarming. `prepareCampaignEntry` observes both failures; `session.openPrepared`
-commits/saves only after both succeed and the entry remains active. Synchronous
-`session.open` uses the same commit path. New replay links reuse the base world
-already generated for their campaign record. Only one view participates in layout. Navigation
+camera constants on desktop and mobile.
+
+After that paint opportunity, the app requests the workspace and map view on
+campaign entry. Map preparation can run while the renderer loads. For a new
+seed link, start the renderer request before generating the initial world and
+saving its campaign record. Observe rejection immediately and pass that same
+promise and base world to entry. `prepareCampaignEntry` waits for both data and
+renderer before `session.openPrepared` commits an active entry. Synchronous
+`session.open` uses the same commit path.
+
+Only one view participates in layout. Navigation
 remains queued; failed imports or WebGL setup return to the menu with controls
 restored. The shell ends after `setMap` schedules rendering, not after all chunks
 finish. Direct campaign URLs suppress the library before the app module starts
 and open the shell before storage initialization; startup does not render library
 cards or animate from the library. Invalid routes/replays and failed loads restore
-the library. New-campaign creation retains its separate preview/loading flow.
+the library. Creation starts the renderer import alongside preview preparation
+after the dialog can paint. Create pauses preview builds until the shell takes
+over. Entry can reuse the plain base world, edited world, dressing and deferred
+layout when seed, version, preferences and variant match and there are no edits.
+The preview and workspace always own separate WebGL resources.
 
-`ui/deferred-map-work.js` schedules optional campaign previews only while the
-workspace is visible, its loading shell is gone, and the main canvas is `ready`.
-A mutation observer opens/closes this gate; there is no loading-time polling.
-The keyed queue runs one synchronous job per idle opportunity, replaces stale
-Inspector/party requests, and gates each gallery tile. Cancellation settles
-waiting callers; entry, Back and disposal clear pending work. Existing images
-are reused only for matching inputs; otherwise the party button keeps its SVG
-fallback and stale Inspector images stay hidden. Still-image preview APIs and
-website embeds retain synchronous rendering.
+Back restores focus to the originating campaign button when available.
+The renderer suspends before the session saves. It closes the frame gate,
+stops motion, cancels gestures and queued frames, then clears the incremental
+scheduler and its retained records. A successful entry resumes with the new
+campaign's motion preference and a fresh map scope. The WebGL context survives.
+
+`ui/deferred-map-work.js` starts optional previews only when the workspace is
+visible, the shell has closed and the main canvas is ready. A single queue
+serializes access to the shared still renderer, prioritizing visible inspectors
+and the chosen cover. Held pointers block new jobs, even when pressing the
+canvas moves focus away from a form. Allow 180 ms after map readiness or
+wheel, key and pointer activity before starting work. Alternate covers wait
+for 1.2 seconds of quiet.
+Matching tile objects can share results across Inspector and gallery.
+Fog projections have separate identities. Back and replacement requests
+cancel stale results, including unfinished readbacks.
+
+Only the preview renderer preserves its drawing buffer. A WebGL fence lets
+the page yield while GPU work completes. Canvas blob encoding and FileReader
+produce the same PNG data URLs as the existing thumbnail cache. Export
+snapshots remain synchronous. The party icon uses its CSS width with
+the renderer's pixel ratio and keeps its SVG fallback until ready.
+
+## Journal updates
+
+The journal toolbars stay mounted. `ui/journal-rows.js` reconciles entries
+by ID and keeps up to three 50-entry pages in the Party Journal. Hidden
+journals consume the latest state on reveal. When reading older entries,
+preserve the first visible entry and its offset across updates. Follow the
+end only when already there or explicitly navigating. Restore focus to a
+surviving action or neighbour after edits and deletions.
 
 ## Incremental campaign rendering
 
@@ -221,29 +276,51 @@ assert switch and renderer state immediately after dispatch, before yielding.
 `incremental-builds.js` groups the saved party hex and its existing immediate
 neighbours into one initial chunk. It draws fully visible, without arrival
 materials, and gets a paint opportunity before other geometry builds. The rest
-of the map keeps axial 4×4 chunks. This partition stays fixed for the source
-layout so party movement and warm fog toggles retain their cached records.
-Each chunk has a source and latest fog record.
-New geometry is built outside React in roughly 8 ms RAF slices (one
-chunk can exceed that budget). Fog signatures include neighboring visibility for
+of the map keeps axial 4×4 chunks. Each campaign entry supplies a fresh scope.
+The partition stays fixed within that scope while topology matches. Each chunk
+caches the source and latest fog view. An edit compares the full prepared tiles,
+including shared edges, props and deferred surface inputs. Unchanged chunks
+keep their geometry. An invalidated record can remain mounted until the next
+complete geometry, lights and picker replace it. Only lighthouse beams and
+Pixelart city glow depend on other tiles and need refreshing on retained records.
+
+An 8 ms cooperative budget applies between groups of river lattice rows,
+terrain, groups of props, tiles and material batches. Only one mesh iterator
+can be open at a time. After the starting batch paints, the scheduler yields
+to input between slices and the renderer can combine multiple commits in one
+frame. Individual operations and scene
+commits can exceed the budget. Cancellation closes the iterator and disposes
+unfinished geometry. Snapshots drain the same builders synchronously.
+
+Fog signatures include neighboring visibility for
 river banks, shorelines and shared edges. Restrictive updates detach stale chunks
 and picking targets synchronously, including when only a neighbour becomes hidden.
 Exploration retains mounted terrain and its picker until each replacement is ready,
 then swaps it atomically without replaying arrivals on already known terrain.
 Concealment compares against the mounted record, so interrupted builds cannot expose
-stale geometry. Newer requests cancel queued work. Source or art-style changes release
-both caches. Explicit snapshots flush pending work.
+stale geometry. A style change invalidates both slots. A new entry, topology
+change or return to the menu cancels pending work and clears all records.
 Before each slice, camera matrices refresh and pending chunks are scored once
 against conservative projected footprint/height bounds. Viewport intersections
 rank first, then distance to the centre, with deterministic chunk-ID ties. This
 follows initial party focus and subsequent pan/zoom; it is scheduling, not culling.
 All chunks still build, including offscreen shadow/light dependencies.
 
+`selection-outlines.js` caches numeric outlines per cell and checks the surface,
+height, shape and position on reuse. A temporary triangle index accelerates
+surface sampling without changing face order. Refreshing the picker keeps the
+combined geometry while the selection and outlines match. The Inspector computes
+legal road exits when editing starts and when relevant draft fields change.
+
 The controls and CSS own canvas dimensions. After Fiber configures the shared
 renderer, the controls restore its current viewport and remove fixed inline
 canvas dimensions. Panel and window resizes must keep the displayed canvas and
-pointer coordinate space aligned. Partial chunk commits re-pick the last mouse
-position without clearing hover feedback or cancelling token drags.
+pointer coordinate space aligned. Divider drags apply the latest position
+once per animation frame and flush the last movement on release. The controls
+measure the host and update projection. The renderer applies changed drawing
+buffer sizes just before clearing and drawing. Camera changes and partial
+chunk commits re-pick the last valid mouse position. Wheel and pinch anchor
+at the pointer and midpoint respectively. Keyboard and buttons use the centre.
 
 `retained-chunk-scene.js` mounts memoized chunk primitives through an R3F portal.
 Primitives use record-identity keys so an outgoing fog record can remain mounted

@@ -18,6 +18,8 @@ export function createViewNavigation(menu, workspace) {
   /** @type {ViewTransition | undefined} */
   let transition;
   let menuScroll = 0;
+  /** @type {HTMLElement | undefined} */
+  let menuOrigin;
   const clear = () => {
     menu.inert = workspace.inert = false;
     delete document.documentElement.dataset.viewDirection;
@@ -26,13 +28,17 @@ export function createViewNavigation(menu, workspace) {
    * @param {'forward' | 'back'} direction
    * @param {() => void} prepare
    * @param {(() => Promise<boolean | void>) | undefined} load
+   * @param {HTMLElement | undefined} origin
    */
-  async function show(direction, prepare, load) {
+  async function show(direction, prepare, load, origin) {
     if (disposed) return false;
     const forward = direction === 'forward';
     const outgoing = forward ? menu : workspace;
     const incoming = forward ? workspace : menu;
-    if (forward && !menu.hidden) menuScroll = window.scrollY;
+    if (forward && !menu.hidden) {
+      menuScroll = window.scrollY;
+      menuOrigin = origin;
+    }
     let committed = false;
     let succeeded = false;
     /** @type {() => void} */
@@ -96,8 +102,12 @@ export function createViewNavigation(menu, workspace) {
         clear();
         const visible = succeeded ? incoming : outgoing;
         const target =
-          visible.querySelector(visible === menu ? '#new-campaign' : '#hp-scene canvas') ??
-          visible.querySelector('#hp-back-menu');
+          visible === menu
+            ? menuOrigin && menu.contains(menuOrigin) && !menuOrigin.matches(':disabled')
+              ? menuOrigin
+              : menu.querySelector('#new-campaign')
+            : (workspace.querySelector('#hp-scene canvas') ??
+              workspace.querySelector('#hp-back-menu'));
         if (target instanceof HTMLElement) target.focus({ preventScroll: true });
       }
     }
@@ -107,9 +117,10 @@ export function createViewNavigation(menu, workspace) {
      * @param {'forward' | 'back'} direction
      * @param {() => void} prepare
      * @param {() => Promise<boolean | void>} [load]
+     * @param {HTMLElement} [origin]
      */
-    show(direction, prepare, load) {
-      const next = queued.then(() => show(direction, prepare, load));
+    show(direction, prepare, load, origin) {
+      const next = queued.then(() => show(direction, prepare, load, origin));
       queued = next.catch(() => {});
       return next;
     },

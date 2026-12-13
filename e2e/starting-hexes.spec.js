@@ -248,3 +248,32 @@ test('visible hex hits, stationary hover and party dragging survive panel and wi
   await page.mouse.click(afterResize.x, afterResize.y);
   await expect(page.locator('#hp-selection')).toHaveValue('0,1');
 });
+
+test('Regenerate and Undo keep all known hexes mounted while away from the party', async ({
+  page,
+}) => {
+  await observeRenderer(page);
+  await openCampaign(page);
+  const canvas = page.locator('#hp-scene canvas');
+  await expect(canvas).toHaveAttribute('data-render-state', 'ready');
+  const selection = page.locator('#hp-selection');
+  await selection.selectOption('4,-4');
+  const watched = await page.evaluate(() =>
+    /** @type {typeof window & {__rendererProbe: Probe}} */ (window).__rendererProbe.watchKnown(),
+  );
+  expect(watched).toHaveLength(469);
+  const initial = (await library(page)).campaigns[0].hexEdits;
+  await page.locator('#hp-hex-regenerate').click();
+  await expect.poll(async () => (await library(page)).campaigns[0].hexEdits).not.toEqual(initial);
+  await expect(canvas).toHaveAttribute('data-render-state', 'ready');
+  await page.locator('#hp-hex-edit').click();
+  await page.locator('#hp-hex-undo').click();
+  await expect.poll(async () => (await library(page)).campaigns[0].hexEdits).toEqual(initial);
+  await expect(canvas).toHaveAttribute('data-render-state', 'ready');
+  const samples = await page.evaluate(
+    () => /** @type {typeof window & {__rendererProbe: Probe}} */ (window).__rendererProbe.samples,
+  );
+  expect(samples.length).toBeGreaterThan(2);
+  expect(samples.flatMap((sample) => sample.missing)).toEqual([]);
+  expect(samples.flatMap((sample) => sample.animated)).toEqual([]);
+});

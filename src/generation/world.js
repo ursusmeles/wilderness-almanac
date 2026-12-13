@@ -14,8 +14,8 @@ import { generateRoads } from './roads.js';
 import { generateRoadDressing, roadHeight } from './road-geometry.js';
 import { sandboxWorld } from './sandbox-world.js';
 
-export const GENERATOR_VERSION = 10;
-export const SUPPORTED_GENERATOR_VERSIONS = [GENERATOR_VERSION];
+import { GENERATOR_VERSION, SUPPORTED_GENERATOR_VERSIONS } from './generator-version.js';
+export { GENERATOR_VERSION, SUPPORTED_GENERATOR_VERSIONS };
 
 /**
  * @param {string | number} seed

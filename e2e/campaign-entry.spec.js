@@ -143,7 +143,9 @@ test('existing campaign paints a sized workspace before its map module loads', a
   expect(readyBox?.width).toBeCloseTo(shellBox?.width ?? 0, 0);
   expect(readyBox?.height).toBeCloseTo(shellBox?.height ?? 0, 0);
   await page.getByRole('button', { name: 'Return to main menu' }).click();
-  await expect(page.getByRole('button', { name: /^New campaign/ })).toBeFocused();
+  await expect(
+    page.getByRole('button', { name: 'Enter Test campaign', exact: true }),
+  ).toBeFocused();
 
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.evaluate(() => {

@@ -68,6 +68,53 @@ test('Settings order applies on desktop/mobile, stages cancellation and survives
   expect(errors).toEqual([]);
 });
 
+test('desktop map divider batches movement and commits the last position on release', async ({
+  page,
+}, info) => {
+  test.skip(info.project.name !== 'desktop', 'desktop divider');
+  await enter(page);
+  const handle = mapResize(page);
+  await handle.evaluate((node) => {
+    node.addEventListener(
+      'pointerdown',
+      (event) => {
+        node.dataset.pointer = String(event.pointerId);
+        node.dataset.start = String(event.clientX);
+      },
+      { once: true },
+    );
+  });
+  await handle.hover();
+  await page.mouse.down();
+  const result = await handle.evaluate(async (node) => {
+    const root = node.closest('#campaign-workspace');
+    const width = () => node.closest('.hp-map-panel').getBoundingClientRect().width;
+    const dispatch = (type, delta) =>
+      node.dispatchEvent(
+        new PointerEvent(type, {
+          pointerId: Number(node.dataset.pointer),
+          clientX: Number(node.dataset.start) + delta,
+        }),
+      );
+    const initial = width();
+    for (let delta = -10; delta >= -60; delta -= 10) dispatch('pointermove', delta);
+    const beforeFrame = width();
+    await new Promise(requestAnimationFrame);
+    const afterFrame = width();
+    dispatch('pointermove', -105);
+    dispatch('pointerup', -105);
+    const released = width();
+    const available = root.clientWidth - parseFloat(getComputedStyle(root).columnGap);
+    const percent = Number(node.getAttribute('aria-valuenow'));
+    return { initial, beforeFrame, afterFrame, released, available, percent };
+  });
+  await page.mouse.up();
+  expect(result.beforeFrame).toBe(result.initial);
+  expect(result.afterFrame).toBeCloseTo(result.initial - 60, 0);
+  expect(result.released).toBeCloseTo(result.initial - 105, 0);
+  expect(result.percent).toBe(Math.round((100 * result.released) / result.available));
+});
+
 test('desktop map divider resizes both columns, folds rails and restores defaults', async ({
   page,
 }, info) => {

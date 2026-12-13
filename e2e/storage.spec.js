@@ -298,6 +298,7 @@ test('competing tabs reject stale edits while independent campaigns can save', a
   expect(
     await other.evaluate(() =>
       window.store.save({
+        changedCampaignIds: ['second'],
         campaigns: window.store.campaigns.map((value, index) =>
           index ? { ...value, name: 'Second tab' } : value,
         ),
@@ -307,6 +308,7 @@ test('competing tabs reject stale edits while independent campaigns can save', a
   expect(
     await other.evaluate(() =>
       window.store.save({
+        changedCampaignIds: [window.store.campaigns[0].id],
         campaigns: window.store.campaigns.map((value) => ({ ...value, name: 'Stale' })),
       }),
     ),
@@ -319,6 +321,80 @@ test('competing tabs reject stale edits while independent campaigns can save', a
   expect(result.records.map((row) => row.value.name)).toEqual(['Second tab', 'First tab']);
   await page.evaluate(() => window.store.close());
   await other.evaluate(() => window.store.close());
+});
+
+test('targeted edits validate only changed campaigns and retain queued snapshots after rollback', async ({
+  page,
+}) => {
+  await prepare(page);
+  await seed(
+    page,
+    Array.from({ length: 10 }, (_, index) => ({
+      ...campaign,
+      id: 'campaign-' + index,
+      journal: [{ id: 1, kind: 'note', text: 'Original', week: 1, mentions: [] }],
+    })),
+  );
+  const result = await page.evaluate(async () => {
+    const store = await window.boot();
+    const campaigns = store.campaigns;
+    const validated = new Set();
+    for (const record of campaigns) {
+      const version = record.generatorVersion;
+      Object.defineProperty(record, 'generatorVersion', {
+        get() {
+          validated.add(record.id);
+          return version;
+        },
+      });
+    }
+    const edit = (index) => store.save({ campaigns, changedCampaignIds: [campaigns[index].id] });
+    campaigns[0].journal[0].text = 'Changed';
+    const first = await edit(0);
+    const initialReads = [...validated];
+    validated.clear();
+
+    // Fail just the in-flight write. Both later requests must coalesce into
+    // a detached snapshot containing all three changes, even after rollback.
+    const put = IDBObjectStore.prototype.put;
+    IDBObjectStore.prototype.put = function (value) {
+      if (this.name === 'campaigns') {
+        IDBObjectStore.prototype.put = put;
+        throw new DOMException('Full', 'QuotaExceededError');
+      }
+      return put.call(this, value);
+    };
+    campaigns[0].journal[0].text = 'Retry this';
+    const a = edit(0);
+    campaigns[0].journal[0].text = 'Unsubmitted';
+    campaigns[1].name = 'Renamed';
+    const b = edit(1);
+    campaigns[2].iconKey = '1,0';
+    const c = edit(2);
+    const outcomes = await Promise.all([a, b, c]);
+    IDBObjectStore.prototype.put = put;
+    const status = store.status();
+    store.close();
+    const reloaded = await window.boot();
+    const [one, two, three] = reloaded.campaigns;
+    reloaded.close();
+    return {
+      first,
+      initialReads,
+      outcomes,
+      status,
+      queuedReads: [...validated],
+      text: one.journal[0].text,
+      name: two.name,
+      icon: three.iconKey,
+    };
+  });
+  expect(result.first).toBe(true);
+  expect(result.initialReads).toEqual(['campaign-0']);
+  expect(result.queuedReads).toEqual(['campaign-0', 'campaign-1', 'campaign-2']);
+  expect(result.outcomes).toEqual([false, true, true]);
+  expect(result.status).toMatchObject({ pending: false, unsaved: false });
+  expect(result).toMatchObject({ text: 'Retry this', name: 'Renamed', icon: '1,0' });
 });
 
 test('rapid saves keep one current campaign, bounded recovery, and an independent journal store', async ({

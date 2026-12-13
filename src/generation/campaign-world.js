@@ -1,4 +1,5 @@
 import { generateWorld, generateDressing } from './world.js';
+import { structural } from './campaign-world-input.js';
 import { components, distance, neighbours, DIRECTIONS, hexAddress, directionTo } from './hex.js';
 import { randomFor } from './seed.js';
 import { emptyHexEdits, validateHexEdits } from './hex-edits.js';
@@ -13,16 +14,6 @@ import { applyRoadEdits, roadGraph } from './roads.js';
 import { roadAllowsProp, roadBarrierPieces, roadHeight } from './road-geometry.js';
 
 const own = (value, key) => Object.hasOwn(value, key);
-const structural = [
-  'terrain',
-  'elevation',
-  'settlement',
-  'settlementGroup',
-  'poi',
-  'crossing',
-  'road',
-  'removedRoadLinks',
-];
 const openWater = (cell) => ['ocean', 'lake'].includes(cell.water);
 
 export function campaignWorld(

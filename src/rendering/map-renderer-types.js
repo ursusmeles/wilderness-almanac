@@ -23,8 +23,9 @@
  * a disposal hook. The renderer owns the mesh/material resources in either case.
  * @typedef {object} MapBuilds
  * @property {() => import('./incremental-map-builds.js').Presentation | null} active
- * @property {(layout: import('./incremental-map-builds.js').Tile[], source: import('./incremental-map-builds.js').Tile[], style: string, initialKey?: string) => void} show
+ * @property {(layout: import('./incremental-map-builds.js').Tile[], source: import('./incremental-map-builds.js').Tile[], style: string, initialKey?: string, scope?: object) => void} show
  * @property {() => void} clear
+ * @property {() => () => void} [pause]
  * @property {() => void} [flush]
  * @property {(time: number) => boolean} [tick]
  * @property {(time: number) => void} [afterRender]
@@ -45,6 +46,7 @@
  * @property {import('three').ColorRepresentation | null} [background]
  * @property {boolean} [transparent]
  * @property {boolean} [groundShadow]
+ * @property {boolean} [snapshotOnly]
  * @property {string} [artStyle]
  * @property {(context: import('./incremental-map-builds.js').BuildContext) => MapBuilds} [createBuilds]
  */

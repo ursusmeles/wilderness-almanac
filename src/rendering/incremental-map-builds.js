@@ -10,7 +10,7 @@ import { chunkPriorityBounds, viewportPriority } from './viewport-priority.js';
 /** @typedef {{root: Group, cells: unknown[], lightSources: unknown[], wave: Vector2 | null}} MeshRecord */
 /** @typedef {ReturnType<ReturnType<typeof import('./feature-lighting.js').createFeatureLighting>['build']>} LightingRecord */
 /** @typedef {(raycaster: import('three').Raycaster) => import('three').Intersection | null} Picker */
-/** @typedef {{map: MeshRecord, lighting: LightingRecord, lightingLayout: Tile[] | null, picker: Picker | null, tiles: Tile[]}} Record */
+/** @typedef {{map: MeshRecord, lighting: LightingRecord, lightingVersion: object, style: string, picker: Picker | null, tiles: Tile[]}} Record */
 /** @typedef {{map: MeshRecord, lighting: LightingRecord, picker: ReturnType<typeof import('./map-picking.js').createMapPicker> | null}} Presentation */
 /**
  * @typedef {object} BuildContext
@@ -18,10 +18,11 @@ import { chunkPriorityBounds, viewportPriority } from './viewport-priority.js';
  * @property {import('three').Scene} scene
  * @property {import('three').OrthographicCamera} camera
  * @property {(layout: Tile[], style: string, context?: Tile[]) => {map: MeshRecord, lighting: LightingRecord}} build
+ * @property {(layout: Tile[], style: string, context?: Tile[]) => Generator<void, {map: MeshRecord, lighting: LightingRecord}, void>} buildSteps
  * @property {(record: Presentation | null) => void} show
  * @property {(record: {map: MeshRecord, lighting: LightingRecord}) => void} release
  * @property {ReturnType<typeof import('./feature-lighting.js').createFeatureLighting>} featureLighting
- * @property {() => void} onCommit
+ * @property {(pending: boolean) => void} onCommit
  * @property {() => void} draw
  * @property {() => void} resize
  */
@@ -46,13 +47,15 @@ export function createIncrementalMapBuilds(context) {
   let active = null;
   /** @type {Tile[] | null} */
   let shownLayout = null;
+  // Records may outlive many revisions. A token avoids retaining entire old
+  // layouts through a single cached fog record.
+  let lightingVersion = {};
   /** @type {Array<Tile & {g: Group}>} */
   let cells = [];
   /** @type {import('./incremental-builds.js').ChunkEntry<Record>[]} */
   let shownEntries = [];
   /** @type {Map<Group, import('./incremental-builds.js').ChunkEntry<Record>>} */
   const underlays = new Map();
-  let style = 'low-poly';
   let animateRequest = true,
     building = false,
     flushing = false;
@@ -112,13 +115,17 @@ export function createIncrementalMapBuilds(context) {
     updateStatus();
   }
 
+  const { scheduler } = /** @type {Window & {scheduler?: {yield?: () => Promise<void>}}} */ (
+    window
+  );
   const controller = createIncrementalBuilds({
-    /** @param {Tile[]} tiles @param {string} nextStyle @returns {Record} */
-    build(tiles, nextStyle) {
-      const built = context.build(tiles, nextStyle, shownLayout ?? tiles);
+    /** @param {Tile[]} tiles @param {string} nextStyle @returns {Generator<void, Record, void>} */
+    *build(tiles, nextStyle) {
+      const built = yield* context.buildSteps(tiles, nextStyle, shownLayout ?? tiles);
       return {
         ...built,
-        lightingLayout: shownLayout,
+        lightingVersion,
+        style: nextStyle,
         picker: null,
         tiles,
       };
@@ -134,6 +141,11 @@ export function createIncrementalMapBuilds(context) {
       }
       transitions.release(record.map.root);
       context.release(record);
+    },
+    yieldTask(resume) {
+      if (document.hidden) requestAnimationFrame(resume);
+      else if (scheduler?.yield) void scheduler.yield().then(resume);
+      else setTimeout(resume, 0);
     },
     preparePriority() {
       camera.updateMatrixWorld();
@@ -156,6 +168,7 @@ export function createIncrementalMapBuilds(context) {
       transitions.retain(new Set(entries.map(({ record }) => record.map.root)));
       if (shownLayout !== layout) {
         shownLayout = layout;
+        lightingVersion = {};
         cells = layout.map((tile) => {
           const g = new Group();
           g.position.set(tile.wx, 0, tile.wz);
@@ -165,13 +178,15 @@ export function createIncrementalMapBuilds(context) {
       /** @type {LightingRecord[]} */
       const retired = [];
       for (const { record } of entries) {
-        if (record.lightingLayout === layout) continue;
+        // Only city spill and lighthouse landings sample other cells. They
+        // must respect concealment even on outgoing geometry during a swap.
+        if (!record.lighting.usesLayout || record.lightingVersion === lightingVersion) continue;
         transitions.finish(record.map.root);
         retired.push(record.lighting);
         record.lighting = featureLighting.build(record.map.lightSources, layout, {
-          artStyle: style,
+          artStyle: record.style,
         });
-        record.lightingLayout = layout;
+        record.lightingVersion = lightingVersion;
       }
       const pickers = entries.map(({ record }) => {
         if (!record.picker) {
@@ -193,6 +208,7 @@ export function createIncrementalMapBuilds(context) {
           id !== INITIAL_CHUNK_ID &&
           firstPresentation &&
           before?.record !== record &&
+          !before?.replacing &&
           !replacesKnownTerrain &&
           animateRequest &&
           !flushing
@@ -227,6 +243,7 @@ export function createIncrementalMapBuilds(context) {
               wave: wave ? new Vector2(Math.cos(wave.angle ?? 0), Math.sin(wave.angle ?? 0)) : null,
             },
             lighting: {
+              usesLayout: entries.some(({ record }) => record.lighting.usesLayout),
               glow: entries.flatMap(({ record }) => record.lighting.glow),
               beams: entries.flatMap(({ record }) => record.lighting.beams),
               sources: entries.flatMap(({ record }) => record.lighting.sources),
@@ -248,7 +265,7 @@ export function createIncrementalMapBuilds(context) {
       for (const lighting of retired) featureLighting.release(lighting);
       renderer.domElement.dataset.renderer = 'fiber-retained';
       updateStatus();
-      onCommit();
+      onCommit(pending);
     },
   });
   owner.initialized.catch((error) => {
@@ -258,6 +275,7 @@ export function createIncrementalMapBuilds(context) {
   return {
     active: () => active,
     clear: controller.clear,
+    pause: controller.pause,
     finishTransitions,
     animating: transitions.active,
     afterRender: transitions.afterRender,
@@ -282,8 +300,8 @@ export function createIncrementalMapBuilds(context) {
         finishTransitions();
       }
     },
-    /** @param {Tile[]} layout @param {Tile[]} source @param {string} nextStyle @param {string} [initialKey] @returns {void} */
-    show(layout, source, nextStyle, initialKey) {
+    /** @param {Tile[]} layout @param {Tile[]} source @param {string} nextStyle @param {string} [initialKey] @param {object} [scope] @returns {void} */
+    show(layout, source, nextStyle, initialKey, scope) {
       const previous = new Map((shownLayout ?? []).map((tile) => [tile.key, tile]));
       /** @param {Tile} tile */
       const visibility = (tile) =>
@@ -293,8 +311,7 @@ export function createIncrementalMapBuilds(context) {
         return before && visibility(tile) < visibility(before);
       });
       if (!animateRequest) finishTransitions();
-      style = nextStyle;
-      controller.show(layout, source, nextStyle, initialKey);
+      controller.show(layout, source, nextStyle, initialKey, scope);
     },
     /** @returns {void} */
     dispose() {

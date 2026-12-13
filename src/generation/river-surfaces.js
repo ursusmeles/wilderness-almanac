@@ -130,6 +130,17 @@ function insideRiverTile(cell, x, z, margin = 0) {
 // No submerged, triangulated slope crosses the water plane.
 /** @param {RiverCell} cell @returns {RiverSurface} */
 function riverSurface(cell) {
+  const steps = riverSurfaceSteps(cell);
+  let result = steps.next();
+  while (!result.done) result = steps.next();
+  return result.value;
+}
+
+/** Preserve the eager traversal order while allowing interactive rendering to
+ * pause between rows of the triangular lattice.
+ * @param {RiverCell} cell @returns {Generator<void, RiverSurface, void>}
+ */
+export function* riverSurfaceSteps(cell) {
   const vertices = /** @type {number[][]} */ ([]),
     triangles = /** @type {number[][]} */ ([]),
     shore = /** @type {number[][][]} */ ([]),
@@ -240,11 +251,13 @@ function riverSurface(cell) {
         ((i * a[1] + j * b[1]) / ring) * radius,
       ));
     };
-    for (let i = 0; i < n; i++)
+    for (let i = 0; i < n; i++) {
+      if (i % 4 === 0) yield;
       for (let j = 0; j < n - i; j++) {
         triangle([at(i, j), at(i + 1, j), at(i, j + 1)]);
         if (i + j < n - 1) triangle([at(i + 1, j), at(i + 1, j + 1), at(i, j + 1)]);
       }
+    }
   }
   const surface = /** @type {RiverSurface} */ ({ vertices, triangles, shore });
   if (cell.clipWater) surface.water = { vertices: waterVertices, triangles: waterTriangles };

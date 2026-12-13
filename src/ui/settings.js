@@ -1,5 +1,5 @@
 import { openDialog } from './dialog-focus.js';
-import { importCampaign, MAX_CAMPAIGN_BYTES } from '../application/campaigns.js';
+import { MAX_CAMPAIGN_BYTES } from '../application/campaign-records.js';
 
 export function createSettings({
   library,
@@ -196,6 +196,7 @@ export function createSettings({
     try {
       if (file.size > MAX_CAMPAIGN_BYTES)
         throw new Error('Choose a campaign JSON file smaller than 16 MB.');
+      const { importCampaign } = await import('../application/campaigns.js');
       const campaign = importCampaign(await file.text());
       if (request !== revision || listeners.signal.aborted) return;
       campaign.id = crypto.randomUUID();

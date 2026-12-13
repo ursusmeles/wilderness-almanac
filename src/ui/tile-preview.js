@@ -2,9 +2,12 @@ import { createMapRenderer } from '../rendering/map-renderer.js';
 
 let host;
 let renderer;
+// A projection under fog has a distinct tile object, even at the same coordinate.
+// Keep only the last matching appearance per tile and let old layouts collect.
+const images = new WeakMap();
 
-// The menu and inspector share one offscreen, non-animated renderer.
-function prepareRenderer() {
+// The menu and inspectors share a single, serially used offscreen renderer.
+function prepareRenderer(size = 384) {
   if (!host) {
     host = document.createElement('div');
     host.className = 'campaign-preview';
@@ -14,25 +17,42 @@ function prepareRenderer() {
       motion: false,
       transparent: true,
       groundShadow: false,
+      snapshotOnly: true,
     });
   }
+  host.style.width = host.style.height = `${size}px`;
   return renderer;
 }
 
-export function partyPreview(party, colors, color, artStyle = 'low-poly') {
-  if (!prepareRenderer()) return '';
-  renderer.setPartyPiece(party.style, color, artStyle);
-  renderer.setPalette(colors);
-  return renderer.snapshot();
+async function encode(signal) {
+  const blob = await renderer.previewBlob(signal);
+  if (!blob || signal.aborted) return '';
+  // Keep the existing PNG data URL cache and export format.
+  return new Promise((resolve) => {
+    const reader = new FileReader();
+    reader.onloadend = () => resolve(signal.aborted ? '' : (reader.result ?? ''));
+    reader.readAsDataURL(blob);
+  });
 }
 
-export function tilePreview(tile, colors, { artStyle = 'low-poly' } = {}) {
+export async function partyPreview(party, colors, color, artStyle, { signal, size }) {
+  if (!prepareRenderer(size)) return '';
+  renderer.setPartyPiece(party.style, color, artStyle);
+  renderer.setPalette(colors);
+  return encode(signal);
+}
+
+export async function tilePreview(tile, colors, { artStyle = 'low-poly', signal }) {
   if (!tile) return '';
-  prepareRenderer();
-  if (!renderer) return '';
+  const signature = JSON.stringify([colors, artStyle]);
+  const cached = images.get(tile);
+  if (cached?.signature === signature) return cached.image;
+  if (!prepareRenderer()) return '';
   renderer.setMap([{ ...tile, q: 0, r: 0 }], { resetView: true, fitContent: true, artStyle });
   renderer.setPalette(colors);
-  return renderer.snapshot();
+  const image = await encode(signal);
+  if (image) images.set(tile, { signature, image });
+  return image;
 }
 
 export function disposeTilePreview() {

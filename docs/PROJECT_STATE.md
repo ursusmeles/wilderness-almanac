@@ -13,6 +13,11 @@ The generation rules below describe the checked-in implementation. They do not
 claim validation of every seed, palette or physical device. Names and rule data
 come from `src/data/world-rules.json`; there is no runtime spreadsheet connection.
 
+Saved campaigns and their actions appear as soon as browser storage opens.
+Visible cards fill in missing water ratios in a worker. The optional local
+summary cache excludes journals, visits and dressing. Direct map links skip
+the library's decorative downloads.
+
 The campaign-library toolbar starts with a Home icon linking to `https://wilderness.al/`,
 followed by the theme and settings controls.
 Its footer reuses the landing logo, static forest and maker/license credits with
@@ -156,7 +161,17 @@ On mobile, the Inspector and hex Journal start collapsed. The map fills the
 space above their headers. Opening a tool extends the page below the map.
 The workspace and expanded map follow the browser's visual viewport height
 as its toolbar moves. Desktop supports remembered sizing and folding.
-Unsaved forms guard navigation and selection changes.
+Unsaved forms guard navigation and selection changes. Back returns focus to
+the campaign card when available. Journal edits keep focus on a useful action,
+and switching tools preserves older Party Journal entries and drafts.
+Tapping an enabled control skips automatic help. Disabled reasons and
+explicit Pixelart warnings remain available on touch, alongside mouse hover
+and keyboard descriptions.
+
+Wheel zoom holds the map under the pointer. Pinch follows the touch midpoint.
+Keyboard and button zoom stay centred. Hover is recalculated when the camera
+changes. Both desktop dividers follow the display frame rate and commit the
+last position on release. Canvas resizing and drawing share a frame.
 
 Party Journal artwork derives from saved result text, including older entries
 without command metadata. The newest abstract and newest oracle entry across the
@@ -190,16 +205,18 @@ arrive over multiple frames. Each hex independently rises and fades on a nominal
 120 ms timeline, with a short stagger inside each unchanged 4×4 batch. Long
 main-thread stalls stretch the timeline rather than skip the rise. Switching between
 cached full-map and fog views restores settled terrain without arrival animations.
-Exploration keeps known terrain
-mounted until replacement geometry is ready, then swaps it without arrival animations;
-restrictive updates stay instant. Movement off and reduced motion
+Exploration, map edits, Undo and style changes keep known terrain mounted until
+replacement geometry is ready. Unchanged chunks survive local edits. Restrictive
+fog updates still conceal hidden terrain immediately. Mesh preparation can yield
+within a tile, including during river triangulation. Movement off and reduced motion
 skip arrivals. Campaign entry applies the campaign colors and shows its sized
 loading workspace with a static hex grid before renderer loading or generation.
 The grid remains beneath the permanently transparent map canvas while terrain
 arrives, then disappears when the map settles. PNG snapshots composite the
 background separately; the live canvas stays transparent.
-Renderer loading starts alongside pure campaign preparation after the shell can
-paint; only successful, active entry commits the prepared session. Mountain
+The library loads the workspace on campaign entry. Once a valid seed link's
+shell can paint, renderer loading begins before generation and the first save.
+Only successful, active entry commits the prepared session. Mountain
 surfaces are reused across dressing and presentation with mutation-safe numeric
 snapshots and independent returned buffers.
 Campaign river/mouth triangulation is deferred until a geometry, lighting,
@@ -207,7 +224,9 @@ selection or party consumer needs it, with exact numeric results cached across
 source/fog copies. Other `prepareMap` callers remain eager. Pending chunks follow
 the current viewport each slice without culling offscreen dependencies. Optional
 party, Inspector and gallery previews wait for the visible map to settle and run
-one at a time; cancellation prevents stale queued work from crossing navigation.
+one at a time. Visible previews and the selected cover take priority. Gestures
+delay new work, and alternate covers wait for a quiet interval. Back cancels
+pending previews and chunk builds and suspends map rendering until re-entry.
 Chunking favors early progress and localized visits, not minimum draw calls or
 the shortest full-map reveal. See the
 [renderer ownership contract](DEVELOPMENT.md#incremental-campaign-rendering).
@@ -227,7 +246,9 @@ controls own canvas sizing so panel/window resizing keeps pointer selection and
 party dragging aligned; incoming chunks preserve stationary hover feedback.
 Creation previews use the same seven-hex start around the map centre, then animate
 remaining chunks. They preserve pan/zoom between generations and honour default
-Movement Off and reduced motion. Closing or creating cancels unfinished preview work.
+Movement Off and reduced motion. Create keeps the preview visible until the workspace
+takes over and reuses matching numeric map data. Closing or creating releases
+the preview renderer and its unfinished work.
 
 ## Hex exploration
 

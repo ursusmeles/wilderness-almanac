@@ -76,7 +76,7 @@ export function createHexInspector(
   const unsaved = cloneTemplate('unsaved-hex-dialog-template').firstElementChild;
   host.closest('#campaign-workspace').append(unsaved);
 
-  function constraints() {
+  function constraints(updateRoads = true) {
     const { terrain } = terrainPatch(el('terrain').value);
     const water = ['river', 'open water'].includes(terrain),
       mountain = terrain === 'mountains';
@@ -90,7 +90,9 @@ export function createHexInspector(
     explainDisabled(el('settlement'), water ? 'Land hexes only' : '');
     explainDisabled(el('poi'), terrain === 'open water' ? 'Land or river hexes only' : '');
     explainDisabled(el('crossing'), terrain !== 'river' ? 'River hexes only' : '');
-    if (state) {
+    // Road ports are only needed for the editable checkboxes. Browsing a hex
+    // uses its saved exit labels and must not rebuild the world's road graph.
+    if (editing && state && updateRoads) {
       const draft = {
         ...state.cell,
         terrain,
@@ -117,7 +119,7 @@ export function createHexInspector(
         );
         if (!allowed && input.checked) {
           input.checked = false;
-          if (editing) roadDirty = true;
+          roadDirty = true;
         }
       }
     }
@@ -258,7 +260,7 @@ export function createHexInspector(
     el('fields')
       .querySelectorAll('select')
       .forEach((control) => control.removeAttribute('aria-invalid'));
-    constraints();
+    constraints(['terrain', 'elevation', 'crossing'].some((field) => event.target === el(field)));
     syncActionAvailability();
   });
   listen(el('visited'), 'click', onVisit);

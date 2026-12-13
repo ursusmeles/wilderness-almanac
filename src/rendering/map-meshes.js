@@ -4,6 +4,7 @@ import { addMesh, disposeGeometries } from './geometry.js';
 import { createTerrainBuilder } from './terrain-meshes.js';
 import { createNatureBuilder } from './nature-props.js';
 import { createNatureBuilder as createPixelNatureBuilder } from './pixel-nature-props.js';
+import { prepareRiverSurface } from '../generation/river-surface-cache.js';
 import { mapArtStyle } from '../application/map-art-style.js';
 import { createCrossingBuilder } from './crossings.js';
 import { createPoiBuilder } from './poi-props.js';
@@ -112,10 +113,11 @@ export function createMapMeshes(
   // renderer decides which records to keep (see map-builds.js); setMap is the
   // plain replace-everything path.
   let shown = null;
-  function build(layout, options = {}) {
-    if (options.artStyle !== undefined && mapArtStyle(options.artStyle) !== style)
-      configure(options.artStyle);
-    return buildMap(layout);
+  function build(layout, options) {
+    const steps = buildSteps(layout, options);
+    let result = steps.next();
+    while (!result.done) result = steps.next();
+    return result.value;
   }
   function show(record) {
     const previous = shown;
@@ -135,15 +137,34 @@ export function createMapMeshes(
     if (record) disposeGeometries([record.root]);
   }
   const setMap = (layout, options) => release(show(build(layout, options)));
-  function buildMap(layout) {
+  // Only complete batches enter the scene. The controller closes the active
+  // iterator before another request can use these style-specific builders.
+  function* buildSteps(layout, options = {}) {
+    if (options.artStyle !== undefined && mapArtStyle(options.artStyle) !== style)
+      configure(options.artStyle);
     const root = new THREE.Group();
     const record = { root, cells: [], lightSources: [], wave: null };
+    let complete = false;
+    try {
+      yield* populate(layout, record);
+      complete = true;
+      return record;
+    } finally {
+      pendingLights = [];
+      if (!complete) release(record);
+    }
+  }
+  function* populate(layout, record) {
+    const { root } = record;
     const propBatches = new Map();
     const wave = layout.flatMap((cell) => cell.props).find((prop) => prop.kind === 'wave');
     if (wave) record.wave = new THREE.Vector2(Math.cos(wave.angle), Math.sin(wave.angle));
     for (const data of layout) {
       pendingLights = [];
+      yield* prepareRiverSurface(data.riverSurface);
       const { g, content } = makeTerrain(data);
+      root.add(g);
+      yield;
       const propRoot = new THREE.Group();
       content.add(propRoot);
       makeRoads(propRoot, data);
@@ -153,7 +174,9 @@ export function createMapMeshes(
         deciduousCount: data.props.filter((prop) => prop.kind === 'tree' && prop.variant === 1)
           .length,
       };
+      let count = 0;
       for (const prop of data.props) {
+        if (++count % 8 === 0) yield;
         lightFeature = prop.kind === 'poi' ? prop.poiKind : data.pointOfLight?.type;
         if (prop.kind === 'tree') makeTree(propRoot, prop, data.forest, treeContext);
         else if (prop.kind === 'house') makeHouse(propRoot, prop);
@@ -265,8 +288,8 @@ export function createMapMeshes(
       g.traverse((o) => {
         if (o.isMesh) o.userData.key = data.key;
       });
-      root.add(g);
       record.cells.push({ ...data, g });
+      yield;
     }
     pendingLights = [];
     for (const batch of propBatches.values()) {
@@ -282,14 +305,15 @@ export function createMapMeshes(
       if (batch.farFaces)
         installFoliageLOD(mesh, batch.faces * 3, batch.farFaces * 3, batch.pixelSize);
       if (batch.material.userData.treeSway) mesh.customDepthMaterial = treeDepth;
+      yield;
     }
-    return record;
   }
   return {
     group: map,
     cells,
     lightSources,
     build,
+    buildSteps,
     show,
     release,
     setMap,

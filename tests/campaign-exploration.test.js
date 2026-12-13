@@ -13,6 +13,27 @@ import {
   manualDiscoveryLimit,
 } from '../src/application/exploration-records.js';
 import { generateWorld } from '../src/generation/world.js';
+import ids from '../src/data/exploration-ids.json' with { type: 'json' };
+import { ANIMAL_RULES } from '../src/generation/animal-exploration.js';
+import { MONSTER_RULES } from '../src/generation/monster-exploration.js';
+
+test('compact validation IDs include every current encounter and site action', () => {
+  const expected = {
+    animals: ANIMAL_RULES.animals,
+    animalActions: ANIMAL_RULES.activities,
+    monsterActions: MONSTER_RULES.activities,
+    traits: MONSTER_RULES.adjectives,
+    names: MONSTER_RULES.names,
+    numbers: MONSTER_RULES.numbers,
+  };
+  for (const [field, rules] of Object.entries(expected)) {
+    assert.deepEqual(
+      ids[field],
+      rules.map(({ id }) => id),
+      'Run node tools/generate-exploration-ids.mjs',
+    );
+  }
+});
 
 const world = generateWorld('heliotest');
 function fixture(seed = 24) {

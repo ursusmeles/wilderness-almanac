@@ -488,3 +488,24 @@ test('lighting records show, swap back and release the same glow batches', () =>
     registry.dispose();
   }
 });
+
+test('only cross-hex lights need refreshing on retained terrain, even when fog hid the landing', () => {
+  const lighting = createFeatureLighting(new THREE.Scene());
+  const city = { ...land, pointOfLight: { type: 'city' } };
+  const hidden = { ...sea, fogState: 'undiscovered' };
+  try {
+    for (const [entries, artStyle, expected] of [
+      [[], 'low-poly', false],
+      [[source('warm', city)], 'low-poly', false],
+      [[source('warm', city)], 'pixelart', true],
+      [[source('lighthouse')], 'low-poly', true],
+    ]) {
+      const record = lighting.build(entries, [city, hidden], { artStyle });
+      assert.equal(record.beams.length, 0);
+      assert.equal(record.usesLayout, expected);
+      lighting.release(record);
+    }
+  } finally {
+    lighting.dispose();
+  }
+});

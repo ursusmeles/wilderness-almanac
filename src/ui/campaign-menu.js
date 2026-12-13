@@ -1,6 +1,5 @@
 import { openDialog } from './dialog-focus.js';
-import { generateWorld } from '../generation/world.js';
-import { campaignWorld } from '../generation/campaign-world.js';
+import { createLibrarySummaries, validIcon } from './library-summaries.js';
 import { cloneTemplate } from './templates.js';
 import { loadThumbnails } from './thumbnail-cache.js';
 import { campaignWeek } from '../application/party-token.js';
@@ -8,12 +7,10 @@ import { timeIncrementLabels } from '../application/campaign-time.js';
 import { copyText, mapLink } from './map-link.js';
 import {
   createCampaign,
-  campaignStats,
   exportCampaign,
   campaignFilename,
   findCampaignReplay,
-  chooseCampaignIcon,
-} from '../application/campaigns.js';
+} from '../application/campaign-records.js';
 
 export function createCampaignMenu({
   store,
@@ -24,6 +21,7 @@ export function createCampaignMenu({
   getTimeIncrement = () => 'week',
 }) {
   const menu = document.getElementById('campaign-menu');
+  const library = menu.querySelector('.campaign-library');
   const list = document.getElementById('campaign-list');
   const newButton = document.getElementById('new-campaign');
   const status = document.getElementById('campaign-message');
@@ -36,7 +34,12 @@ export function createCampaignMenu({
   const listeners = new AbortController();
   const listen = (target, type, callback) =>
     target.addEventListener(type, callback, { signal: listeners.signal });
-  const cached = new Map();
+  const summaries = createLibrarySummaries();
+  const createdDate = new Intl.DateTimeFormat(undefined, {
+    year: 'numeric',
+    month: 'short',
+    day: 'numeric',
+  });
   const campaigns = store.campaigns;
   let deletedCampaign = store.deletedCampaign;
   let storageAvailable = true;
@@ -88,11 +91,17 @@ export function createCampaignMenu({
           : 'Saved in this browser. Export backups; the browser may clear local data.';
   }
 
-  async function save(palettes, activeCampaignId) {
+  async function save({ palettes, activeCampaignId, changedCampaignIds } = {}) {
     const revision = ++saveRevision;
     // The retained map session can outlive its campaign's removal from the library.
     if (!campaigns.some(({ id }) => id === activeCampaignId)) activeCampaignId = undefined;
-    const success = await store.save({ campaigns, deletedCampaign, palettes, activeCampaignId });
+    const success = await store.save({
+      campaigns,
+      deletedCampaign,
+      palettes,
+      activeCampaignId,
+      changedCampaignIds,
+    });
     if (revision !== saveRevision || listeners.signal.aborted) return success;
     storageAvailable = success;
     saveStatus.update('campaigns', storageAvailable);
@@ -110,25 +119,6 @@ export function createCampaignMenu({
 
   recoveryNotice();
   const unsubscribe = store.subscribe(recoveryNotice);
-
-  function campaignData(campaign) {
-    const signature = JSON.stringify([campaign.seed, campaign.variant, campaign.hexEdits]);
-    let data = cached.get(campaign.id);
-    if (data?.signature !== signature) {
-      const world = campaignWorld(campaign);
-      data = {
-        signature,
-        world,
-        stats: campaignStats(world),
-      };
-      cached.set(campaign.id, data);
-    }
-    if (!data.world.cells.some((cell) => cell.key === campaign.iconKey)) {
-      campaign.iconKey = chooseCampaignIcon(data.world);
-      save();
-    }
-    return data;
-  }
 
   async function paintIcon(card, campaign, ready) {
     const request = {};
@@ -184,11 +174,11 @@ export function createCampaignMenu({
   }
 
   function render() {
+    summaries.clear();
     const existing = new Map([...list.children].map((card) => [card.dataset.id, card]));
     const cards = [];
     document.getElementById('campaign-count').textContent = campaigns.length;
     for (const campaign of campaigns) {
-      const data = campaignData(campaign);
       const card =
         existing.get(campaign.id) ?? cloneTemplate('campaign-template').firstElementChild;
       card.dataset.id = campaign.id;
@@ -197,36 +187,44 @@ export function createCampaignMenu({
       name.setAttribute('aria-label', `Campaign name: ${campaign.name}`);
 
       card.querySelector('.campaign-date').dateTime = campaign.createdAt;
-      card.querySelector('.campaign-date').textContent = new Intl.DateTimeFormat(undefined, {
-        year: 'numeric',
-        month: 'short',
-        day: 'numeric',
-      }).format(new Date(campaign.createdAt));
+      card.querySelector('.campaign-date').textContent = createdDate.format(
+        new Date(campaign.createdAt),
+      );
       card.querySelector('.campaign-palette').textContent = campaign.paletteName;
       card.querySelector('.campaign-week').textContent = String(campaignWeek(campaign));
       card.querySelector('.campaign-time-label').textContent = timeIncrementLabels(
         getTimeIncrement(campaign),
       ).label;
-      const ratio = card.querySelector('.campaign-ratio');
-      ratio.querySelector('dd').textContent =
-        `${data.stats.waterPercent}% / ${data.stats.landPercent}%`;
+      const ratio = card.querySelector('.campaign-ratio dd');
+      ratio.textContent = '—';
+      summaries.watch(card, campaign, ({ waterPercent, radius, defaultIcon }) => {
+        ratio.textContent = `${waterPercent}% / ${100 - waterPercent}%`;
+        if (defaultIcon && !validIcon(campaign.iconKey, radius)) {
+          campaign.iconKey = defaultIcon;
+          void save({ changedCampaignIds: [campaign.id] });
+          void paintIcon(card, campaign);
+        }
+      });
       card.querySelector('.campaign-seed').textContent = campaign.seed;
       labelActions(card, campaign);
       cards.push(card);
       void paintIcon(card, campaign);
     }
     list.replaceChildren(...cards);
+    library.removeAttribute('aria-busy');
+    library.inert = false;
   }
 
   async function add(campaign, palettes) {
     expireUndo();
     campaigns.push(campaign);
-    return save(palettes);
+    return save({ palettes });
   }
 
   async function enter(campaign, button = newButton, options) {
     if (opening || menu.hidden || listeners.signal.aborted) return false;
     opening = true;
+    summaries.clear();
     const creating = !campaign;
     const controls = [...menu.querySelectorAll('button, input, select')].map((control) => [
       control,
@@ -262,12 +260,14 @@ export function createCampaignMenu({
       if (creating) {
         await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
         if (listeners.signal.aborted) return false;
+        const { generateWorld } = await import('../generation/world.js');
+        if (listeners.signal.aborted) return false;
         const world = generateWorld(crypto.randomUUID());
         const palette = typeof defaultPalette === 'function' ? defaultPalette() : defaultPalette;
         campaign = createCampaign(world, palette.colors, palette.paletteName);
         await add(campaign);
       }
-      return (await onEnter(campaign, options)) !== false;
+      return (await onEnter(campaign, { ...options, origin: button })) !== false;
     } catch (error) {
       if (!listeners.signal.aborted) {
         menu.hidden = false;
@@ -344,9 +344,8 @@ export function createCampaignMenu({
     input.setAttribute('aria-label', `Campaign name: ${name}`);
     const card = input.closest('.campaign-card');
     labelActions(card, campaign);
-    card.querySelector('.campaign-icon img').alt =
-      `${cached.get(campaign.id)?.tile?.terrain ?? 'Terrain'} hex from ${name}`;
-    if (await save()) setMessage('Campaign name saved');
+    card.querySelector('.campaign-icon img').alt = `Terrain hex from ${name}`;
+    if (await save({ changedCampaignIds: [campaign.id] })) setMessage('Campaign name saved');
   }
 
   listen(list, 'change', (event) => {
@@ -410,7 +409,7 @@ export function createCampaignMenu({
       if (images.length < 2) return;
       const index = images.findIndex((entry) => entry.key === campaign.iconKey);
       campaign.iconKey = images[(index + 1) % images.length].key;
-      const saved = await save();
+      const saved = await save({ changedCampaignIds: [campaign.id] });
       void paintIcon(card, campaign, images);
       if (saved) setMessage('Campaign icon updated');
       return;
@@ -451,7 +450,7 @@ export function createCampaignMenu({
     if (deleteDialog.returnValue !== 'delete' || index < 0) return;
     const [campaign] = campaigns.splice(index, 1);
     deletedCampaign = { campaign, index };
-    cached.delete(campaign.id);
+    summaries.forget(campaign.id);
     render();
     undoDelete.hidden = false;
     const saved = await save();
@@ -477,6 +476,9 @@ export function createCampaignMenu({
   return {
     add,
     render,
+    rememberWorld: summaries.rememberWorld,
+    snapshotCampaign: (id) =>
+      id ? structuredClone(campaigns.find((campaign) => campaign.id === id)) : undefined,
     snapshotCampaigns: () => campaigns.map((campaign) => structuredClone(campaign)),
     async applyRemote(campaign, expected = null) {
       if (opening) throw new Error('Wait for the current campaign action to finish.');
@@ -495,7 +497,6 @@ export function createCampaignMenu({
         );
       campaigns.splice(0, campaigns.length, ...next);
       deletedCampaign = null;
-      cached.delete(campaign.id);
       undoDelete.hidden = true;
       render();
       return campaign;
@@ -503,7 +504,7 @@ export function createCampaignMenu({
     enter,
     download,
     downloadRecovery,
-    save,
+    save: (palettes, activeCampaignId) => save({ palettes, activeCampaignId }),
     refreshThumbnail(campaign) {
       const card = [...list.children].find((card) => card.dataset.id === campaign.id);
       const current = campaigns.find((item) => item.id === campaign.id);
@@ -515,7 +516,11 @@ export function createCampaignMenu({
     update(campaign, palettes) {
       const index = campaigns.findIndex((item) => item.id === campaign.id);
       if (index >= 0) campaigns[index] = { ...campaign, colors: campaign.colors.slice() };
-      return save(palettes, campaign.id);
+      return save({
+        palettes,
+        activeCampaignId: campaign.id,
+        changedCampaignIds: index >= 0 ? [campaign.id] : undefined,
+      });
     },
     show() {
       menu.hidden = false;
@@ -525,6 +530,7 @@ export function createCampaignMenu({
         setMessage(deletedCampaign ? `Deleted “${deletedCampaign.campaign.name}”` : '');
     },
     dispose() {
+      summaries.dispose();
       unsubscribe();
       releaseBusy();
       listeners.abort();

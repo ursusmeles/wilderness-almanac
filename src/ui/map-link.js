@@ -1,5 +1,8 @@
 import { worldPreferences, PREFERENCE_NAMES } from '../generation/world-preferences.js';
-import { GENERATOR_VERSION, SUPPORTED_GENERATOR_VERSIONS } from '../generation/world.js';
+import {
+  GENERATOR_VERSION,
+  SUPPORTED_GENERATOR_VERSIONS,
+} from '../generation/generator-version.js';
 import { MAP_ART_STYLES } from '../application/map-art-style.js';
 
 const validColors = (colors) =>

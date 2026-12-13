@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import { createMapControls } from '../src/rendering/map-controls.js';
+import { surfaceHeight } from '../src/generation/math.js';
 
 function fixture(t, party, touchMultiSelect = true) {
   const original = globalThis.ResizeObserver;
@@ -27,7 +28,12 @@ function fixture(t, party, touchMultiSelect = true) {
   const host = Object.assign(new EventTarget(), {
     clientWidth: 400,
     clientHeight: 400,
-    getBoundingClientRect: () => ({ left: 0, top: 0, width: 400, height: 400 }),
+    getBoundingClientRect: () => ({
+      left: 0,
+      top: 0,
+      width: host.clientWidth,
+      height: host.clientHeight,
+    }),
     setPointerCapture() {},
   });
   const scene = new THREE.Scene();
@@ -42,21 +48,32 @@ function fixture(t, party, touchMultiSelect = true) {
   scene.add(map);
   const selections = [];
   const hovers = [];
+  const size = new THREE.Vector2();
+  const sizes = [];
+  const cells = [
+    { key: '0,0', top: 0.5, g: mesh },
+    { key: '1,0', top: 0.5, g: neighbour },
+  ];
   const controls = createMapControls({
     host,
     scene,
     map,
-    renderer: { setSize() {} },
-    cells: [
-      { key: '0,0', top: 0.5, g: mesh },
-      { key: '1,0', top: 0.5, g: neighbour },
-    ],
+    renderer: {
+      getSize: (target) => target.copy(size),
+      setSize(width, height, style) {
+        size.set(width, height);
+        sizes.push([width, height, style]);
+      },
+      domElement: { style: { removeProperty() {} } },
+    },
+    cells,
     materials: { line: material, hover: material },
     draw() {
       if (!renderFrame)
         renderFrame = globalThis.requestAnimationFrame(() => {
           renderFrame = 0;
           controls.updateHover();
+          controls.applyBufferSize();
           scene.updateMatrixWorld(true);
         });
     },
@@ -79,10 +96,15 @@ function fixture(t, party, touchMultiSelect = true) {
   return {
     selections,
     hovers,
+    host,
+    sizes,
     frames,
     flushFrame,
     controls,
     mesh,
+    cells,
+    activeRing: scene.children[1],
+    hoverRing: scene.children[2],
     pointer(type, options = {}) {
       const { timeStamp, ...pointerOptions } = options;
       const event = Object.assign(new Event(type), {
@@ -100,6 +122,99 @@ function fixture(t, party, touchMultiSelect = true) {
     },
   };
 }
+
+test('hover and selection share numeric outlines while owning separate reusable geometries', (t) => {
+  const { pointer, controls, flushFrame, activeRing, hoverRing, cells } = fixture(t);
+  pointer('pointermove');
+  flushFrame();
+  assert.ok(hoverRing.visible);
+  controls.select('0,0');
+  const single = activeRing.geometry;
+  assert.notEqual(single, hoverRing.geometry);
+  assert.equal(single.attributes.position.array, hoverRing.geometry.attributes.position.array);
+  controls.setSelection(null);
+  controls.refreshPicking();
+  assert.equal(activeRing.geometry, single);
+
+  controls.setSelection(['0,0', '1,0']);
+  const batch = activeRing.geometry;
+  let releases = 0;
+  batch.addEventListener('dispose', () => releases++);
+  controls.refreshPicking();
+  controls.setSelection(['1,0', '0,0']);
+  assert.equal(activeRing.geometry, batch);
+  assert.equal(releases, 0);
+  assert.deepEqual(
+    batch.attributes.position.array.slice(0, single.attributes.position.array.length),
+    single.attributes.position.array,
+  );
+  cells[0] = { ...cells[0], top: 1.5 };
+  controls.refreshPicking();
+  assert.equal(releases, 1);
+  assert.notEqual(activeRing.geometry, batch);
+  assert.equal(activeRing.geometry.attributes.position.getY(0), Math.fround(1.518));
+  controls.setSelection([]);
+  assert.equal(activeRing.visible, false);
+  controls.setSelection(null);
+  assert.equal(activeRing.geometry.attributes.position.getY(0), Math.fround(1.518));
+});
+
+test('indexed outline samples preserve surface height at shared edges, holes and bin boundaries', (t) => {
+  const { controls, activeRing, cells } = fixture(t);
+  const surface = {
+    vertices: [
+      [-1, 0, 0],
+      [1, 0.2, 0],
+      [0, 1, 1],
+      [-1, 0.8, 0],
+      [1, 0.9, 0],
+      [0, 0.7, -1],
+    ],
+    triangles: [
+      [0, 1, 2],
+      [3, 4, 5],
+    ],
+  };
+  const corners = [
+    [0, 1],
+    [0.8, 0.5],
+    [0.8, -0.5],
+    [0, -1],
+    [-0.8, -0.5],
+    [-0.8, 0.5],
+  ];
+  const cell = cells[0];
+  cell.riverSurface = surface;
+  cell.riverCorners = corners;
+  controls.select(cell.key);
+  const actual = activeRing.geometry.attributes.position.array;
+  const expected = [];
+  for (let k = 0; k < 6; k++) {
+    const a = corners[k],
+      b = corners[(k + 1) % 6];
+    const sample = (j, scale) => {
+      const x = (a[0] + (b[0] - a[0]) * (j / 28)) * scale;
+      const z = (a[1] + (b[1] - a[1]) * (j / 28)) * scale;
+      return [x, cell.top + Math.max(0, surfaceHeight(surface, x, z)) + 0.018, z];
+    };
+    for (let j = 0; j < 28; j++) {
+      const start = sample(j, 0.966),
+        end = sample(j + 1, 0.996);
+      expected.push(
+        ...start,
+        ...sample(j, 0.996),
+        ...end,
+        ...start,
+        ...end,
+        ...sample(j + 1, 0.966),
+      );
+    }
+  }
+  assert.deepEqual(actual, new Float32Array(expected));
+  delete cell.riverSurface;
+  controls.refreshPicking();
+  assert.equal(activeRing.geometry.attributes.position.count, 36);
+});
 
 test('Command and Control map clicks request additive selection; plain clicks replace it', (t) => {
   const { pointer, selections } = fixture(t);
@@ -369,6 +484,83 @@ test('wheel zoom normalizes pixel, line and page units', (t) => {
     pointer('wheel', { deltaMode, deltaY });
     assert.ok(Math.abs(controls.camera.zoom / before - Math.exp(-0.048)) < 1e-10);
   }
+});
+
+test('wheel zoom anchors the pointer while keyboard zoom repicks a stationary mouse', (t) => {
+  const { pointer, controls, flushFrame, hovers, cells } = fixture(t);
+  const raycast = t.mock.method(cells[1].g, 'raycast');
+  const target = new THREE.Vector3(3, 0.5, 0);
+  const projected = target.clone().project(controls.camera);
+  const mouse = { clientX: (1 + projected.x) * 200, clientY: (1 - projected.y) * 200 };
+  pointer('pointermove', mouse);
+  flushFrame();
+  assert.equal(hovers.at(-1), '1,0');
+  pointer('wheel', { ...mouse, deltaMode: 0, deltaY: -Math.log(2) * 1000 });
+  flushFrame();
+  assert.equal(controls.camera.zoom, 2);
+  assert.ok(target.clone().project(controls.camera).distanceTo(projected) < 1e-10);
+  assert.equal(raycast.mock.callCount(), 2, 'the wheel frame repicks the stationary pointer');
+  assert.equal(hovers.at(-1), '1,0');
+
+  pointer('wheel', { ...mouse, deltaMode: 0, deltaY: Math.log(2) * 1000 });
+  flushFrame();
+  pointer('pointerdown', mouse);
+  pointer('pointerup', mouse);
+  controls.zoom(6);
+  flushFrame();
+  assert.equal(hovers.at(-1), '0,0');
+  const count = hovers.length;
+  pointer('pointermove', mouse);
+  flushFrame();
+  assert.equal(hovers.length, count, 'the readout was already correct');
+  pointer('pointerleave');
+  controls.zoom(1 / 3);
+  flushFrame();
+  assert.equal(hovers.at(-1), null);
+});
+
+test('pinching tracks the moving midpoint without selecting or leaving a stale hover', (t) => {
+  const { pointer, controls, selections, hovers, flushFrame } = fixture(t);
+  pointer('pointermove');
+  flushFrame();
+  assert.equal(hovers.at(-1), '0,0');
+  const a = { pointerType: 'touch', pointerId: 1, clientX: 230, clientY: 210 };
+  const b = { pointerType: 'touch', pointerId: 2, clientX: 290, clientY: 230 };
+  const moved = { ...b, clientX: 360, clientY: 250 };
+  const midpoint = new THREE.Vector3((260 - 200) / 200, (200 - 220) / 200, 0).unproject(
+    controls.camera,
+  );
+  pointer('pointerdown', a);
+  pointer('pointerdown', b);
+  pointer('pointermove', moved);
+  flushFrame();
+  const projected = midpoint.project(controls.camera);
+  assert.ok(Math.abs(controls.camera.zoom - Math.hypot(130, 40) / Math.hypot(60, 20)) < 1e-10);
+  assert.ok(Math.abs((1 + projected.x) * 200 - 295) < 1e-10);
+  assert.ok(Math.abs((1 - projected.y) * 200 - 230) < 1e-10);
+  assert.equal(hovers.at(-1), null);
+  pointer('pointerup', moved);
+  pointer('pointerup', a);
+  assert.deepEqual(selections, []);
+});
+
+test('resizing updates camera immediately but only changes the buffer at paint time', (t) => {
+  const { host, controls, sizes, flushFrame } = fixture(t);
+  assert.deepEqual(sizes, [[400, 400, false]]);
+  host.clientWidth = 460;
+  controls.resize();
+  host.clientWidth = 500;
+  controls.resize();
+  assert.equal(controls.camera.right / controls.camera.top, 500 / 400);
+  assert.equal(sizes.length, 1);
+  flushFrame();
+  assert.deepEqual(sizes, [
+    [400, 400, false],
+    [500, 400, false],
+  ]);
+  controls.resize();
+  flushFrame();
+  assert.equal(sizes.length, 2, 'same dimensions preserve the existing drawing buffer');
 });
 
 test('hover picks the latest position in the render frame and cancels stale work', (t) => {

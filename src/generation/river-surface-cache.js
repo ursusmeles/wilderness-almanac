@@ -1,5 +1,5 @@
 // @ts-check
-import { riverSurface } from './river-surfaces.js';
+import { riverSurface, riverSurfaceSteps } from './river-surfaces.js';
 
 /**
  * Capture only triangulation inputs, never a cell or its world.
@@ -22,6 +22,25 @@ export function deferRiverSurface({ wx, wz, river, riverCorners, bankBevel, clip
     kind: 'deferred-river-surface',
     input: structuredClone({ wx, wz, river, riverCorners, bankBevel, clipWater }),
   };
+}
+
+/**
+ * Publish only complete surfaces. A synchronous picker or selection may fill
+ * the cache while the mesh builder is paused, in which case reuse that result.
+ * @param {RiverSurface | DeferredRiverSurface | null | undefined} surface
+ * @returns {Generator<void, void, void>}
+ */
+export function* prepareRiverSurface(surface) {
+  if (!surface || !isDeferredRiverSurface(surface) || surfaces.has(surface)) return;
+  const steps = riverSurfaceSteps(surface.input);
+  while (!surfaces.has(surface)) {
+    const step = steps.next();
+    if (step.done) {
+      surfaces.set(surface, step.value);
+      return;
+    }
+    yield;
+  }
 }
 
 /**

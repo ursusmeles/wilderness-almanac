@@ -1,4 +1,4 @@
-import { validateCampaign } from '../application/campaigns.js';
+import { validateCampaign } from '../application/campaign-records.js';
 import { paletteNames, DEFAULT_PALETTE } from '../palette.js';
 import {
   openDatabase,
@@ -74,7 +74,7 @@ export async function createBrowserStore({
   let currentDeleted = null;
   let currentPalettes = { palettes: [], defaultPalette: DEFAULT_PALETTE };
   let pending;
-  let running = false;
+  let writing;
   let pendingCount = 0;
   const unsaved = { campaigns: false, palettes: false };
   const failures = {};
@@ -107,14 +107,17 @@ export async function createBrowserStore({
     )
       throw new Error('unreadable');
     campaignRows = new Map(data.campaigns.map((row) => [row.id, row]));
+    const journals = new Map();
+    for (const entry of data.journal) {
+      if (!journals.has(entry.campaignId)) journals.set(entry.campaignId, []);
+      journals.get(entry.campaignId).push(entry);
+    }
     currentCampaigns = [];
     for (const id of libraryRow.value) {
       try {
         const row = campaignRows.get(id);
         if (!validRevision(row) || row.value.id !== id) throw new Error('unreadable');
-        const rows = data.journal
-          .filter((entry) => entry.campaignId === id)
-          .sort((a, b) => a.id - b.id);
+        const rows = (journals.get(id) ?? []).sort((a, b) => a.id - b.id);
         if (rows.some((entry) => entry.value?.id !== entry.id)) throw new Error('unreadable');
         const raw = {
           ...row.value,
@@ -124,7 +127,7 @@ export async function createBrowserStore({
         currentCampaigns.push(campaign);
         // Library cards edit live records in place. The committed baseline
         // must never alias those objects or a rename could look unchanged.
-        baseline.set(id, validateCampaign(raw));
+        baseline.set(id, structuredClone(campaign));
       } catch {
         // Keep the original row and library identity, never replace it via a
         // stale library snapshot merely because this app cannot open it.
@@ -148,7 +151,7 @@ export async function createBrowserStore({
       (!validRevision(deletedRow) || libraryRow.value.includes(currentDeleted.campaign.id))
     )
       throw new Error('unreadable');
-    deletedBaseline = validateDeleted(currentDeleted);
+    deletedBaseline = structuredClone(currentDeleted);
   } catch (error) {
     readOnly = true;
     reason = /conflict/.test(error.message)
@@ -173,18 +176,21 @@ export async function createBrowserStore({
       const nextPalettes = change.palettes;
       const activeChanged =
         change.activeCampaignId !== undefined && change.activeCampaignId !== activeRow?.value;
-      const changed = nextCampaigns?.filter((value) => !equal(baseline.get(value.id), value)) ?? [];
+      const changed = [];
+      for (const [id, value] of nextCampaigns ?? []) {
+        const previous = baseline.get(id);
+        if (previous !== value && !equal(previous, value)) changed.push(value);
+      }
       const removed = nextCampaigns
-        ? [...baseline.keys()].filter((id) => !nextCampaigns.some((value) => value.id === id))
+        ? [...baseline.keys()].filter((id) => !nextCampaigns.has(id))
         : [];
       const membersChanged = Boolean(
-        nextCampaigns &&
-        !equal(
-          nextCampaigns.map(({ id }) => id),
-          [...baseline.keys()],
-        ),
+        nextCampaigns && !equal([...nextCampaigns.keys()], [...baseline.keys()]),
       );
-      const deletionChanged = nextDeleted !== undefined && !equal(nextDeleted, deletedBaseline);
+      const deletionChanged =
+        nextDeleted !== undefined &&
+        nextDeleted !== deletedBaseline &&
+        !equal(nextDeleted, deletedBaseline);
       const palettesChanged = nextPalettes !== undefined && !equal(nextPalettes, paletteBaseline);
       if (
         !changed.length &&
@@ -194,6 +200,7 @@ export async function createBrowserStore({
         !palettesChanged &&
         !activeChanged
       ) {
+        if (nextCampaigns) baseline = nextCampaigns;
         if (!readOnly) reason = null;
         return true;
       }
@@ -215,7 +222,7 @@ export async function createBrowserStore({
           updates.library = {
             ...current,
             revision: revision(current) + 1,
-            value: [...nextCampaigns.map(({ id }) => id), ...unreadableIds],
+            value: [...nextCampaigns.keys(), ...unreadableIds],
           };
           stores.settings.put(updates.library);
         }
@@ -320,7 +327,7 @@ export async function createBrowserStore({
       if (updates.active) activeRow = updates.active;
       for (const [id, row] of updates.campaigns) campaignRows.set(id, row);
       for (const id of removed) campaignRows.delete(id);
-      if (nextCampaigns) baseline = new Map(nextCampaigns.map((value) => [value.id, value]));
+      if (nextCampaigns) baseline = nextCampaigns;
       if (updates.deleted) {
         deletedRow = updates.deleted;
         deletedBaseline = nextDeleted;
@@ -345,11 +352,11 @@ export async function createBrowserStore({
   }
 
   async function drain() {
-    running = true;
     while (pending) {
       const batch = pending;
       pending = undefined;
-      const success = await commit(batch.change);
+      writing = batch.change;
+      const success = await commit(writing);
       for (const target of ['campaigns', 'palettes']) {
         if (batch.change[target] === undefined) continue;
         unsaved[target] = !success || pending?.change[target] !== undefined;
@@ -361,7 +368,7 @@ export async function createBrowserStore({
       for (const resolve of batch.waiters) resolve(success);
       notify();
     }
-    running = false;
+    writing = undefined;
   }
 
   return {
@@ -409,24 +416,43 @@ export async function createBrowserStore({
         return row;
       });
     },
-    save({ campaigns, deletedCampaign, palettes, activeCampaignId } = {}) {
+    save({ campaigns, deletedCampaign, palettes, activeCampaignId, changedCampaignIds } = {}) {
       let change;
       try {
         change = {};
         if (campaigns !== undefined) {
-          change.campaigns = campaigns.map(validateCampaign);
-          const ids = new Set(change.campaigns.map(({ id }) => id));
-          if (ids.size !== campaigns.length) throw new Error('Duplicate campaign');
-          change.deletedCampaign = validateDeleted(deletedCampaign ?? null);
-          if (change.deletedCampaign && ids.has(change.deletedCampaign.campaign.id))
+          if (!Array.isArray(campaigns)) throw new Error('Invalid campaign list');
+          // Reuse only detached, validated values, including edits still queued
+          // behind a transaction. Full saves, imports and retries revalidate all.
+          const previous = pending?.change.campaigns ? pending.change : writing;
+          const records = previous?.campaigns ?? baseline;
+          const edits =
+            changedCampaignIds && !failures.campaigns && reason !== 'invalid'
+              ? new Set(changedCampaignIds)
+              : null;
+          change.campaigns = new Map();
+          for (const campaign of campaigns) {
+            const id = campaign.id;
+            if (change.campaigns.has(id)) throw new Error('Duplicate campaign');
+            const reused = edits && !edits.has(id) ? records.get(id) : undefined;
+            change.campaigns.set(id, reused ?? validateCampaign(campaign));
+          }
+          if (edits && [...edits].some((id) => !change.campaigns.has(id)))
+            throw new Error('Invalid campaign edit');
+          const deleted = previous?.campaigns ? previous.deletedCampaign : deletedBaseline;
+          change.deletedCampaign =
+            edits &&
+            deleted &&
+            deleted.index === deletedCampaign?.index &&
+            deleted.campaign.id === deletedCampaign.campaign.id
+              ? deleted
+              : validateDeleted(deletedCampaign ?? null);
+          if (change.deletedCampaign && change.campaigns.has(change.deletedCampaign.campaign.id))
             throw new Error('Ambiguous deletion');
         }
         if (palettes !== undefined) change.palettes = validatePalettes(palettes);
         if (activeCampaignId !== undefined) {
-          if (
-            typeof activeCampaignId !== 'string' ||
-            !change.campaigns?.some(({ id }) => id === activeCampaignId)
-          )
+          if (typeof activeCampaignId !== 'string' || !change.campaigns?.has(activeCampaignId))
             throw new Error('Invalid active campaign');
           change.activeCampaignId = activeCampaignId;
         }
@@ -445,7 +471,7 @@ export async function createBrowserStore({
         pending.waiters.push(resolve);
         pendingCount++;
         notify();
-        if (!running) void drain();
+        if (!writing) void drain();
       });
     },
     async recovery() {
