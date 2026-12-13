@@ -2376,22 +2376,30 @@
     body:has(:where(#campaign-workspace:not([hidden]))) {
       overflow: auto;
       & main {
+        min-height: 0;
         padding: 0;
       }
     }
     #campaign-workspace {
-      --mobile-map-height: calc(
-        100dvh - (var(--panel-bar-size) + 1px) * var(--visible-panel-count, 2)
-      );
-
+      --mobile-viewport-height: 100dvh;
       display: flex;
       flex-direction: column;
-      height: auto;
+      height: var(--mobile-viewport-height);
       gap: 0;
+
+      /* Open tools continue below the fold without taking space from the map. */
+      &:has(.hp-tool-panel:not([hidden], .is-collapsed)) {
+        height: auto;
+        & .hp-map-panel {
+          --tool-headers: calc((var(--panel-bar-size) + 1px) * var(--visible-panel-count, 2));
+          height: calc(var(--mobile-viewport-height) - var(--tool-headers));
+          flex: none;
+        }
+      }
     }
     .hp-map-panel {
-      height: var(--mobile-map-height);
-      flex: 0 0 var(--mobile-map-height);
+      height: auto;
+      flex: 1;
       border: 0;
       border-radius: var(--r-small);
     }
@@ -2459,6 +2467,7 @@
     }
     .hp-side-panels {
       display: flex;
+      flex: none;
       flex-direction: column;
       height: auto;
       gap: 0;
@@ -2751,7 +2760,7 @@
     position: fixed;
     inset: 0;
     width: 100%;
-    height: 100dvh;
+    height: var(--mobile-viewport-height, 100dvh);
     display: block;
     background: var(--c-surface);
     z-index: var(--z-overlay);

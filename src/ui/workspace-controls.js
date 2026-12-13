@@ -6,15 +6,28 @@ export function createWorkspaceControls(
   { getState, getRenderer, getLayout, isBusy, onPartyMove, notify, refreshPreview },
 ) {
   const document = root.ownerDocument;
+  const view = document.defaultView;
+  const viewport = view.visualViewport;
   const element = (id) => root.querySelector(`#hp-${id}`);
   const listeners = new AbortController();
   const listen = (target, type, handler) =>
     target.addEventListener(type, handler, { signal: listeners.signal });
-  const mobileLayout = document.defaultView.matchMedia(
+  const mobileLayout = view.matchMedia(
     '(max-width: 760px), (max-width: 1024px) and (max-height: 500px)',
   );
   let expanded = false;
   let keyboardNavigation = false;
+
+  function syncViewportHeight() {
+    if (!mobileLayout.matches) {
+      root.style.removeProperty('--mobile-viewport-height');
+      return;
+    }
+    // Follow the visible browser area without shrinking the map for pinch zoom or the keyboard.
+    const editing = document.activeElement?.matches('input, textarea, [contenteditable="true"]');
+    const height = viewport?.scale === 1 && !editing ? viewport.height : view.innerHeight;
+    if (height > 0) root.style.setProperty('--mobile-viewport-height', `${height}px`);
+  }
 
   function syncSelectionWidth() {
     if (root.hidden || expanded) return;
@@ -47,6 +60,7 @@ export function createWorkspaceControls(
   }
 
   function syncMobileLayout() {
+    syncViewportHeight();
     const viewControls = element('view-controls');
     const selection = element('selection');
     if (mobileLayout.matches) {
@@ -64,6 +78,9 @@ export function createWorkspaceControls(
   listen(element('in'), 'click', () => getRenderer()?.zoom(1.2));
   listen(element('out'), 'click', () => getRenderer()?.zoom(1 / 1.2));
   listen(mobileLayout, 'change', syncMobileLayout);
+  listen(view, 'resize', syncViewportHeight);
+  listen(view, 'pageshow', syncViewportHeight);
+  if (viewport) listen(viewport, 'resize', syncViewportHeight);
   listen(document, 'pointerdown', () => {
     if (document.documentElement.dataset.mapInput !== 'pointer')
       document.documentElement.dataset.mapInput = 'pointer';
@@ -144,6 +161,7 @@ export function createWorkspaceControls(
       setExpanded(false);
       appearanceSize.disconnect();
       root.style.removeProperty('--map-selection-width');
+      root.style.removeProperty('--mobile-viewport-height');
       listeners.abort();
     },
   };
