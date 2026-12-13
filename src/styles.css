@@ -3,6 +3,7 @@
 @import './styles/colors.css' layer(tokens);
 @import './styles/tokens.css' layer(tokens);
 @import './styles/app-tokens.css' layer(tokens);
+@import './styles/landing-footer.css' layer(blocks);
 
 @font-face {
   font-family: 'Geist Sans';
@@ -68,11 +69,11 @@
   :where(button, select, input[type='color']) {
     cursor: pointer;
   }
-  :where(button, input, select):focus-visible {
+  :where(button, input, select, a.icon-button):focus-visible {
     outline: var(--focus-width) solid var(--c-color-focus, currentColor);
     outline-offset: var(--focus-offset);
   }
-  :where(button, select, input[type='text']) {
+  :where(button, select, input[type='text'], a.icon-button) {
     height: var(--control-size);
     min-height: var(--control-size);
     padding: 0 var(--space-xs);
@@ -81,7 +82,8 @@
     background: var(--c-surface);
     font: var(--control-font);
   }
-  button {
+  button,
+  a.icon-button {
     display: inline-flex;
     align-items: center;
     justify-content: center;
@@ -185,14 +187,12 @@
     --almanac-mark-size: calc(var(--almanac-title-size) * 1.4);
     --almanac-mark-gap: var(--space-s);
     --campaign-card-bg: color-mix(in oklab, var(--c-surface) 96%, var(--c-text));
+    display: flex;
+    flex-direction: column;
+    min-height: calc(100svh - var(--panel-margin));
     color: var(--c-text);
-    max-width: 64rem;
-    margin: 0 auto;
-    margin-inline-start: max(
-      calc((100% - 64rem) / 2),
-      calc(var(--almanac-mark-size) + var(--almanac-mark-gap) - var(--space-xs))
-    );
-    padding: clamp(var(--space-l), 6vh, 4.5rem) var(--space-xs) var(--space-l);
+    margin-inline: calc(-1 * var(--panel-margin));
+    margin-block-end: calc(-1 * var(--panel-margin));
     & button {
       &:hover:not(:disabled) {
         background-color: var(
@@ -206,9 +206,28 @@
     }
     @media (max-width: 640px) {
       --almanac-title-size: clamp(2.5rem, 10.8vw, 3rem);
-      margin-inline: auto;
+    }
+  }
+  .campaign-menu-content {
+    display: flex;
+    flex-direction: column;
+    flex: 1;
+    max-width: var(--library-max-width);
+    margin-inline-start: max(
+      calc((100% - var(--library-max-width)) / 2),
+      calc(
+        var(--panel-margin) + var(--almanac-mark-size) + var(--almanac-mark-gap) - var(--space-xs)
+      )
+    );
+    margin-inline-end: var(--panel-margin);
+    padding: clamp(var(--space-l), 6vh, 4.5rem) var(--space-xs) var(--space-l);
+    @media (max-width: 640px) {
+      margin-inline: var(--panel-margin);
       padding: clamp(var(--space-m), 5vw, var(--space-l)) 0 var(--space-m);
     }
+  }
+  .campaign-library {
+    flex: 1;
   }
   .almanac-heading {
     position: relative;
@@ -295,8 +314,13 @@
       }
     }
   }
-  [data-theme-toggle] {
+  [data-theme-toggle],
+  #menu-home {
     --icon-size: var(--icon-small);
+  }
+  #menu-home {
+    color: inherit;
+    text-decoration: none;
   }
   #open-settings {
     --icon-size: var(--icon-small);
@@ -1351,6 +1375,7 @@
     min-height: 10rem;
   }
   .hp-scene {
+    background: var(--hp-map-bg, var(--c-bg));
     width: 100%;
     flex: 1;
     min-height: 10rem;
@@ -1361,7 +1386,23 @@
       cursor: grabbing;
     }
   }
+  #campaign-workspace[data-loading]
+    :is(
+      .hp-scene canvas,
+      .hp-panel-body,
+      .hp-tools,
+      .hp-map-options,
+      .hp-status,
+      .hp-mobile-notice,
+      .hp-mobile-map-controls,
+      .hp-view-controls,
+      .hp-zooms,
+      .save-warning
+    ) {
+    visibility: hidden;
+  }
   .hp-scene canvas {
+    position: relative;
     display: block;
     width: 100%;
     height: 100%;
@@ -1380,6 +1421,23 @@
     place-items: center;
     padding: var(--space-m);
     color: var(--c-text-muted);
+  }
+  .hp-fallback:has(.hp-map-skeleton) {
+    overflow: hidden;
+    padding: 0;
+    pointer-events: none;
+  }
+  .hp-map-skeleton {
+    width: 100%;
+    height: 100%;
+    color: var(--c-text-muted);
+    opacity: 0.18;
+    & path {
+      fill: none;
+      stroke: currentColor;
+      stroke-width: 1;
+      vector-effect: non-scaling-stroke;
+    }
   }
   .hp-status {
     position: absolute;
@@ -1516,10 +1574,6 @@
     gap: var(--space-2xs);
     color: var(--c-text-muted);
     white-space: nowrap;
-  }
-  #hp-fog-state {
-    display: inline-block;
-    min-width: 3ch;
   }
 
   .save-warning {

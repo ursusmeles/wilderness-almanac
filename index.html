@@ -11,11 +11,18 @@
     <meta name="color-scheme" content="dark light" />
     <meta name="theme-color" content="#0f2024" data-dark="#0f2024" data-light="#f1e8db" />
     <script>
+      // @ts-check
+      const campaignEntry =
+        /\/campaign\/[^/]+\/?$/.test(location.pathname) ||
+        new URLSearchParams(location.search).has('seed');
+      document.documentElement.toggleAttribute('data-campaign-entry', campaignEntry);
       try {
         const theme = localStorage.getItem('wilderness-theme') === 'light' ? 'light' : 'dark';
         document.documentElement.dataset.theme = theme;
-        const meta = document.querySelector('meta[name="theme-color"]');
-        meta.content = meta.dataset[theme];
+        const meta = /** @type {HTMLMetaElement | null} */ (
+          document.querySelector('meta[name="theme-color"]')
+        );
+        if (meta) meta.content = meta.dataset[theme] ?? '';
       } catch {
         /* Dark remains available when browser storage is restricted. */
       }
@@ -72,6 +79,9 @@
       [hidden] {
         display: none !important;
       }
+      html[data-campaign-entry] #campaign-menu {
+        visibility: hidden;
+      }
     </style>
     <link rel="preload" href="/fonts/geist-sans.woff2" as="font" type="font/woff2" crossorigin />
     <link
@@ -86,99 +96,187 @@
   <body>
     <main>
       <section id="campaign-menu" class="campaign-menu" aria-labelledby="almanac-title">
-        <hgroup class="almanac-heading">
-          <svg class="almanac-mark" viewBox="212 206 856 906" aria-hidden="true" focusable="false">
-            <use href="/brand/wilderness-antler-mark.svg#antler-mark"></use>
-          </svg>
-          <h1 id="almanac-title">
-            <span class="almanac-article">The</span> <span>Wilderness</span> <span>Almanac</span>
-          </h1>
-          <p>A sandbox campaign tool for creative GMs</p>
-        </hgroup>
-        <section class="campaign-library" aria-labelledby="campaign-library-title">
-          <header class="campaign-toolbar cluster">
-            <h2 id="campaign-library-title">Your campaigns <span id="campaign-count">0</span></h2>
-            <div class="campaign-toolbar-actions">
-              <button
-                type="button"
-                class="icon-button menu-icon-button"
-                data-theme-toggle
-                aria-label="Switch to light mode"
-                data-tooltip="Switch to light mode"
-              >
-                <svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true">
-                  <use href="/icons/pixelarticons.svg#lightbulb"></use>
-                </svg>
+        <div class="campaign-menu-content">
+          <hgroup class="almanac-heading">
+            <svg
+              class="almanac-mark"
+              viewBox="212 206 856 906"
+              aria-hidden="true"
+              focusable="false"
+            >
+              <use href="/brand/wilderness-antler-mark.svg#antler-mark"></use>
+            </svg>
+            <h1 id="almanac-title">
+              <span class="almanac-article">The</span> <span>Wilderness</span> <span>Almanac</span>
+            </h1>
+            <p>A sandbox campaign tool for creative GMs</p>
+          </hgroup>
+          <section class="campaign-library" aria-labelledby="campaign-library-title">
+            <header class="campaign-toolbar cluster">
+              <h2 id="campaign-library-title">Your campaigns <span id="campaign-count">0</span></h2>
+              <div class="campaign-toolbar-actions">
+                <a
+                  id="menu-home"
+                  class="icon-button menu-icon-button"
+                  href="https://wilderness.al/"
+                  aria-label="Home"
+                  data-tooltip="Home"
+                >
+                  <svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true">
+                    <use href="/icons/pixelarticons.svg#home"></use>
+                  </svg>
+                </a>
+                <button
+                  type="button"
+                  class="icon-button menu-icon-button"
+                  data-theme-toggle
+                  aria-label="Switch to light mode"
+                  data-tooltip="Switch to light mode"
+                >
+                  <svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true">
+                    <use href="/icons/pixelarticons.svg#lightbulb"></use>
+                  </svg>
+                </button>
+                <button
+                  type="button"
+                  id="open-account"
+                  aria-haspopup="dialog"
+                  aria-controls="account-dialog"
+                  hidden
+                >
+                  Account &amp; sync
+                </button>
+                <button
+                  type="button"
+                  id="open-settings"
+                  class="icon-button menu-icon-button"
+                  aria-label="Settings"
+                  data-tooltip="Settings"
+                  aria-haspopup="dialog"
+                  aria-controls="settings-dialog"
+                >
+                  <svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true">
+                    <use href="/icons/pixelarticons.svg#settings-cog"></use>
+                  </svg>
+                </button>
+              </div>
+            </header>
+            <ul id="campaign-list" class="campaign-list stack" aria-label="Saved campaigns"></ul>
+            <button
+              type="button"
+              id="new-campaign"
+              class="new-campaign cluster"
+              aria-haspopup="dialog"
+              aria-controls="create-campaign-dialog"
+            >
+              <svg class="ui-icon new-campaign-symbol" viewBox="0 0 24 24" aria-hidden="true">
+                <use href="/icons/pixelarticons.svg#plus"></use>
+              </svg>
+              <span><strong>New campaign</strong><span>An unexplored world</span></span>
+              <svg class="ui-icon new-campaign-arrow" viewBox="0 0 24 24" aria-hidden="true">
+                <use href="/icons/pixelarticons.svg#arrow-right"></use>
+              </svg>
+            </button>
+            <p class="campaign-storage-note">
+              Saved on this device. Export a campaign to take it with you.
+            </p>
+            <div id="campaign-save-warning" class="save-warning" role="status" hidden>
+              <p id="campaign-save-message"></p>
+              <button type="button" id="retry-campaign-save" class="menu-button">
+                Retry saving
               </button>
-              <button
-                type="button"
-                id="open-account"
-                aria-haspopup="dialog"
-                aria-controls="account-dialog"
-                hidden
-              >
-                Account &amp; sync
-              </button>
-              <button
-                type="button"
-                id="open-settings"
-                class="icon-button menu-icon-button"
-                aria-label="Settings"
-                data-tooltip="Settings"
-                aria-haspopup="dialog"
-                aria-controls="settings-dialog"
-              >
-                <svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true">
-                  <use href="/icons/pixelarticons.svg#settings-cog"></use>
-                </svg>
+              <button type="button" id="download-unsaved-library" class="menu-button">
+                Download unsaved data
               </button>
             </div>
-          </header>
-          <ul id="campaign-list" class="campaign-list stack" aria-label="Saved campaigns"></ul>
-          <button
-            type="button"
-            id="new-campaign"
-            class="new-campaign cluster"
-            aria-haspopup="dialog"
-            aria-controls="create-campaign-dialog"
-          >
-            <svg class="ui-icon new-campaign-symbol" viewBox="0 0 24 24" aria-hidden="true">
-              <use href="/icons/pixelarticons.svg#plus"></use>
-            </svg>
-            <span><strong>New campaign</strong><span>An unexplored world</span></span>
-            <svg class="ui-icon new-campaign-arrow" viewBox="0 0 24 24" aria-hidden="true">
-              <use href="/icons/pixelarticons.svg#arrow-right"></use>
-            </svg>
-          </button>
-          <p class="campaign-storage-note">
-            Saved on this device. Export a campaign to take it with you.
-          </p>
-          <p class="campaign-storage-note">
-            Created by <a href="https://h62.pl" rel="author">Mateusz Nowak</a>.
-          </p>
-          <div id="campaign-save-warning" class="save-warning" role="status" hidden>
-            <p id="campaign-save-message"></p>
-            <button type="button" id="retry-campaign-save" class="menu-button">Retry saving</button>
-            <button type="button" id="download-unsaved-library" class="menu-button">
-              Download unsaved data
-            </button>
+            <div id="campaign-recovery" class="save-warning" role="status" hidden>
+              <p id="campaign-recovery-message"></p>
+              <button type="button" id="download-campaign-recovery" class="menu-button">
+                Download recovery file
+              </button>
+            </div>
+            <div class="campaign-feedback stack">
+              <output id="campaign-message" class="campaign-message" aria-live="polite"></output>
+              <button type="button" id="undo-delete-campaign" class="menu-button" hidden>
+                <svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true">
+                  <use href="/icons/pixelarticons.svg#undo"></use>
+                </svg>
+                Undo deletion
+              </button>
+            </div>
+          </section>
+        </div>
+        <footer id="app-footer" role="contentinfo" aria-label="Wilderness Almanac">
+          <div class="app-footer-forest" aria-hidden="true">
+            <span class="footer-forest-layer"></span>
+            <span class="footer-forest-layer"></span>
+            <span class="footer-forest-layer"></span>
           </div>
-          <div id="campaign-recovery" class="save-warning" role="status" hidden>
-            <p id="campaign-recovery-message"></p>
-            <button type="button" id="download-campaign-recovery" class="menu-button">
-              Download recovery file
-            </button>
+          <div class="container stack">
+            <div class="repel footer-navigation">
+              <a
+                class="footer-brand"
+                href="https://wilderness.al/"
+                aria-label="The Wilderness Almanac, home"
+                draggable="false"
+              >
+                <span class="logo" aria-hidden="true">
+                  <span data-logo-mark></span><span data-logo-wordmark></span>
+                </span>
+              </a>
+              <nav aria-label="Footer">
+                <ul class="cluster" role="list">
+                  <li><a href="https://wilderness.al/">Home</a></li>
+                  <li>
+                    <a
+                      class="cluster footer-github"
+                      href="https://github.com/ursusmeles/wilderness-almanac"
+                    >
+                      <svg
+                        class="icon"
+                        data-size="small"
+                        viewBox="0 0 24 24"
+                        aria-hidden="true"
+                        focusable="false"
+                      >
+                        <use href="/icons/pixelarticons.svg#github"></use>
+                      </svg>
+                      GitHub
+                    </a>
+                  </li>
+                </ul>
+              </nav>
+            </div>
+            <div class="repel footer-colophon">
+              <small>
+                Made by <a href="https://h62.pl" rel="author">Mateusz Nowak</a> for creative GMs.
+                <br />
+                Free and open source under
+                <a href="https://github.com/ursusmeles/wilderness-almanac/blob/main/LICENSE"
+                  >AGPLv3</a
+                >.
+              </small>
+              <div class="cluster">
+                <div class="cluster" role="group" aria-label="Color theme" data-theme-controls>
+                  <button
+                    type="button"
+                    class="button"
+                    data-variant="secondary"
+                    data-theme-toggle
+                    aria-label="Switch to light mode"
+                  >
+                    <span>
+                      <svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                        <use href="/icons/pixelarticons.svg#lightbulb"></use>
+                      </svg>
+                      <span data-theme-label>Light mode</span>
+                    </span>
+                  </button>
+                </div>
+              </div>
+            </div>
           </div>
-          <div class="campaign-feedback stack">
-            <output id="campaign-message" class="campaign-message" aria-live="polite"></output>
-            <button type="button" id="undo-delete-campaign" class="menu-button" hidden>
-              <svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true">
-                <use href="/icons/pixelarticons.svg#undo"></use>
-              </svg>
-              Undo deletion
-            </button>
-          </div>
-        </section>
+        </footer>
         <dialog id="settings-dialog" aria-labelledby="settings-title">
           <form id="settings-form" method="dialog">
             <header class="palette-manager-header">
@@ -879,7 +977,7 @@
                 data-tooltip="Turn fog of war on"
               >
                 <span class="hp-motion-light" aria-hidden="true"></span>
-                <span>Fog of war <span id="hp-fog-state" aria-hidden="true">OFF</span></span>
+                <span>Fog of war</span>
               </button>
             </div>
             <button
@@ -897,7 +995,33 @@
         </header>
         <div class="hp-map-stage">
           <div class="hp-scene" id="hp-scene">
-            <div class="hp-fallback" id="hp-loading">Preparing the landscape…</div>
+            <div class="hp-fallback" id="hp-loading" role="status">
+              <!-- Projection mirrors map-framing.js; map-framing.test.js guards it.
+                   The shallow viewBox fits the width; the pattern fills the whole viewport. -->
+              <svg
+                class="hp-map-skeleton"
+                viewBox="-7.5 -0.5 15 1"
+                preserveAspectRatio="xMidYMid meet"
+                aria-hidden="true"
+                focusable="false"
+              >
+                <defs>
+                  <pattern
+                    id="loading-hexes"
+                    width="1.7320508076"
+                    height="3"
+                    patternUnits="userSpaceOnUse"
+                    patternTransform="matrix(0.838961287 0.3039751427 -0.5441911051 0.468628345 0 0)"
+                  >
+                    <path
+                      d="M0 1 .8660254038 .5V-.5 M.8660254038 .5 1.7320508076 1V2L.8660254038 2.5 0 2V1 M.8660254038 2.5V3.5"
+                    />
+                  </pattern>
+                </defs>
+                <rect x="-1000" y="-1000" width="2000" height="2000" fill="url(#loading-hexes)" />
+              </svg>
+              <span class="sr-only">Loading campaign map…</span>
+            </div>
           </div>
           <span class="hp-zooms" role="group" aria-label="Map zoom">
             <button

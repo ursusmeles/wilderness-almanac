@@ -13,11 +13,25 @@ The generation rules below describe the checked-in implementation. They do not
 claim validation of every seed, palette or physical device. Names and rule data
 come from `src/data/world-rules.json`; there is no runtime spreadsheet connection.
 
+The campaign-library toolbar starts with a Home icon linking to `https://wilderness.al/`,
+followed by the theme and settings controls.
+Its footer reuses the landing logo, static forest and maker/license credits with
+Home and GitHub navigation. The footer theme control shares the app preference;
+the footer belongs to the library view and is hidden in the campaign workspace.
+The footer copies the landing's navigation/colophon markup and scoped styles,
+including its responsive container, typography, spacing, forest and theme button.
+The invitation/map and Back to top are omitted. Its separator follows the landing
+content margins, and the background spans the viewport to the page bottom.
+On phones, the logo, navigation, credits and theme control keep separate rows
+despite the shorter navigation and omitted Back to top control.
+
 ## Coordinates, version and topology
 
 Only generator **10** is supported. Older versions and unversioned seed links are
 rejected; there is no cross-version conversion. Generation and dressing replay are fixed for version 10. JSON transfer envelope
-versions are separate from the generator number.
+versions are separate from the generator number. Native math can vary in the last
+double bits across CPUs; only dressing test fingerprints normalize those differences,
+not generated or saved data.
 
 Ordinary maps use a radius-12 footprint of **469 hexes**, with six Voronoi regions
 of 76/77/89/88/73/66 cells. Region borders are not drawn and do not interrupt geography.
@@ -31,6 +45,12 @@ level-1 town, then clockwise from north mountain/nest (4), dense pine forest (3)
 light ash forest/abbey (2), ocean (0), meadow (0), vineyards/encampment (1).
 It uses the same editing, dressing, fog, party and rendering paths.
 
+The website footer has a separate 14-hex scene at `/embed/footer/`, prepared at
+build time from an explicit winding coastal-to-mountain trail. It shares ordinary
+dressing and Pixelart rendering without adding a campaign seed or persistence
+format. Its selection is independent of the hero; their time of day is shared
+by the website.
+
 ## Generation rules
 
 Each stage uses a seed-derived named random stream. String seeds of 1-128 characters are accepted, with surrounding whitespace trimmed. The world is JSON-compatible and has schema/generator versions. Dressing has a separate variant and placement seed per cell, so its regeneration cannot consume geography randomness.
@@ -40,7 +60,7 @@ Each stage uses a seed-derived named random stream. String seeds of 1-128 charac
 3. **Coastal islands:** only interior ocean cells with an ocean buffer are eligible. Island groups have 1-5 cells, with declining size weights 58/23/11/5/3. Separate islands retain at least one ocean hex between them and any other land. Nearby groups can form an archipelago when space permits.
 4. **Lakes:** 0/1/2 attempts per region, weighted 55/35/10. Size weights for 1-5 cells are 50/25/13/8/4. Growth is connected and chooses a round or elongated bias. Lakes avoid coastlines, the map boundary, islands and other lakes. Candidates are outside the central 62% of the map radius so they do not truncate most central river sources. Single-cell lakes are the exception to the same-lake-neighbour rule. A fully inland map receives at least one lake as an outlet.
 5. **Rivers:** a world-scale least-cost drainage field starts at open water. Cubic noise-based routing costs form winding drainage corridors. Sources favour longer paths in the central 45% of the radius, with at least five cells to an initial outlet. Paths remove tight triangular detours and join existing rivers without lateral unconnected contacts. When four or more steps follow one axis, a local one-cell bow is attempted on either side, keeping the same endpoints and rejecting self-touching paths or occupied cells. Constrained reaches may remain straight. A 100-seed comparison reduced four-step-or-longer straight reaches from 236 to 2 (maximum 11 steps reduced to 4). Every river cell has exactly one downstream neighbour. The directed network is acyclic and terminates in a lake or ocean; it supports confluences and never splits downstream. The drainage rank is available as a constraint for future elevation. Width grows gently with downstream progress and accumulated flow, capped at a half-width of 0.255. Attempts may be omitted when there is insufficient inland room.
-6. **Bank geometry:** smooth curves share world-space widths and island fields. Small sinusoidal meanders have zero offset/derivative at their ports, preserving smooth joins. Barriers retain land along every dry neighbour of a river cell. Clipped bank tops join adjacent land at its actual height, with sharp shoreline walls. Terminal river widths no longer jump to 0.7: rounded bank extensions flare inside the receiving open-water hex instead. River isles use smooth capsule fields. Ocean/lake tiles keep clean hex borders outside mouth patches. Tile body rings meet at the full hex radius, eliminating the 0.995-radius gap. River banks use the exact land bevel crease at radius 0.92, the same 0.075 drop, the same bevel material, and separate face normals. An aligned mesh ring prevents smoothing across that crease. Water triangles are clipped to the wet channel using the same shoreline intersections as the bank, removing the full-hex water plane that could show through dry corners. Land/water triangles cover the whole tile without gaps. Adjacent dry land keeps its ordinary bevel.
+6. **Bank geometry:** smooth curves share world-space widths and island fields. Small sinusoidal meanders have zero offset/derivative at their ports, preserving smooth joins. Barriers retain land along every dry neighbour of a river cell. Clipped bank tops join adjacent land at its actual height, with sharp shoreline walls. Terminal river widths no longer jump to 0.7: rounded bank extensions flare inside the receiving open-water hex instead. River isles use smooth capsule fields. Ocean/lake tiles keep clean hex borders outside mouth patches. Tile body rings meet at the full hex radius, eliminating the 0.995-radius gap. River banks use the exact land bevel crease at radius 0.92, the same 0.075 drop, the same bevel material, and separate face normals. An aligned mesh ring prevents smoothing across that crease. Water triangles are clipped to the wet channel using the same shoreline intersections as the bank, removing the full-hex water plane that could show through dry corners. Land/water triangles cover the whole tile without gaps. Adjacent dry land keeps its ordinary bevel. Where a river-mouth support boundary makes field gradients nonfinite, shoreline walls use outward geometric normals; finite field normals are preserved.
 
 7. **Elevation:** level-4 mountain ranges are placed first in connected, elongated groups of 4–12 hexes. Inland sites favor deep land away from water and small islands are excluded. A second range, when land area permits one, has a 35% chance of favoring a water-adjacent site for dramatic cliffs. Insufficient inland space can omit a range. Lower terrain combines coherent noise with water distance; relaxation limits ordinary slopes to one step. Three land-connected rings of foothills descend from the ranges, without crossing water. Larger distance from water generally means higher land, capped at level 3 outside ranges.
 8. **Local relief:** islands independently choose a summit of level 0/1/2/3 with weights 4/4/2/1, descending by one step within their 1–5-cell footprint. They never use level 4. Mainland canyon attempts occur on 65% of seeds: a bending, non-self-touching dry path of 4–7 level-0 cells has a complete rim of level 2 or more. Cliff attempts occur on 80% of seeds, raising 1–4 connected water-adjacent cells to level 2 or 3. Hill attempts occur on 80%, with 1–3 connected cells at least two levels above every surrounding cell, capped at 3. Features reserve space around each other; attempts can be omitted when no suitable site fits. Mountain ranges are never carved or raised by these accents.
@@ -160,6 +180,34 @@ or backend requests. The 22 card images are by YY Game and retain their
 
 Fog derives visited, visible-unvisited and undiscovered presentation from saved
 visits; structural editing requires fog off. See [fog rules](FOG_OF_WAR.md).
+Campaign maps and interactive new-campaign previews render incrementally through
+retained React Three Fiber chunks; thumbnails and embeds keep the synchronous renderer. Fog
+concealment and stale-work cancellation are immediate, while uncached reveals
+arrive over multiple frames. Each hex independently rises and fades on a nominal
+120 ms timeline, with a short stagger inside each unchanged 4×4 batch. Long
+main-thread stalls stretch the timeline rather than skip the rise. Switching between
+cached full-map and fog views restores settled terrain without arrival animations.
+Exploration keeps known terrain
+mounted until replacement geometry is ready, then swaps it without arrival animations;
+restrictive updates stay instant. Movement off and reduced motion
+skip arrivals. Campaign entry applies the campaign colors and shows its sized
+loading workspace with a static hex grid before renderer loading or generation.
+The grid remains beneath the permanently transparent map canvas while terrain
+arrives, then disappears when the map settles. PNG snapshots composite the
+background separately; the live canvas stays transparent.
+Renderer loading starts alongside pure campaign preparation after the shell can
+paint; only successful, active entry commits the prepared session. Mountain
+surfaces are reused across dressing and presentation with mutation-safe numeric
+snapshots and independent returned buffers.
+Campaign river/mouth triangulation is deferred until a geometry, lighting,
+selection or party consumer needs it, with exact numeric results cached across
+source/fog copies. Other `prepareMap` callers remain eager. Pending chunks follow
+the current viewport each slice without culling offscreen dependencies. Optional
+party, Inspector and gallery previews wait for the visible map to settle and run
+one at a time; cancellation prevents stale queued work from crossing navigation.
+Chunking favors early progress and localized visits, not minimum draw calls or
+the shortest full-map reveal. See the
+[renderer ownership contract](DEVELOPMENT.md#incremental-campaign-rendering).
 The UI theme is independent of map palette and lighting. Appearance choices stage
 until Save, except immediate map regeneration. See [design system](DESIGN_SYSTEM.md).
 Low poly remains the default; Pixelart carries a resource warning and shares the
@@ -168,6 +216,15 @@ same generation and campaign data. See [art styles](ART_STYLES.md).
 Preserve orthographic/isometric composition, low-poly geometry, saturated accents,
 deep tile sides/trunks/recesses and light token clearance. Shared renderer owners
 must dispose geometry, materials, textures, listeners and scheduled work.
+
+Campaign rendering starts with the party's saved hex and its immediate neighbours
+as one fully visible, unanimated batch. Remaining chunks fill in after its first
+paint. Rendering order preserves generation, fog rules and map detail. The
+controls own canvas sizing so panel/window resizing keeps pointer selection and
+party dragging aligned; incoming chunks preserve stationary hover feedback.
+Creation previews use the same seven-hex start around the map centre, then animate
+remaining chunks. They preserve pan/zoom between generations and honour default
+Movement Off and reduced motion. Closing or creating cancels unfinished preview work.
 
 ## Hex exploration
 

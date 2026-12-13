@@ -15,6 +15,7 @@
   --button-press-scale: 0.95;
   --loading-duration: 1.2s;
   --panel-margin: var(--space-3xs-2xs);
+  --library-max-width: 64rem;
   --dialog-backdrop: rgb(from var(--brand-ink) r g b / 0.8);
   /* Open Props circular easing, retained from the app's navigation feedback. */
   --ease-circ-in: cubic-bezier(0.6, 0.04, 0.98, 0.335);
