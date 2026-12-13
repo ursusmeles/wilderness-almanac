@@ -85,10 +85,6 @@ export async function renderPortableAnimalDemo({ inlineTables } = {}) {
         },
         async load(id) {
           if (id === cssPath) return embeddedCss;
-          // This standalone map only uses the synchronous renderer. Keep
-          // campaign-only React/Fiber code out of the 1 MB inline preview.
-          if (id === resolve(root, 'src/ui/map-view.js'))
-            return "export { createMapRenderer } from '../rendering/map-renderer.js';";
           for (const [file, kind] of ruleFiles) {
             if (id !== virtual(kind)) continue;
             if (kind === 'sites') {

@@ -163,7 +163,7 @@ for (const scheme of ['dark', 'light']) {
     expect(frames.ready.clearAlpha).toBe(0);
     expect(frames.ready.background).toBe(background);
     const exported = await page.evaluate(async (background) => {
-      const { createCampaignMapRenderer } = await import('../src/ui/map-view.js');
+      const { createCampaignMapRenderer } = await import('../src/ui/campaign-map-view.js');
       const host = document.createElement('div');
       host.style.cssText = 'position:fixed;width:64px;height:64px;opacity:0;pointer-events:none';
       document.body.append(host);

@@ -3,7 +3,10 @@ import { describePropPart, describePropTemplate, mergePropParts } from './prop-b
 import { addMesh, disposeGeometries } from './geometry.js';
 import { createTerrainBuilder } from './terrain-meshes.js';
 import { createNatureBuilder } from './nature-props.js';
-import { createNatureBuilder as createPixelNatureBuilder } from './pixel-nature-props.js';
+import {
+  createNatureBuilder as createPixelNatureBuilder,
+  treeContext,
+} from './pixel-nature-props.js';
 import { prepareRiverSurface } from '../generation/river-surface-cache.js';
 import { mapArtStyle } from '../application/map-art-style.js';
 import { createCrossingBuilder } from './crossings.js';
@@ -19,6 +22,7 @@ export function createMapMeshes(
   {
     materials,
     propMaterial,
+    foliage,
     pixelMaterial,
     pixelDeciduousMaterial,
     pixelBarkMaterial,
@@ -81,6 +85,7 @@ export function createMapMeshes(
     )({
       materials,
       propMaterial,
+      foliage,
       pixelMaterial,
       pixelDeciduousMaterial,
       pixelBarkMaterial,
@@ -169,16 +174,12 @@ export function createMapMeshes(
       content.add(propRoot);
       makeRoads(propRoot, data);
       if (data.crossing && makeCrossing) makeCrossing(propRoot, data.crossing);
-      const treeContext = {
-        terrain: data.terrain,
-        deciduousCount: data.props.filter((prop) => prop.kind === 'tree' && prop.variant === 1)
-          .length,
-      };
+      const context = treeContext(data);
       let count = 0;
       for (const prop of data.props) {
         if (++count % 8 === 0) yield;
         lightFeature = prop.kind === 'poi' ? prop.poiKind : data.pointOfLight?.type;
-        if (prop.kind === 'tree') makeTree(propRoot, prop, data.forest, treeContext);
+        if (prop.kind === 'tree') makeTree(propRoot, prop, data.forest, context);
         else if (prop.kind === 'house') makeHouse(propRoot, prop);
         else if (prop.kind === 'tower') makeTower(propRoot, prop);
         else if (prop.kind === 'hall') makeHall(propRoot, prop);

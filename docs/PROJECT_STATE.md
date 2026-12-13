@@ -54,7 +54,9 @@ The website footer has a separate 14-hex scene at `/embed/footer/`, prepared at
 build time from an explicit winding coastal-to-mountain trail. It shares ordinary
 dressing and Pixelart rendering without adding a campaign seed or persistence
 format. Its selection is independent of the hero; their time of day is shared
-by the website.
+by the website. The fixed maps use scene-specific tree atlases, cropped shadow
+coverage and the synchronous renderer. The site owns keyboard selection and
+context-loss retry. Standalone embeds keep their native controls.
 
 ## Generation rules
 

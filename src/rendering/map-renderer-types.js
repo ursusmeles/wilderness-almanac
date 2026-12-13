@@ -46,6 +46,8 @@
  * @property {import('three').ColorRepresentation | null} [background]
  * @property {boolean} [transparent]
  * @property {boolean} [groundShadow]
+ * @property {number} [shadowSize]
+ * @property {{evergreen: string[], deciduous: string[]}} [foliageKeys]
  * @property {boolean} [snapshotOnly]
  * @property {string} [artStyle]
  * @property {(context: import('./incremental-map-builds.js').BuildContext) => MapBuilds} [createBuilds]

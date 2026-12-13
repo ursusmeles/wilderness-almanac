@@ -189,29 +189,34 @@ let atlas;
 // One numeric atlas for every seeded shape. Colour/lighting remain the material
 // registry's responsibility; flat surfaces no longer need a quad per colour.
 export function evergreenAtlas() {
-  if (atlas) return atlas;
+  return (atlas ??= buildEvergreenAtlas());
+}
+
+export function buildEvergreenAtlas(keys) {
   const forms = new Map();
   for (const species of SPECIES)
     for (const variant of [0, 2])
       for (let style = 0; style < 8; style++) {
-        const levels = crownFaces(species, variant, style);
         const key = `${species}:${variant}:${style}`;
+        if (keys && !keys.includes(key)) continue;
+        const levels = crownFaces(species, variant, style);
         forms.set(key, levels.near);
         forms.set(`${key}:far`, levels.far);
       }
-  atlas = packFoliageAtlas(forms, { compact: true });
-  return atlas;
+  return packFoliageAtlas(forms, { compact: true });
 }
 
-export function createPixelEvergreenBuilder({ pixelMaterial }) {
+export function evergreenKey(prop, species) {
+  return `${species}:${prop.variant === 2 ? 2 : 0}:${((prop.detailSeed ?? 0) >>> 0) % 8}`;
+}
+
+export function createPixelEvergreenBuilder({ pixelMaterial, atlas = evergreenAtlas }) {
   return (parent, prop, species) => {
-    const variant = prop.variant === 2 ? 2 : 0;
-    const style = ((prop.detailSeed ?? 0) >>> 0) % 8;
-    const key = `${species}:${variant}:${style}`;
-    const crown = evergreenAtlas().crowns.get(key);
+    const key = evergreenKey(prop, species);
+    const crown = atlas().crowns.get(key);
     const geometry = crownGeometry(crown);
     const mesh = addMesh(parent, geometry, pixelMaterial(prop.temperature, prop.foliageTone));
-    mesh.userData.foliageFar = evergreenAtlas().crowns.get(`${key}:far`);
+    mesh.userData.foliageFar = atlas().crowns.get(`${key}:far`);
     mesh.userData.foliagePixelSize = WIDTH / SIZE;
   };
 }

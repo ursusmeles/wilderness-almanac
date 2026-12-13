@@ -9,7 +9,7 @@ import { createPixelDressingMaterials } from './pixel-dressing-materials.js';
 import { createPixelModelMaterials } from './pixel-model-materials.js';
 import { createPixelTerrainMaterials } from './pixel-terrain-materials.js';
 
-export function createMapMaterials() {
+export function createMapMaterials(foliageKeys) {
   let color = createMapPalette(palettes[DEFAULT_PALETTE]);
   let theme = paletteTheme(palettes[DEFAULT_PALETTE]);
   let mode = 'day';
@@ -61,7 +61,7 @@ export function createMapMaterials() {
     time: ambientTime,
     wind,
   };
-  const pixelFoliage = createPixelFoliageMaterials(pixelOptions);
+  const pixelFoliage = createPixelFoliageMaterials(pixelOptions, foliageKeys);
   const pixelDressing = createPixelDressingMaterials(pixelOptions);
   const pixelModels = createPixelModelMaterials(pixelOptions);
   const pixelTerrain = createPixelTerrainMaterials(pixelOptions);
@@ -154,6 +154,7 @@ export function createMapMaterials() {
     materials,
     fogMaterial,
     propMaterial,
+    foliage: pixelFoliage.foliage,
     pixelMaterial: pixelFoliage.material,
     pixelDeciduousMaterial: (temperature, tone) =>
       pixelFoliage.material(temperature, tone, 'visited', 'deciduous'),
@@ -166,11 +167,13 @@ export function createMapMaterials() {
     waveDirection,
     background: () => applyNightColor(new THREE.Color(color.background()), mode),
     setTimeOfDay(value) {
+      const wasNight = mode === 'night';
       mode = timeOfDay(value);
       const profile = windForTimeOfDay(mode);
       wind.strength.value = profile.strength;
       wind.gustPeriod.value = profile.gustPeriod;
-      repaint();
+      // Only Night changes the palette tint. The sun and wind have separate uniforms.
+      if (wasNight !== (mode === 'night')) repaint();
     },
     setPalette(seeds) {
       color = createMapPalette(seeds);

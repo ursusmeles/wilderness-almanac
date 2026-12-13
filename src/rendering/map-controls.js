@@ -353,6 +353,7 @@ export function createMapControls({
   function clearHover() {
     cancelHover();
     hovered = null;
+    if (!navigation) renderer.domElement.style.cursor = '';
     // A click can also put coordinates in the readout without a hover ring.
     onHover(null);
     if (hoverRing.visible) {
@@ -367,6 +368,7 @@ export function createMapControls({
     const key = hit(x, y);
     if (key === hovered) return;
     hovered = key;
+    if (!navigation) renderer.domElement.style.cursor = key ? 'pointer' : '';
     onHover(key);
     hoverRing.visible = !!key && !isSelected(key);
     if (hoverRing.visible)
@@ -632,6 +634,10 @@ export function createMapControls({
       press = { id: event.pointerId, x: event.clientX, y: event.clientY, moved: false };
     });
     listen(host, 'pointermove', (event) => {
+      if (event.pointerType === 'mouse' && !event.buttons) {
+        hoverPoint = pendingHover = { x: event.clientX, y: event.clientY };
+        requestHover();
+      }
       if (press && Math.hypot(event.clientX - press.x, event.clientY - press.y) > 8)
         press.moved = true;
     });

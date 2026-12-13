@@ -28,7 +28,7 @@ import { test, expect, revealInspector } from './fixtures.js';
  * @param {Page} page
  */
 async function instrument(page) {
-  const source = await page.request.get('/src/ui/map-view.js');
+  const source = await page.request.get('/src/ui/campaign-map-view.js');
   test.skip(
     !source.ok() || !source.headers()['content-type']?.includes('javascript'),
     'Route instrumentation requires the source-served workspace, not a production bundle.',
@@ -120,7 +120,7 @@ async function instrument(page) {
       ],
       ['controller.abort();', 'job.cancelled = true; controller.abort();'],
     ],
-    'ui/map-view': [
+    'ui/campaign-map-view': [
       [
         'export { tilePreview, partyPreview, disposeTilePreview } from "/src/ui/tile-preview.js";',
         `import { tilePreview as realTilePreview, partyPreview as realPartyPreview } from './tile-preview.js';

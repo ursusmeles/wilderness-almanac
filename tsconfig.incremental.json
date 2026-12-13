@@ -18,6 +18,7 @@
     "src/rendering/map-renderer.js",
     "src/rendering/map-controls.js",
     "src/ui/map-view.js",
+    "src/ui/campaign-map-view.js",
     "src/rendering/chunk-transitions.js",
     "src/rendering/hex-reveal-geometry.js",
     "src/ui/view-navigation.js",

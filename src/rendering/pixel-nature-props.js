@@ -9,7 +9,15 @@ import {
   evergreenForm,
 } from './pixel-evergreens.js';
 
+export function treeContext({ terrain, props }) {
+  return {
+    terrain,
+    deciduousCount: props.filter((prop) => prop.kind === 'tree' && prop.variant === 1).length,
+  };
+}
+
 export function createNatureBuilder({
+  foliage,
   materials,
   propMaterial,
   pixelMaterial,
@@ -21,8 +29,9 @@ export function createNatureBuilder({
   const { makeRock, makeGrass, makePuddle, makeReeds } = createPixelGroundBuilder({
     pixelPropMaterial,
   });
-  const makeEvergreen = createPixelEvergreenBuilder({ pixelMaterial });
+  const makeEvergreen = createPixelEvergreenBuilder({ pixelMaterial, atlas: foliage?.evergreen });
   const makeDeciduous = createPixelDeciduousBuilder({
+    atlas: foliage?.deciduous,
     pixelDeciduousMaterial,
     pixelBarkMaterial,
     propMaterial,

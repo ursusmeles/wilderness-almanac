@@ -154,6 +154,10 @@
   & .footer-colophon {
     --gutter: var(--space-m);
     align-items: center;
+
+    & small a {
+      color: light-dark(var(--brand-ink), var(--c-color-link));
+    }
   }
 
   @media (max-width: 30rem) {
@@ -275,10 +279,7 @@
     border: 0;
     border-radius: var(--button-radius);
     vertical-align: middle;
-    font-family: var(--f-body);
-    font-size: var(--step-m1);
-    font-weight: var(--f-regular);
-    line-height: var(--lh-small);
+    font: var(--control-font);
     text-align: center;
     text-decoration: none;
     color: var(--button-color);

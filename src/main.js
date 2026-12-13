@@ -159,7 +159,7 @@ listen(window, 'beforeunload', (event) => {
 // the caller's await. Both paths see the original result, including failures.
 function loadMapView() {
   if (!mapViewLoading) {
-    mapViewLoading = import('./ui/map-view.js');
+    mapViewLoading = import('./ui/campaign-map-view.js');
     mapViewLoading.then(
       (module) => {
         mapView = module;

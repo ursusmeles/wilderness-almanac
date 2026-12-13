@@ -278,7 +278,7 @@ surviving action or neighbour after edits and deletions.
 
 ## Incremental campaign rendering
 
-`src/ui/map-view.js` exposes `createIncrementalMapRenderer` for interactive creation
+`src/ui/campaign-map-view.js` extends the shared entry with `createIncrementalMapRenderer` for interactive creation
 previews and `createCampaignMapRenderer` for the campaign's transparent canvas and
 opaque snapshots. Inspector thumbnails, party previews and website embeds retain
 the synchronous `createMapRenderer`. React/Fiber stay
@@ -470,10 +470,24 @@ between a southwest coast and northeastern mountain range.
 `map-embed.js`, styling, keyboard selection and the lazy renderer boundary.
 Both use Pixelart/Thronefall, ambient motion and fixed cameras without a party.
 The hero initially selects the abbey; the footer waits for a selection.
-URL parameters supply initial background/time, with parent-window messages
-guarded by source, origin and separate `twa-hero`/`twa-footer` prefixes. The parent
-can update TOD, color and visibility; visibility pauses ambient rendering while
-the footer is offscreen. Reduced motion remains owned by the renderer.
+The plugin collects shape keys with the tree builders’ species, variant and style
+rules. Each fixed scene packs both detail levels into its own geometry and texture
+layout. Campaigns still use the full atlas. Shadow maps cover proportionally
+smaller areas at the original world units per texel (hero 512, footer 1024,
+campaigns 2048). Only palette changes and transitions into or out of Night
+require repainting textures. The lazy `src/ui/map-view.js` entry exposes the
+synchronous renderer without importing the campaign adapter or previews.
+Vercel caches fingerprinted assets immutably, leaving the HTML revalidatable.
+
+URL parameters supply initial background, time, optional selection and insets.
+Parent messages require matching source, origin and `twa-hero` or `twa-footer`
+prefix. With `picker=parent`, the landing page owns the picker and announcement.
+Standalone maps retain their own selector. The parent sends `select` with a
+known key and `appearance` with changed time, background or insets. Legacy
+`time` messages remain supported. Embedded wind waits for visibility. Covered
+scenes apply the latest pending appearance on return. Reduced motion remains
+owned by the renderer. Context loss cancels readiness, disposes the renderer
+and signals an error so the website can start a fresh frame on request.
 Keep both embeds working when changing shared renderer or scene-generation modules.
 
 ## Licensing

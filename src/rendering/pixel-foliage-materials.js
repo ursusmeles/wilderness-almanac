@@ -1,6 +1,6 @@
 import * as THREE from 'three';
-import { evergreenAtlas } from './pixel-evergreens.js';
-import { deciduousAtlas } from './pixel-deciduous.js';
+import { evergreenAtlas, buildEvergreenAtlas } from './pixel-evergreens.js';
+import { deciduousAtlas, buildDeciduousAtlas } from './pixel-deciduous.js';
 import {
   EVERGREEN_SPECIES,
   DECIDUOUS_SPECIES,
@@ -10,11 +10,22 @@ import {
 import { installTreeSway } from './ambient-motion.js';
 
 // All shape variants share an atlas; only palette/temperature/fog need variants.
-export function createPixelFoliageMaterials({ getColor, shadeColor, getHiddenColor, time, wind }) {
+export function createPixelFoliageMaterials(
+  { getColor, shadeColor, getHiddenColor, time, wind },
+  keys,
+) {
+  // Geometry UVs and texture indices must come from the same packed atlas.
+  let evergreen, deciduous;
+  const foliage = keys
+    ? {
+        evergreen: () => (evergreen ??= buildEvergreenAtlas(keys.evergreen)),
+        deciduous: () => (deciduous ??= buildDeciduousAtlas(keys.deciduous)),
+      }
+    : { evergreen: evergreenAtlas, deciduous: deciduousAtlas };
   const variants = new Map();
   const families = {
-    evergreen: { atlas: evergreenAtlas, species: EVERGREEN_SPECIES },
-    deciduous: { atlas: deciduousAtlas, species: DECIDUOUS_SPECIES },
+    evergreen: { atlas: foliage.evergreen, species: EVERGREEN_SPECIES },
+    deciduous: { atlas: foliage.deciduous, species: DECIDUOUS_SPECIES },
   };
   function shaded(hex, state) {
     const color = shadeColor(new THREE.Color(hex));
@@ -71,6 +82,7 @@ export function createPixelFoliageMaterials({ getColor, shadeColor, getHiddenCol
     texture.needsUpdate = true;
   }
   return {
+    foliage,
     material(temperature = 0, tone = 0, state = 'visited', family = 'evergreen') {
       const key = `${family}:${temperature}:${tone}:${state}`;
       if (!variants.has(key)) {

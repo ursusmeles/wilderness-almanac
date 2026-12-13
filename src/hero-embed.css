@@ -19,7 +19,7 @@ canvas {
   display: block;
   width: 100%;
   height: 100%;
-  cursor: pointer;
+  cursor: default;
 }
 .visually-hidden,
 .keyboard-hexes:not(:focus-within) {

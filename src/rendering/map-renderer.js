@@ -33,6 +33,8 @@ export function createMapRenderer(
     background = null,
     transparent = false,
     groundShadow = true,
+    shadowSize,
+    foliageKeys,
     snapshotOnly = false,
     artStyle = 'low-poly',
     createBuilds = createMapBuilds,
@@ -70,7 +72,7 @@ export function createMapRenderer(
     'Interactive isometric hex map. Arrow keys jump two hexes; + and − zoom. Select a hex or the party with the map dropdown. With the party selected, Q W E and A S D move it to adjacent hexes. Drag to pan or move the party; scroll, pinch, or double-tap and slide to zoom.',
   );
   const scene = new THREE.Scene();
-  const daylight = createDaylight(scene);
+  const daylight = createDaylight(scene, { shadowSize });
   // The sun and its shadow camera are fixed while the view pans/zooms.
   daylight.sun.shadow.autoUpdate = false;
   let shadowTime = NaN,
@@ -91,7 +93,7 @@ export function createMapRenderer(
   shadowFloor.receiveShadow = true;
   shadowFloor.visible = groundShadow;
   scene.add(shadowFloor);
-  const palette = createMapMaterials();
+  const palette = createMapMaterials(foliageKeys);
   let backgroundColor = background;
   function updateBackground() {
     scene.background = transparent

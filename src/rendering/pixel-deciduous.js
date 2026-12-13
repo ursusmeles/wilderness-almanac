@@ -145,28 +145,36 @@ function crownFaces(species, style) {
 
 let atlas;
 export function deciduousAtlas() {
-  if (!atlas) {
-    const templates = new Map();
-    for (const species of DECIDUOUS_SPECIES)
-      for (let style = 0; style < 8; style++) {
-        const levels = crownFaces(species, style);
-        const key = `${species}:${style}`;
-        templates.set(key, levels.near);
-        templates.set(`${key}:far`, levels.far);
-      }
-    atlas = packFoliageAtlas(templates, { compact: true });
-  }
-  return atlas;
+  return (atlas ??= buildDeciduousAtlas());
+}
+
+export function buildDeciduousAtlas(keys) {
+  const templates = new Map();
+  for (const species of DECIDUOUS_SPECIES)
+    for (let style = 0; style < 8; style++) {
+      const key = `${species}:${style}`;
+      if (keys && !keys.includes(key)) continue;
+      const levels = crownFaces(species, style);
+      templates.set(key, levels.near);
+      templates.set(`${key}:far`, levels.far);
+    }
+  return packFoliageAtlas(templates, { compact: true });
+}
+
+export function deciduousShape(prop, forest, context) {
+  const species = deciduousSpecies(prop, forest, context);
+  const style = ((prop.detailSeed ?? 0) >>> 0) % 8;
+  return { species, style, key: `${species}:${style}` };
 }
 
 export function createPixelDeciduousBuilder({
+  atlas = deciduousAtlas,
   pixelDeciduousMaterial,
   pixelBarkMaterial,
   propMaterial,
 }) {
   return (parent, prop, forest, context) => {
-    const species = deciduousSpecies(prop, forest, context);
-    const style = ((prop.detailSeed ?? 0) >>> 0) % 8;
+    const { species, style, key } = deciduousShape(prop, forest, context);
     const form = deciduousForm(species, style);
     for (const limb of form.limbs) {
       const start = new THREE.Vector3(...limb.start),
@@ -185,10 +193,10 @@ export function createPixelDeciduousBuilder({
     }
     const crown = addMesh(
       parent,
-      crownGeometry(deciduousAtlas().crowns.get(`${species}:${style}`)),
+      crownGeometry(atlas().crowns.get(key)),
       pixelDeciduousMaterial(prop.temperature, prop.foliageTone),
     );
-    crown.userData.foliageFar = deciduousAtlas().crowns.get(`${species}:${style}:far`);
+    crown.userData.foliageFar = atlas().crowns.get(`${key}:far`);
     crown.userData.foliagePixelSize = WIDTH / SIZE;
     if (prop.fruit) {
       const random = randomStream(prop.detailSeed);
