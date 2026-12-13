@@ -30,9 +30,10 @@ export function sceneOptions(state, finds, count, groups, trailType) {
   const withoutMonster = [];
   for (const find of findOptions(finds.location, finds.item, room)) {
     const used = taken + Number(find.location) + Number(find.item);
-    // On revisits one creature pool can run out before the other. Only
-    // guarantee a monster when it is the last possible discovery.
-    const lastChoice = used === 0 && !canAddAnimal && canAddMonster;
+    // On repeated demo visits the local places can run out. An item
+    // alone then needs a creature to reach the two-discovery minimum.
+    const needsCreature = !used || (!taken && count > 1 && !finds.location);
+    const lastChoice = needsCreature && !canAddAnimal && canAddMonster;
     const presence = used === count ? 0 : lastChoice ? 1 : monsterRate;
     const animalChance = (size) => (canAddAnimal && size < count ? [1, 0.35, 0.15][size] : 0);
     if (presence > 0)
@@ -47,20 +48,18 @@ export function sceneOptions(state, finds, count, groups, trailType) {
         ...find,
         monster: false,
         chance: find.chance * (1 - presence),
-        animalChance: animalChance(used),
+        animalChance: needsCreature && canAddAnimal ? 1 : animalChance(used),
       });
   }
   return [...withMonster, ...withoutMonster];
 }
 
-// The first pass has already fixed every living presence. A second pass
-// can only add missing places and objects. Keep a little more room for
-// quiet stretches of travel than at a settlement or landmark.
-function extraChances(context) {
-  if (context.settlementType || context.pois.length) return [0.85, 0.6];
-  if (context.roadDistance === 0 || ['farmlands', 'meadow'].includes(context.terrain))
-    return [0.4, 0.2];
-  return [0.65, 0.45];
+// These are conditional chances. The first pass can already fill three
+// slots, or use both the location and item and leave no more finds.
+function thirdFindChance(context) {
+  if (context.settlementType || context.pois.length) return 0.5;
+  if (context.roadDistance === 0 || ['farmlands', 'meadow'].includes(context.terrain)) return 0.35;
+  return 0.45;
 }
 
 export function additionalFinds(context, finds, plan, taken, count) {
@@ -69,9 +68,9 @@ export function additionalFinds(context, finds, plan, taken, count) {
   const item = !plan.item && finds.item > 0;
   if (!size || size >= count || (!place && !item)) return [{ ...plan, chance: 1 }];
 
-  const [second, third] = extraChances(context);
-  const add = size === 1 ? second : third;
-  const both = place && item && size + 2 <= count ? add * third : 0;
+  const third = thirdFindChance(context);
+  const add = size === 1 ? 1 : third;
+  const both = place && item && size + 2 <= count ? third : 0;
   const placeOnly = place ? (add - both) * (item ? 0.7 : 1) : 0;
   return [
     { ...plan, location: true, item: true, chance: both },

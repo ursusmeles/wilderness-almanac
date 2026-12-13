@@ -234,19 +234,20 @@ discoveries. GM preparation elsewhere leaves movement and the travel log
 untouched. Fog controls visibility and editing. Discovery generation runs on
 the edited map with campaign-specific randomness independent of generator 10.
 
-Animals, monsters, people, locations and items share up to three results.
+Animals, monsters, people, locations and items share two or three results.
 Context and campaign themes affect composition, with a shared allowance for
 mundane discoveries. Creature signs can lead up to two hexes away. See the
 [exploration rules and demo](HEX_EXPLORATION.md) for probabilities,
 persistence, links, GM tools and verification.
 
-The shared engine targets about 2.2 discoveries per hex across the 61-hex
-demo map. Real campaigns vary with terrain and journey order. Settlement
+The shared engine targets about 2.4 discoveries per new search on generated
+campaign maps. Terrain and journey order affect the average. Settlement
 minimums remain available after creatures are exhausted. After trails and
 people, a visit can yield one location, one item, one monster presence and
-one animal group within the shared three-slot limit. A second pass can
-use spare slots for a location or item. Every visit allows at most one
-mundane discovery across people, places, objects and animals. Monsters
+one animal group within the shared three-slot limit. A second pass fills
+any missing second slot and can add a third with a location or item.
+Every visit allows at most one mundane discovery across people, places,
+objects and animals. Monsters
 count as noteworthy regardless of their activity. The demo inspector
 includes both passes in its estimates.
 

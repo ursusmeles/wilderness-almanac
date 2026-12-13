@@ -4,17 +4,17 @@ import { distance } from './hex.js';
 // Percent chance of at least one people result, on site and one step away.
 // Only the strongest source applies before the road bonus.
 const sources = new Map([
-  ['city', [100, 35]],
-  ['town', [100, 25]],
-  ['village', [100, 18]],
-  ['ferry', [80, 10]],
-  ['encampment', [70, 15]],
-  ['abbey', [65, 12]],
-  ['stronghold', [55, 12]],
-  ['farmlands', [45, 10]],
-  ['mine', [40, 8]],
-  ['watchtower', [35, 8]],
-  ['mystic', [15, 5]],
+  ['city', [100, 45]],
+  ['town', [100, 35]],
+  ['village', [100, 28]],
+  ['ferry', [90, 20]],
+  ['encampment', [80, 25]],
+  ['abbey', [75, 22]],
+  ['stronghold', [65, 22]],
+  ['farmlands', [55, 20]],
+  ['mine', [50, 18]],
+  ['watchtower', [45, 18]],
+  ['mystic', [25, 12]],
 ]);
 
 export function peopleRules(world, context, discoveries) {

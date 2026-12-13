@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { animalWeightChance } from '../src/generation/animal-context.js';
 import { makeProfile, rollHex } from '../src/generation/campaign-exploration.js';
+import { canonicalExplorationActivity } from '../src/generation/exploration-activities.js';
 import { visitTiers } from '../src/generation/exploration-tiers.js';
 import { additionalFinds, sceneOptions } from '../src/generation/exploration-probabilities.js';
 import {
@@ -11,14 +12,27 @@ import {
 } from '../src/generation/hex-exploration.js';
 import { itemSetting } from '../src/generation/item-settings.js';
 import { drawLocation, locationRules } from '../src/generation/location-exploration.js';
-import { monsterContext } from '../src/generation/monster-exploration.js';
+import { MONSTER_RULES, monsterContext } from '../src/generation/monster-exploration.js';
 import { randomFor } from '../src/generation/seed.js';
+import { generateWorld } from '../src/generation/world.js';
 
 const campaign = createExplorationCampaign('Dales', { random: randomFor(1, 'profile') });
 const key = '0,0';
 const world = (extra = {}) => ({ cells: [{ key, q: 0, r: 0, terrain: 'meadow', ...extra }] });
 const close = (actual, expected) =>
   assert.ok(Math.abs(actual - expected) < 1e-10, `${actual} vs ${expected}`);
+
+test('ordinary campaign terrain averages about 2.4 discoveries before any trails or Weight', () => {
+  const map = generateWorld('density-1');
+  const profile = createExplorationCampaign(map.name, { random: randomFor(1, 'profile') });
+  // Sample the generated terrain evenly. The demo has unusually many landmarks.
+  const cells = map.cells.filter((cell) => !['ocean', 'lake'].includes(cell.water));
+  const expected = cells
+    .filter((_, i) => i % 12 === 0)
+    .map((cell) => explorationChoices(map, cell.key, profile).expectedDiscoveries);
+  const mean = expected.reduce((sum, n) => sum + n, 0) / expected.length;
+  assert.ok(Math.abs(mean - 2.4) < 0.05, String(mean));
+});
 
 test('one redraw respects the retained tier and no longer uses a removed landmark', () => {
   const map = world({ pointsOfInterest: [{ kind: 'abbey' }] });
@@ -70,7 +84,7 @@ test('one presence check, paired finds and animal support share the three slots'
     state.categoryChances.animal,
     plans.reduce((sum, p) => sum + p.chance * p.animalChance, 0),
   );
-  close(state.categoryChances.monster, 0.65);
+  close(state.categoryChances.monster, 0.7);
   for (const p of plans) {
     const n = [p.location, p.item, p.monster].filter(Boolean).length;
     assert.equal(p.animalChance, [1, 0.35, 0.15, 0][n]);
@@ -89,7 +103,7 @@ test('settlement guarantees, optional occupation and Weight affect the final vis
   const { categoryChances: rates, expectedDiscoveries } = explorationChoices(city, key, campaign);
   close(rates.people, 1);
   close(rates.animal, 0);
-  const extra = 0.9 * 0.7 * 0.82 * 0.98 * 0.6;
+  const extra = 0.9 * 0.7 * 0.82 * 0.98 * 0.5;
   close(rates.location, 0.9 * 0.3 + extra * 0.7);
   close(rates.item, 0.9 * 0.7 * 0.18 + extra * 0.3);
   close(rates.monster, 0.9 * 0.7 * 0.82 * 0.02);
@@ -113,11 +127,12 @@ test('settlement guarantees, optional occupation and Weight affect the final vis
   close(animalWeightChance(0.2, crowded.budget), 0.25);
 });
 
-test('a visit can end on one routine animal, with a cue and no additional Weight', () => {
+test('an explicit single-slot draw can still give a routine animal with a cue', () => {
   const deer = { ...campaign, animals: { ...campaign.animals, pool: [{ id: 'deer', chance: 1 }] } };
   let id = 0;
   const rolls = [0.99, 0.99, 0];
   const results = generateExplorationEncounters(world(), key, deer, {
+    count: 1,
     random: () => rolls.shift() ?? 0.99,
     nextId: () => String(++id),
   });
@@ -165,16 +180,16 @@ test('matching a new place to an item preserves the original source, tier and ID
   assert.equal(id, 2);
 });
 
-test('extra discoveries favour local landmarks, never duplicate a category or displace a creature', () => {
+test('the second discovery is guaranteed and the third favours landmarks without displacing creatures', () => {
   const finds = { location: 0.1, item: 0.18 };
-  for (const [extra, second, third] of [
-    [{ terrain: 'meadow' }, 0.4, 0.2],
-    [{ terrain: 'farmlands' }, 0.4, 0.2],
-    [{ terrain: 'mountains', road: { exits: 2 } }, 0.4, 0.2],
-    [{ terrain: 'wetlands' }, 0.65, 0.45],
-    [{ terrain: 'light forest' }, 0.65, 0.45],
-    [{ road: { exits: 2 }, pointsOfInterest: [{ kind: 'watchtower' }] }, 0.85, 0.6],
-    [{ pointOfLight: { type: 'village' } }, 0.85, 0.6],
+  for (const [extra, third] of [
+    [{ terrain: 'meadow' }, 0.35],
+    [{ terrain: 'farmlands' }, 0.35],
+    [{ terrain: 'mountains', road: { exits: 2 } }, 0.35],
+    [{ terrain: 'wetlands' }, 0.45],
+    [{ terrain: 'light forest' }, 0.45],
+    [{ road: { exits: 2 }, pointsOfInterest: [{ kind: 'watchtower' }] }, 0.5],
+    [{ pointOfLight: { type: 'village' } }, 0.5],
   ]) {
     const context = monsterContext(world(extra), key);
     const plans = additionalFinds(context, finds, { animal: true }, 0, 3);
@@ -182,20 +197,17 @@ test('extra discoveries favour local landmarks, never duplicate a category or di
     assert.ok(plans.every((p) => p.animal && !p.monster));
     close(
       chance((p) => p.location || p.item),
-      second,
+      1,
     );
     close(
       chance((p) => p.location && p.item),
-      second * third,
+      third,
     );
     close(
       chance((p) => p.location && !p.item),
-      second * (1 - third) * 0.7,
+      (1 - third) * 0.7,
     );
-    close(
-      chance((p) => !p.location && !p.item),
-      1 - second,
-    );
+    assert.ok(plans.every((p) => p.location || p.item));
     const two = additionalFinds(context, finds, { animal: true, monster: true }, 0, 3);
     assert.ok(two.every((p) => p.animal && p.monster && !(p.location && p.item)));
     close(two.find((p) => p.location).chance, third * 0.7);
@@ -204,9 +216,43 @@ test('extra discoveries favour local landmarks, never duplicate a category or di
     assert.ok(paired.every((p) => p.item));
     const depleted = additionalFinds(context, { ...finds, location: 0 }, {}, 1, 3);
     assert.ok(depleted.every((p) => !p.location));
-    close(depleted.find((p) => p.item).chance, second);
+    close(depleted.find((p) => p.item).chance, 1);
     assert.equal(additionalFinds(context, finds, { animal: true }, 1, 2).length, 1);
   }
+});
+
+test('an item cannot stand alone when the last local place has been used', () => {
+  const state = explorationChoices(world(), key, campaign);
+  const depleted = { location: 0, item: state.itemChance };
+  for (const count of [2, 3]) {
+    for (const available of [true, false]) {
+      const options = sceneOptions({ ...state, animals: { available } }, depleted, count, 0);
+      assert.ok(options.some((row) => row.item));
+      assert.ok(options.every((row) => row.monster || row.animalChance === 1));
+    }
+  }
+});
+
+test('an item replaces a lost second result if a monster uses the last animal activity', () => {
+  const map = world();
+  const deer = { ...campaign, animals: { ...campaign.animals, pool: [{ id: 'deer', chance: 1 }] } };
+  const { animals } = explorationChoices(map, key, deer);
+  const activities = [...animals.choices[0].details.activities, ...MONSTER_RULES.activities];
+  const used = new Set(activities.map(({ id }) => canonicalExplorationActivity(id)));
+  used.delete('travel-through-here');
+  const discoveries = [...used].map((activityId) => ({ key, q: 0, r: 0, activityId, weight: 0 }));
+  // Plan a monster and animal, then miss the optional third discovery.
+  const rolls = [0.35, 0, 0.99];
+  const results = generateExplorationEncounters(map, key, deer, {
+    discoveries,
+    random: () => rolls.shift() ?? 0,
+  });
+  assert.deepEqual(
+    results.map((row) => row.type),
+    ['monster', 'item'],
+  );
+  assert.equal(results[1].weight, 0);
+  assert.ok(results[1].placement);
 });
 
 test('one shared mundane allowance covers people, animals and finds even when local places run out', () => {
@@ -266,10 +312,10 @@ test('a visit starting with one animal can gain a connected place and item witho
   }
   assert.deepEqual(
     roll(0.9).map((r) => r.type),
-    ['animal'],
+    ['item', 'animal'],
   );
   assert.deepEqual(
-    roll(0.1).map((r) => r.type),
+    roll(0.5).map((r) => r.type),
     ['location', 'animal'],
   );
   const rows = roll(0);

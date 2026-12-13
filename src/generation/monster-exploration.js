@@ -272,15 +272,15 @@ export function monsterProbability(context, budget, occupied = false) {
   if (!context.canRollMonsters) return { baseline: 0, chance: 0 };
   let baseline = settlementChance[context.settlementType];
   if (!context.settlementType) {
-    baseline = 0.1 + 0.45 * context.wilderness;
+    baseline = 0.2 + 0.45 * context.wilderness;
     if (context.terrain === 'farmlands' || context.polDistance <= 1)
-      baseline = Math.min(baseline, 0.12);
-    if (context.roadDistance === 0) baseline = Math.min(baseline, 0.18);
+      baseline = Math.min(baseline, 0.18);
+    if (context.roadDistance === 0) baseline = Math.min(baseline, 0.25);
     // The strongest landmark sets a floor even on a road. Crossings alone
     // do not make a river more dangerous.
-    if (context.minorSite) baseline = Math.max(baseline, 0.35);
-    if (context.dangerousSite) baseline = Math.max(baseline, 0.65);
-    if (context.pois.includes('lair')) baseline = Math.max(baseline, 0.75);
+    if (context.minorSite) baseline = Math.max(baseline, 0.4);
+    if (context.dangerousSite) baseline = Math.max(baseline, 0.7);
+    if (context.pois.includes('lair')) baseline = Math.max(baseline, 0.8);
   }
   const presence = occupied && !context.settlementType ? Math.min(0.08, baseline * 0.25) : baseline;
   const chance = presence / (1 + 0.25 * Math.sqrt(budget.used / budget.cap));

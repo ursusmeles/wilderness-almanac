@@ -29,7 +29,7 @@ the party with `@`, and periods with `#`. Movement is logged automatically.
 ### Explore a hex
 
 Select the party and choose **Explore hex** or type `/explore` in the current
-Journal period. A search can reveal up to three discoveries. Movement alone
+Journal period. Each new search reveals two or three discoveries. Movement alone
 never rolls discoveries or advances time. Explore open water from a shore.
 
 Use the command again to find the original entry. Click its address to open the

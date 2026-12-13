@@ -31,16 +31,19 @@ judgment at the table.
 
 ## Independent controls
 
-Each row uses 500 fresh visits with one available slot and no accumulated Weight.
-The remaining probability in each row goes to animals.
+The audit draws 1,000 fresh single-slot controls per scene with no accumulated
+Weight. These isolate the first category. Across eight scenes, 3,739 draws
+returned people.
 
-| Scene | People target | 50% | 40% | 10% |
-| People observed | 50.4% | 39.1% | 10.5% |
-| Activity target | 65% | 30% | 5% |
-| Activity observed | 68.0% | 27.3% | 4.7% |
+| Measure           | Mundane | Distinctive | Exceptional |
+| ----------------- | ------- | ----------- | ----------- |
+| People target     | 50%     | 40%         | 10%         |
+| People observed   | 50.1%   | 39.6%       | 10.3%       |
+| Activity target   | 65%     | 30%         | 5%          |
+| Activity observed | 66.3%   | 28.8%       | 4.9%        |
 
-1,121 people results (66.7%) had a descriptor, including 99 with two.
-A map-specific role or descriptor appeared in 1,157 results (68.8%). This
+2,450 people results (65.5%) had a descriptor, including 233 with two.
+A map-specific role or descriptor appeared in 2,481 results (66.4%). This
 measure excludes goods and ordinary roles favoured by the name. It describes
 one profile with fresh history at each draw. Repeated visits reduce repetition
 and the available choices vary with geography.
@@ -73,64 +76,61 @@ terrain boosts, real water/cliff activity requirements and nonliving constructs.
 ## Shared-map results and interpretation
 
 Four campaigns walked the same fixture in both directions. The 192 visits
-produced **416 results**, averaging 2.17 per visit. There were 43 single
-results, 74 doubles and 75 triples. In 168 visits (87.5%), at least one
-result was distinctive, exceptional or a monster. No visit used more than
-one mundane slot, excluding monster activity. Categories overlap on a visit.
+produced **464 results**, averaging 2.42 per visit. There were 112 doubles
+and 80 triples. Every visit included a distinctive discovery, an exceptional
+discovery or a monster. No visit used more than one mundane slot, excluding
+monster activity. Categories overlap on a visit.
 
 | Category  | Visits | Share of visits | Results |
 | --------- | ------ | --------------- | ------- |
-| Animals   | 101    | 52.6%           | 101     |
-| Monsters  | 58     | 30.2%           | 58      |
-| People    | 50     | 26.0%           | 57      |
-| Locations | 112    | 58.3%           | 112     |
-| Items     | 88     | 45.8%           | 88      |
+| Animals   | 80     | 41.7%           | 80      |
+| Monsters  | 63     | 32.8%           | 63      |
+| People    | 69     | 35.9%           | 85      |
+| Locations | 139    | 72.4%           | 139     |
+| Items     | 97     | 50.5%           | 97      |
 
-Of 24 visits with just an animal, 17 gave a situational detail. The audit
-rejects a plain routine animal as the only result. Monster visits included
-nine signs and 27 close encounters. Three of the four visits with people
-and monsters linked them. Focused tests cover the 80% link threshold.
+Monster visits included 33 close encounters. One of the two visits with
+both people and monsters linked them. Focused tests cover the 80% link threshold.
 
-There were 66 visits with both a location and an item. A local discovery
-provided the setting for 44 items and 19 actors. The 88 finds included
-16 mundane, 65 distinctive and seven exceptional objects. Fifty-six had a
-compatible clue available and 16 linked to visible discoveries within two
+There were 68 visits with both a location and an item. A local discovery
+provided the setting for 41 items and 25 actors. The 97 finds included
+30 mundane and 67 distinctive objects. None rolled exceptional in these
+four walks. Sixty-eight had a compatible clue available and 18 linked to visible discoveries within two
 hexes. Tests cover reusing a place, placement constraints and keeping the
 identity behind signs secret.
 
-The 159 creature results comprised 28 signs, 64 sightings and 67 close
-encounters. Eighteen signs started trails, eight continued them and two
-pointed back to earlier creatures. Thirteen trails led to a reveal. Some
+The 143 creature results comprised 24 signs, 55 sightings and 64 close
+encounters. Sixteen signs started trails, four continued them and four
+pointed back to earlier creatures. Nine trails led to a reveal. Some
 routes skipped clues. A separate test checks the 70% roll at the endpoint.
 
-## Travel pacing
+## Travel pacing on generated maps
 
-A separate comparison replayed 32 fixed routes of 48 different land and
-river hexes across four map names. Keeping each route fixed lets different
-rolls accumulate Weight and influence later visits without changing the mix
-of terrain. This is a sample from the demo map. Settlement density, terrain
-and the order of discoveries will differ on other routes.
+A separate calibration used nine default generator-10 maps (`density-1` through
+`density-9`). Each route searched all eligible hexes once using the campaign
+roller and accumulated discoveries, trails and Weight. Routes alternated
+between nearest neighbour, centre out and shuffled order. The comparison
+kept routes, campaign profiles and independent per-visit random streams
+fixed across both sets of rules. Open water accounted for 906 excluded hexes.
 
-| Measure over 1,536 visits             | Initial pass only, previous mix | Combined travel rules |
-| ------------------------------------- | ------------------------------- | --------------------- |
-| Mean results per hex                  | 1.48                            | 2.23                  |
-| Visits with only an animal            | 498                             | 164                   |
-| At least one monster, including signs | 29.0%                           | 29.0%                 |
-| Close monster encounter               | 15.3%                           | 15.6%                 |
-| Item placed at a discovered location  | 75                              | 364                   |
+| Measure over 3,315 searches | One to three | Two to three |
+| --------------------------- | ------------ | ------------ |
+| Mean discoveries per hex    | 1.92         | 2.39         |
+| Exactly one discovery       | 1,068        | 0            |
+| Exactly two discoveries     | 1,430        | 2,026        |
+| Exactly three discoveries   | 817          | 1,289        |
+| Animals, including signs    | 60.39%       | 56.11%       |
+| Monsters, including signs   | 24.68%       | 30.14%       |
+| People                      | 15.75%       | 19.70%       |
+| Locations                   | 47.69%       | 71.01%       |
+| Items                       | 41.81%       | 59.37%       |
+| Both monsters and people    | 0.81%        | 1.09%        |
 
-The 3,426 results came from 286 singles, 610 doubles and 640 triples.
-There were 1,395 noteworthy visits (90.8%), slightly above the 85–90%
-target. At two hexes per day, 673 non-overlapping pairs were adjacent.
-Only four pairs had just one animal result on each visit, down from 66.
-The two-hex day is an interpretation of these routes, not a calendar rule.
-
-| Discovery               | Sample size | Mundane | Distinctive | Exceptional |
-| ----------------------- | ----------- | ------- | ----------- | ----------- |
-| Animals including signs | 800         | 22.6%   | 63.2%       | 14.1%       |
-| People                  | 467         | 48.2%   | 40.3%       | 11.6%       |
-| Locations               | 942         | 34.7%   | 55.9%       | 9.3%        |
-| Items                   | 771         | 31.4%   | 64.1%       | 4.5%        |
+Percentages measure the share of hexes with at least one result of that
+kind. The demo has more landmarks than an ordinary campaign. On generated
+maps the new rules averaged 2.33 discoveries on roads without settlements
+or POIs, 2.45 at POIs outside settlements and 2.63 in settlements.
+The map-wide mean is a tuning target. Individual journeys will vary.
 
 ### Limits
 

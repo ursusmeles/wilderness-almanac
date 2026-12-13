@@ -25,7 +25,7 @@ connected river, every terrain, a city/town/village, roads and remote wilderness
 It uses the normal Low poly renderer. It is separate from generator 10 and from
 the campaign library, editing, fog and persistence. The campaign Journals use the combined engine.
 
-Select land or river-bank hexes and use **Explore hex · up to 3 discoveries**.
+Select land or river-bank hexes and use **Explore hex · 2–3 discoveries**.
 Towns and cities guarantee people and can also contain locations, items
 and occasional monsters. Both exclude animals. Open water remains unavailable.
 Lake and sea shores have dedicated test shortcuts. Aquatic encounters belong

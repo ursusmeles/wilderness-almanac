@@ -114,12 +114,8 @@ test('the conversational demo starts inside its own root and can explore without
   assert.match(elements.get('pool-summary').textContent, /70 animals · 60 monster traits/);
   elements.get('explore').listeners.get('click')({});
   const count = elements.get('animal-results').children.length;
-  assert.ok(count >= 1 && count <= 3);
-  assert.ok(
-    elements
-      .get('discovery-summary')
-      .textContent.startsWith(count + (count === 1 ? ' discovery ·' : ' discoveries ·')),
-  );
+  assert.ok(count >= 2 && count <= 3);
+  assert.ok(elements.get('discovery-summary').textContent.startsWith(count + ' discoveries ·'));
   const select = elements.get('hex-select');
   select.value = '-3,2';
   select.listeners.get('change')({ target: select });

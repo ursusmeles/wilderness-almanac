@@ -40,7 +40,7 @@ test('GM preparation stays separate from movement, fog, and the first Party Jour
   assert.equal(visit(key).week, undefined);
   assert.equal(change(key, 'explore').ok, true);
   const batch = visit(key).discoveries;
-  assert.ok(batch.length >= 1 && batch.length <= 3);
+  assert.ok(batch.length >= 2 && batch.length <= 3);
   assert.equal(current().journal, undefined);
   assert.equal(current().hexEdits.cells[key]?.visited, undefined);
   session.fogOfWar(true);
@@ -117,12 +117,14 @@ test('campaign profiles and saved discoveries survive rename, scenery, transfer 
 });
 
 test('GM changes preserve notes, protect dependencies and leave unrelated discoveries in place', () => {
-  const { session, change, visit, current } = fixture();
+  const { session, change, visit, current } = fixture(41);
   const key = '-1,1';
   const edit = (action, fields) => change(key, action, fields);
   assert.ok(change('-1,0', 'explore').ok);
   assert.ok(edit('explore').ok);
   const [place, item, other] = visit(key).discoveries;
+  assert.equal(place.type, 'location');
+  assert.equal(item.type, 'item');
   assert.equal(item.settingId, place.id);
   for (const action of ['remove', 'regenerate'])
     assert.match(edit(action, { id: place.id }).error, /depends/);
@@ -151,7 +153,7 @@ test('GM changes preserve notes, protect dependencies and leave unrelated discov
 });
 
 test('imports reject bad discovery coordinates, orphaned links, duplicate IDs and invalid future paths', () => {
-  const { change, current } = fixture();
+  const { change, current } = fixture(41);
   for (const key of ['-1,0', '-1,1', '0,-1', '0,0']) assert.ok(change(key, 'explore').ok);
   const saved = current();
   assert.deepEqual(validateCampaign(saved).exploration, saved.exploration);

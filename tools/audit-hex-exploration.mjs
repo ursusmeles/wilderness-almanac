@@ -23,6 +23,7 @@ const campaign = createExplorationCampaign('Enchanted mycelium woods', {
 const controls = {},
   samples = [];
 // Single-slot controls check the first category before any other discoveries.
+const samplesPerScene = 1000;
 const peopleScenes = { roles: {}, actions: {}, described: 0, twoDetails: 0, thematic: 0 };
 const singleSlot = {
   total: 0,
@@ -49,7 +50,7 @@ for (const [label, key] of [
     itemCount = 0,
     monsters = 0,
     people = 0;
-  for (let i = 0; i < 500; i++) {
+  for (let i = 0; i < samplesPerScene; i++) {
     const [entry] = generateExplorationEncounters(world, key, campaign, { count: 1, random });
     singleSlot.total++;
     if (entry.type === 'item') {
@@ -79,25 +80,31 @@ for (const [label, key] of [
     monsters += entry.type === 'monster';
     if (i < 2) samples.push({ scene: label, text: entry.sentence });
   }
-  const observed = monsters / 500;
+  const observed = monsters / samplesPerScene;
+  const observedPeople = people / samplesPerScene;
+  const observedLocation = locations / samplesPerScene;
+  const observedItem = itemCount / samplesPerScene;
   assert.ok(Math.abs(observed - state.monsterChance) < 0.07, `${label}: type frequency drift`);
-  assert.ok(Math.abs(people / 500 - state.people.chance) < 0.07, label + ' people frequency drift');
+  assert.ok(
+    Math.abs(observedPeople - state.people.chance) < 0.07,
+    label + ' people frequency drift',
+  );
   const expectedLocation = (1 - state.people.chance) * state.locationChance;
   assert.ok(
-    Math.abs(locations / 500 - expectedLocation) < 0.07,
+    Math.abs(observedLocation - expectedLocation) < 0.07,
     label + ' location frequency drift',
   );
   const expectedItem = (1 - state.people.chance) * (1 - state.locationChance) * state.itemChance;
-  assert.ok(Math.abs(itemCount / 500 - expectedItem) < 0.07, label + ' item frequency drift');
+  assert.ok(Math.abs(observedItem - expectedItem) < 0.07, label + ' item frequency drift');
   controls[label] = {
     expectedItem,
-    observedItem: itemCount / 500,
+    observedItem,
     expectedLocation,
-    observedLocation: locations / 500,
+    observedLocation,
     expected: +state.monsterChance.toFixed(4),
     observed,
     expectedPeople: state.people.chance,
-    observedPeople: people / 500,
+    observedPeople,
   };
 }
 
@@ -235,8 +242,6 @@ const visits = {
   animal: 0,
   monster: 0,
   closeMonster: 0,
-  animalOnly: 0,
-  soloAnimalDetails: 0,
   placeAndItem: 0,
 };
 const scenes = {
@@ -273,7 +278,7 @@ for (let run = 0; run < 4; run++) {
     });
     const people = entries.filter((row) => row.type === 'people').length;
     const type = cell.pointOfLight?.type;
-    assert.ok(entries.length > 0 && entries.length <= 3);
+    assert.ok(entries.length >= 2 && entries.length <= 3);
     if (type) assert.ok(people >= (type === 'city' ? 2 : 1));
     visits.total++;
     visits.sizes[entries.length - 1]++;
@@ -295,11 +300,6 @@ for (let run = 0; run < 4; run++) {
       visits.closeMonster++;
     if (categories.includes('animal')) visits.animal++;
     if (categories.includes('item') && categories.includes('location')) visits.placeAndItem++;
-    if (entries.length === 1 && entries[0].type === 'animal') {
-      visits.animalOnly++;
-      assert.ok(!entries[0].incidental);
-      if (entries[0].detailId) visits.soloAnimalDetails++;
-    }
     population.people += people;
     if (people) {
       population.populated++;

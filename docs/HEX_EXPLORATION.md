@@ -43,7 +43,7 @@ validates records and links on local, JSON and account transfers.
 ## Combined exploration demo
 
 Run `npm run dev` and open `/demo/animals/`. This existing route now explores
-animals, monsters, people, locations and items, returning up to three discoveries per click.
+animals, monsters, people, locations and items, returning two or three discoveries per search.
 `npm run demo:exploration` exports `dist/hex-exploration-demo.html`, with scripts,
 styles, fonts and the renderer embedded. The legacy `demo:animals` command still
 works and exports the same combined page under its previous filename.
@@ -64,6 +64,7 @@ to present it. It scopes element lookup/readiness to its own root and avoids a
 viewport-height inspector. Host state remembers only name/theme, selected hex and
 threshold; discoveries and freshly drawn campaign vocabulary remain session-only.
 The portable build stores common animal and monster fields once per table.
+Its lazy map entry exports only the synchronous renderer used by this fixture.
 The inline preview has a 1 MB limit. It embeds the five rule sets, static shader strings and full license notices as compressed
 JSON and uses the browser's `DecompressionStream` before starting the demo and
 restoring the host controls. The inline demo exposes the licenses in a
@@ -87,7 +88,9 @@ Only verification injects repeatable streams. Each discovery gets
 its own `id` and `type`. The optional `nextId` function supplies IDs in draw
 order without consuming encounter randomness.
 
-`generateExplorationEncounters` treats `count` (1–3, default 3) as a limit.
+`generateExplorationEncounters` returns two or three discoveries by default.
+The explicit test limits of one and two return exactly that many when available.
+A redraw replaces just one discovery. Saved visits retain their existing results.
 Reserve settlement minimums, resolve a trail if it fits, then roll people.
 `exploration-probabilities.js` combines the location, item and monster chances
 for the remaining space. At most one of each can appear. A successful trail
@@ -101,30 +104,33 @@ updating shared Weight and activity exclusions for any new monster.
 once, including signs, across all people counts and both passes.
 `expectedDiscoveries` counts each expected people group separately and
 adds the probabilities of the other four categories. The categories overlap. `monsterChance` is the first-slot probability and
-`locationChance` and `itemChance` are inputs to the shared draw. Near exhaustion
-a monster can consume the last eligible animal activity. The demo shows the
+`locationChance` and `itemChance` are inputs to the shared draw. On repeated
+demo visits a monster can consume the last eligible animal activity. If that
+would leave only the monster, an item fills the second slot. The demo shows the
 trail step in place of ordinary estimates when following a clue.
 
 ## Density and discovery tiers
 
-Each hex represents several hours of travel. Across the demo map, the target
-is about 2.2 discoveries per visit, with something noteworthy in 85–90% of
-visits. Journeys differ by route and history. No visit depends on a day
-counter, a previous day's luck or an unseen roll in another hex.
+Each hex represents several hours of travel. The target on generated maps
+is about 2.4 discoveries per search, or roughly 60% doubles and 40% triples.
+The route, terrain and past discoveries affect the mix. There is no daily quota.
 
-After the first pass, `additionalFinds` can add a missing location or item.
-A settlement or POI takes priority over a road or field. If both categories
-are available, prefer a location 70/30. The third check applies after adding
-a second result or when the first pass already gave two. Stop on a miss,
-at the requested limit, or when neither category fits. These checks do not
-increase the number of people or creatures. Draw contents after deciding
-the final mix so an extra place can host an actor or find on the same visit.
+The first pass decides who is present and may already fill all three slots.
+If only one discovery was drawn, `additionalFinds` always adds a missing
+location or item. When both fit, a single addition favours a location 70/30.
+If local places have run out, the first pass pairs a lone item with an
+eligible creature. After two discoveries, a spare slot can take another
+missing find at the following rates. Settlements and POIs take precedence.
 
-| Hex                             | Add a second result | Add a third result |
-| ------------------------------- | ------------------- | ------------------ |
-| Road, meadow or farmland        | 40%                 | 20%                |
-| Other countryside               | 65%                 | 45%                |
-| POL or POI, including crossings | 85%                 | 60%                |
+| Hex                             | Add a third result if eligible |
+| ------------------------------- | ------------------------------ |
+| Road, meadow or farmland        | 35%                            |
+| Other countryside               | 45%                            |
+| POL or POI, including crossings | 50%                            |
+
+These conditional rates exclude first-pass triples and visits with both
+finds already filled. Choose the content after planning the whole visit
+so a place can host an actor or an item from the same search.
 
 | Discovery        | Mundane | Distinctive | Exceptional |
 | ---------------- | ------- | ----------- | ----------- |
@@ -143,9 +149,8 @@ habitat-based chance and count as exceptional. Animal clues and trail
 reveals count as distinctive. A trail never exposes a hidden creature's
 identity in the interface.
 
-With the normal limit of three, a visit ending in one result has an 80%
-mundane allowance before animal eligibility and trails. This leaves quieter
-stretches between richer visits. Among multiple results, use 55% for people
+Every new search therefore has at least one noteworthy discovery.
+Among multiple results, use 55% for people
 to compensate for competition between groups, 35% for locations, 30% for
 items and 27% for animals before checking for signs and mythical species. For categories with a prior
 exceptional roll, divide by the non-exceptional share. Allocate disjoint
@@ -167,22 +172,22 @@ leaves a building potentially abandoned.
 
 | Source                   | On site      | One step away |
 | ------------------------ | ------------ | ------------- |
-| City                     | At least two | 35%           |
-| Town                     | At least one | 25%           |
-| Village                  | At least one | 18%           |
-| Ferry                    | 80%          | 10%           |
-| Encampment               | 70%          | 15%           |
-| Abbey                    | 65%          | 12%           |
-| Stronghold               | 55%          | 12%           |
-| Farmland                 | 45%          | 10%           |
-| Mine                     | 40%          | 8%            |
-| Watchtower or lighthouse | 35%          | 8%            |
-| Mystic site              | 15%          | 5%            |
+| City                     | At least two | 45%           |
+| Town                     | At least one | 35%           |
+| Village                  | At least one | 28%           |
+| Ferry                    | 90%          | 20%           |
+| Encampment               | 80%          | 25%           |
+| Abbey                    | 75%          | 22%           |
+| Stronghold               | 65%          | 22%           |
+| Farmland                 | 55%          | 20%           |
+| Mine                     | 50%          | 18%           |
+| Watchtower or lighthouse | 45%          | 18%           |
+| Mystic site              | 25%          | 12%           |
 
 Roads add **12 percentage points** once on the selected hex. The bonus
 applies only when that hex has no settlement, POI or crossing. A road alone
-gives 12%, a road on farmland gives 57%, and a road one step from a village
-gives 30%. Neighbouring roads have no effect. Apply occupancy penalties after
+gives 12%, a road on farmland gives 67%, and a road one step from a village
+gives 40%. Neighbouring roads have no effect. Apply occupancy penalties after
 the bonus.
 
 A mine is the mine variant of a dungeon. A ferry is a river crossing.
@@ -354,8 +359,8 @@ and no trail, two people are guaranteed. An extra group uses the third slot
 10% of the time. Per visit this leaves a 27% chance of a location
 (`0.9 × 0.30`), 11.34% of an item (`0.9 × 0.70 × 0.18`) and about 1.03%
 of a monster (`0.9 × 0.70 × 0.82 × 0.02`) before Weight. If the third slot
-remains empty, the second pass has a 60% chance to add a place or item.
-The resulting visit chances are 48.26% for locations, 20.45% for items
+remains empty, the second pass has a 50% chance to add a place or item.
+The resulting visit chances are 44.72% for locations, 18.93% for items
 and 1.03% for monsters.
 
 - `item-exploration.js` chooses mundane, distinctive and exceptional finds
@@ -448,12 +453,12 @@ sighting counts as one presence. The rates below precede Weight.
 | Selected hex                             | Monster chance or adjustment |
 | ---------------------------------------- | ---------------------------- |
 | Village / town / city                    | 5% / 3% / 2%                 |
-| Other land or river bank                 | 10% + 45% × wilderness       |
-| Farmland or within one hex of a POL      | Cap at 12%                   |
-| Road                                     | Cap at 18%                   |
-| Mine, watchtower, stronghold, abbey      | Raise to at least 35%        |
-| Ruins, mystic site, battlefield, dungeon | Raise to at least 65%        |
-| Lair                                     | Raise to at least 75%        |
+| Other land or river bank                 | 20% + 45% × wilderness       |
+| Farmland or within one hex of a POL      | Cap at 18%                   |
+| Road                                     | Cap at 25%                   |
+| Mine, watchtower, stronghold, abbey      | Raise to at least 40%        |
+| Ruins, mystic site, battlefield, dungeon | Raise to at least 70%        |
+| Lair                                     | Raise to at least 80%        |
 
 Settlements use their own rate. Elsewhere apply the stricter cap, then
 the highest local landmark floor, then the people reduction. A watchtower

@@ -534,12 +534,12 @@ test('type probabilities honor wilderness, POL, farmland, roads, and on-hex POI 
     const context = monsterContext(world, '0,0');
     return monsterProbability(context, animalWeightBudget(context, [], 0.6)).baseline;
   };
-  assert.equal(chance(bare('mountains')), 0.55);
-  assert.equal(chance(bare('dense forest')), 0.55);
+  assert.equal(chance(bare('mountains')), 0.65);
+  assert.equal(chance(bare('dense forest')), 0.65);
   for (const [type, rate] of Object.entries({ village: 0.05, town: 0.03, city: 0.02 }))
     assert.equal(chance(bare('meadow', { pointOfLight: { type } })), rate);
-  assert.equal(chance(bare('farmlands')), 0.12);
-  assert.equal(chance(bare('dense forest', { road: { exits: 1 } })), 0.18);
+  assert.equal(chance(bare('farmlands')), 0.18);
+  assert.equal(chance(bare('dense forest', { road: { exits: 1 } })), 0.25);
   const adjacent = bare('meadow');
   adjacent.cells.push({
     q: 1,
@@ -548,20 +548,20 @@ test('type probabilities honor wilderness, POL, farmland, roads, and on-hex POI 
     terrain: 'meadow',
     pointOfLight: { id: 'town', type: 'town' },
   });
-  assert.equal(chance(adjacent), 0.12);
+  assert.equal(chance(adjacent), 0.18);
   const ordinary = chance(bare());
   for (const kind of ['ruins', 'mystic', 'battlefield', 'dungeon'])
-    assert.equal(chance(bare('meadow', { pointsOfInterest: [{ kind }] })), 0.65);
+    assert.equal(chance(bare('meadow', { pointsOfInterest: [{ kind }] })), 0.7);
   for (const variant of ['nest', 'cave'])
-    assert.equal(chance(bare('meadow', { pointsOfInterest: [{ kind: 'lair', variant }] })), 0.75);
+    assert.equal(chance(bare('meadow', { pointsOfInterest: [{ kind: 'lair', variant }] })), 0.8);
   for (const poi of [
     { kind: 'abbey' },
     { kind: 'watchtower' },
     { kind: 'stronghold' },
     { kind: 'dungeon', variant: 'mine' },
   ]) {
-    assert.equal(chance(bare('meadow', { pointsOfInterest: [poi], road: { exits: 1 } })), 0.35);
-    assert.equal(chance(bare('mountains', { pointsOfInterest: [poi] })), 0.55);
+    assert.equal(chance(bare('meadow', { pointsOfInterest: [poi], road: { exits: 1 } })), 0.4);
+    assert.equal(chance(bare('mountains', { pointsOfInterest: [poi] })), 0.65);
   }
   assert.equal(
     chance(bare('river', { water: 'river', crossing: { kind: 'bridge' } })),
@@ -880,7 +880,7 @@ test('mixed repeat exploration shares Weight, preserves bans, and stops at exhau
       assert.deepEqual(result, []);
       break;
     }
-    assert.ok(result.length > 0 && result.length <= 3);
+    assert.ok(result.length >= 2 && result.length <= 3);
     for (const entry of result) {
       assert.ok(
         Math.abs(entry.budgetBefore.used - history.reduce((sum, row) => sum + row.weight, 0)) <
@@ -913,7 +913,7 @@ test('towns and cities reserve people slots, shores stay physical and animal mix
     const results = generateExplorationEncounters(world, key, profile, {
       random: randomFor(key, 'roll'),
     });
-    assert.ok(results.length <= 3);
+    assert.ok(results.length >= 2 && results.length <= 3);
     assert.ok(results.filter((row) => row.type === 'people').length >= (key === '-3,2' ? 2 : 1));
     assert.ok(results.every((row) => ['people', 'monster', 'location', 'item'].includes(row.type)));
   }
@@ -1219,7 +1219,7 @@ test('one-step trails can go cold, skipped clues expire and no trail can add a f
   const miss = roll(1, [sign], () => 0.7, 3);
   assert.deepEqual(
     miss.map((row) => row.type),
-    ['animal'],
+    ['location', 'animal'],
   );
   assert.ok(miss.every((entry) => entry.entityId !== sign.entityId));
   assert.equal(nextTrailKey(sign, [sign, ...miss]), null);
@@ -1353,18 +1353,18 @@ test('people use the strongest approved source, never spill from a road and stop
   const source = world.cells[0];
   const poi = (kind, variant) => ({ pointsOfInterest: [{ kind, variant }] });
   for (const [properties, here, adjacent] of [
-    [{ pointOfLight: { type: 'city' } }, 1, 0.35],
-    [{ pointOfLight: { type: 'town' } }, 1, 0.25],
-    [{ pointOfLight: { type: 'village' } }, 1, 0.18],
-    [poi('abbey'), 0.65, 0.12],
-    [poi('stronghold'), 0.55, 0.12],
-    [poi('watchtower', 'lighthouse'), 0.35, 0.08],
-    [poi('watchtower'), 0.35, 0.08],
-    [poi('encampment'), 0.7, 0.15],
-    [{ terrain: 'river', water: 'river', crossing: { kind: 'ferry' } }, 0.8, 0.1],
-    [poi('dungeon', 'mine'), 0.4, 0.08],
-    [poi('mystic', 'portal'), 0.15, 0.05],
-    [{ terrain: 'farmlands' }, 0.45, 0.1],
+    [{ pointOfLight: { type: 'city' } }, 1, 0.45],
+    [{ pointOfLight: { type: 'town' } }, 1, 0.35],
+    [{ pointOfLight: { type: 'village' } }, 1, 0.28],
+    [poi('abbey'), 0.75, 0.22],
+    [poi('stronghold'), 0.65, 0.22],
+    [poi('watchtower', 'lighthouse'), 0.45, 0.18],
+    [poi('watchtower'), 0.45, 0.18],
+    [poi('encampment'), 0.8, 0.25],
+    [{ terrain: 'river', water: 'river', crossing: { kind: 'ferry' } }, 0.9, 0.2],
+    [poi('dungeon', 'mine'), 0.5, 0.18],
+    [poi('mystic', 'portal'), 0.25, 0.12],
+    [{ terrain: 'farmlands' }, 0.55, 0.2],
     [{ road: { exits: 1 } }, 0.12, 0],
     ...['lair', 'battlefield', 'dungeon', 'ruins'].map((kind) => [poi(kind), 0, 0]),
     [{ terrain: 'river', water: 'river', crossing: { kind: 'bridge' } }, 0, 0],
@@ -1378,8 +1378,8 @@ test('people use the strongest approved source, never spill from a road and stop
   }
   world.cells[0] = { ...source, terrain: 'farmlands', ...poi('abbey'), road: { exits: 1 } };
   world.cells[1].pointOfLight = { type: 'city' };
-  assert.equal(chance(0), 0.65);
-  assert.equal(chance(0, [{ ...source, type: 'monster' }]), 0.65 * 0.25);
+  assert.equal(chance(0), 0.75);
+  assert.equal(chance(0, [{ ...source, type: 'monster' }]), 0.75 * 0.25);
   world.cells[0].terrain = 'open water';
   assert.equal(chance(0), 0);
 });
@@ -1392,22 +1392,22 @@ test('roads add twelve points once on ordinary hexes, before the occupancy penal
   here.road = { exits: 7 };
   assert.equal(chance(), 0.12);
   nearby.pointOfLight = { type: 'village' };
-  assert.equal(chance(), 0.3);
+  assert.equal(chance(), 0.4);
   nearby.pointOfLight = { type: 'city' };
-  assert.equal(chance(), 0.47);
-  here.terrain = 'farmlands';
   assert.equal(chance(), 0.57);
-  assert.equal(chance([{ ...here, type: 'monster' }]), 0.57 * 0.25);
+  here.terrain = 'farmlands';
+  assert.equal(chance(), 0.67);
+  assert.equal(chance([{ ...here, type: 'monster' }]), 0.67 * 0.25);
   here.pointsOfInterest = [{ kind: 'ruins' }];
-  assert.equal(chance(), 0.45);
+  assert.equal(chance(), 0.55);
   here.pointsOfInterest = [{ kind: 'encampment' }];
-  assert.equal(chance(), 0.7);
+  assert.equal(chance(), 0.8);
   here.pointsOfInterest = [];
   here.terrain = here.water = 'river';
   here.crossing = { kind: 'bridge' };
-  assert.equal(chance(), 0.35);
+  assert.equal(chance(), 0.45);
   here.crossing = { kind: 'ferry' };
-  assert.equal(chance(), 0.8);
+  assert.equal(chance(), 0.9);
   delete here.crossing;
   delete here.water;
   here.terrain = 'meadow';
@@ -1425,7 +1425,7 @@ test('settlements guarantee people every batch, with rare extras and real activi
     for (const result of [first, repeated]) {
       const people = result.filter((row) => row.type === 'people');
       assert.equal(people.length, minimum);
-      assert.equal(result.length, minimum);
+      assert.equal(result.length, 2);
       assert.ok(people.every((row) => row.activityId && row.personId && !row.countsTowardWeight));
     }
     assert.equal(roll(0, [], () => 0, 3).filter((row) => row.type === 'people').length, 3);
@@ -1447,8 +1447,8 @@ test('settlements guarantee people every batch, with rare extras and real activi
   world.cells[0].pointOfLight = null;
   world.cells[0].pointsOfInterest = [{ kind: 'stronghold' }];
   assert.ok(roll(0, [], () => 0.99, 3).every((row) => row.type !== 'people'));
-  assert.equal(roll(0, [], () => 0.549)[0].type, 'people');
-  assert.notEqual(roll(0, [], () => 0.55)[0].type, 'people');
+  assert.equal(roll(0, [], () => 0.649)[0].type, 'people');
+  assert.notEqual(roll(0, [], () => 0.65)[0].type, 'people');
 });
 
 test('mixed rolls suppress monsters, link real discoveries and preserve a city trail slot', () => {
@@ -1474,11 +1474,11 @@ test('mixed rolls suppress monsters, link real discoveries and preserve a city t
     ['people', 'people', 'item'],
   );
   assert.deepEqual(
-    city(0.5).map((row) => row.type),
+    city(0.499).map((row) => row.type),
     ['people', 'people', 'item'],
   );
   assert.deepEqual(
-    city(0.7).map((row) => row.type),
+    city(0.5).map((row) => row.type),
     ['people', 'people'],
   );
   assert.deepEqual(

@@ -255,7 +255,7 @@ function render() {
   get('availability-note').textContent = state.reason ?? '';
   get('explore').disabled = !state.available;
   get('explore').textContent = state.available
-    ? 'Explore hex · up to 3 discoveries'
+    ? 'Explore hex · 2–3 discoveries'
     : state.exhausted
       ? 'Hex exhausted'
       : 'Exploration unavailable';

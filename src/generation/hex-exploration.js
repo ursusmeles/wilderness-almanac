@@ -215,6 +215,11 @@ export function generateExplorationEncounters(
         drawVisitAnimal(animalState.animals, random, nextId, tiers.animalMundaneChance),
         animalState,
       );
+    else if (results.length === 1) {
+      // On a repeat visit the monster can take the last animal activity.
+      // A lone monster leaves the item slot and mundane allowance free.
+      results.push(reserveSlot('item', context, animalState.budget, nextId));
+    }
   }
 
   function addCreature(entry, choices) {
