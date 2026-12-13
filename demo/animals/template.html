@@ -1,0 +1,230 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="robots" content="noindex,nofollow" />
+    <meta name="theme-color" content="#17282e" />
+    <title>Hex exploration demo · Wilderness Almanac</title>
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <link rel="stylesheet" href="/src/ui/animal-demo.css" />
+  </head>
+  <body>
+    <main>
+      <header class="demo-header">
+        <div>
+          <p class="eyebrow">Wilderness Almanac <span>Test map</span></p>
+          <h1>Animals, monsters, people, locations and items</h1>
+          <p class="intro">
+            Roll up to three discoveries per exploration. Follow a trail for up to two hexes or go
+            your own way.
+          </p>
+        </div>
+        <form id="pool-form">
+          <label
+            >Map name
+            <input id="map-name" value="Flooded mire" maxlength="128" required list="map-names" />
+          </label>
+          <datalist id="map-names">
+            <option value="Flooded mire"></option>
+            <option value="Frozen crags"></option>
+            <option value="Forgotten woods"></option>
+            <option value="Golden kingdom"></option>
+            <option value="The Shattered Marches"></option>
+            <option value="The Hallowed Crownlands"></option>
+            <option value="The Moonlit Crossroads"></option>
+            <option value="Enchanted mycelium woods"></option>
+            <option value="Haunted graves"></option>
+          </datalist>
+          <label
+            >Monster theme
+            <select id="monster-theme">
+              <option value="auto">Automatic</option>
+              <option value="animal likeness">Animal likeness</option>
+              <option value="fungal">Fungal</option>
+              <option value="fey">Fey</option>
+              <option value="classical">Classical</option>
+              <option value="undead">Undead</option>
+              <option value="elemental">Elemental</option>
+              <option value="none">None</option>
+            </select>
+          </label>
+          <button type="submit">New encounter pools</button>
+        </form>
+      </header>
+      <div class="demo-layout">
+        <section class="map-panel" aria-label="Exploration test map">
+          <div class="map-heading">
+            <div>
+              <h2 id="map-title">Flooded mire</h2>
+              <p id="pool-summary"></p>
+            </div>
+            <p id="discovery-summary">No discoveries yet</p>
+          </div>
+          <div id="animal-map">
+            <p id="hp-loading">
+              JavaScript has not started in this file preview. Download the demo and open the saved
+              file in Chrome or Firefox.
+            </p>
+          </div>
+          <nav id="test-targets" aria-label="Jump to a test habitat"></nav>
+          <p class="map-caption">
+            61 hexes · every terrain · three settlements · 16 landmark variants · remote wilderness
+          </p>
+        </section>
+        <aside class="inspector" aria-label="Selected hex and discoveries">
+          <label class="hex-picker"
+            >Selected hex
+            <select id="hex-select"></select
+          ></label>
+          <h2 id="hex-title"></h2>
+          <div class="budget" id="weight-budget">
+            <span>Nearby Weight</span><strong id="weight-value"></strong>
+          </div>
+          <button id="explore" class="primary" type="button">
+            Explore hex · up to 3 discoveries
+          </button>
+          <p id="availability-note" class="hint" hidden></p>
+          <div class="result-heading">
+            <h3>Discoveries</h3>
+            <span id="hex-roll-count"></span>
+          </div>
+          <p id="empty-results" class="hint">
+            Explore this hex to discover animals, monsters, people, locations and items.
+          </p>
+          <ol
+            id="animal-results"
+            class="results"
+            aria-live="polite"
+            aria-relevant="additions text"
+          ></ol>
+          <details id="environment-settings">
+            <summary id="environment-heading">Environment and Weight settings</summary>
+            <dl id="hex-context" class="context-grid"></dl>
+            <label class="threshold-control"
+              >Base Weight threshold
+              <input
+                id="weight-threshold"
+                type="number"
+                min="0.01"
+                max="10"
+                step="0.01"
+                value="0.6"
+                required
+              />
+            </label>
+            <p class="hint">
+              Soft cap within two hexes. Animals and monsters share the same nearby Weight. Raise
+              this value to test larger monster groups.
+            </p>
+          </details>
+          <details id="previous-rolls">
+            <summary>Earlier rolls in this hex</summary>
+            <div id="previous-results"></div>
+          </details>
+          <details>
+            <summary>What influences the next roll?</summary>
+            <p class="hint">
+              A sign gives you a clue. A sighting gives you time to decide whether to approach. An
+              encounter puts you close enough to act. None of these forces a fight.
+            </p>
+            <p class="hint">
+              Follow selects the next hex. Explore it to continue the trail. At the end you have a
+              70% chance to find the creature if it still fits the hex. Each clue or reveal takes
+              one discovery slot. The creature adds Weight only once.
+            </p>
+            <p class="hint">
+              Every species is available. Map names and signature fauna set campaign preferences.
+              Terrain, neighbouring habitats, settlements, roads, water, wilderness and nearby
+              Weight adjust the roll. A lone animal going about its day can reveal a route, shelter
+              or a warning. A visit can yield one animal group and one monster group at most. The
+              estimates include signs. A monster can use the last activity available to an animal in
+              a well-explored hex.
+            </p>
+            <p class="hint">
+              Among animal rolls, domestic animals keep 75% on farmlands/in villages and 50% on
+              roads/within one hex of a POL. Animal mythical rarity keeps its existing balance.
+            </p>
+            <p class="hint">
+              A hex covers several hours of travel. Look for large herds, predators, unusual
+              markings and signs that an animal has crossed your path. Ordinary behaviour can still
+              make a distinctive discovery.
+            </p>
+            <p class="hint">
+              Open water cannot be explored; aquatic animals are observed from adjacent shores. A
+              hex never repeats an animal or activity. Traits on singles and pairs cannot repeat
+              within one hex. A species normally has at most 25% chance; fewer than four fresh
+              choices require a higher cap.
+            </p>
+            <p class="hint">
+              Villages and towns guarantee one people roll and cities guarantee two. People can also
+              appear within one hex of settlements, farmland, abbeys, watchtowers, strongholds,
+              mines, encampments, ferries or mystic sites. Roads add 12 percentage points only on
+              hexes without a settlement, landmark or crossing. Each person or group takes one slot
+              and adds no Weight. The map name favours local professions, titles, trade goods and
+              clothing.
+            </p>
+            <p class="hint">
+              A location can take one free slot after trails and people. Look for rooms at landmarks
+              and smaller discoveries in the surrounding terrain. Low ground, uplands, cliffs and
+              mountain summits offer different finds. A place can become the setting of another
+              discovery, even on a return visit. Locations add no Weight.
+            </p>
+            <p class="hint">
+              Spare slots can reveal a place or an item, especially at settlements and landmarks.
+              These finds add no Weight. Look for objects at new places or on return visits. Open a
+              related discovery to compare clues from up to two hexes away.
+            </p>
+            <p class="hint">
+              A visit can have at most one mundane animal, group of people, location or item in
+              total. Monsters always count as noteworthy, even when travelling or resting.
+            </p>
+            <p class="hint">
+              Wilderness and dangerous sites favour monsters. People make monsters less likely. When
+              both appear, they usually share a connection.
+            </p>
+            <p class="hint">
+              Monster traits and activities never repeat in a hex. Traits become less likely within
+              two hexes. A nearby smaller group may share both traits with a larger group, with an
+              explicit connection hint. Fey and fungal traits belong to the primary pool. Settled
+              areas and roads exclude resident activities.
+            </p>
+            <p class="hint">
+              Everyday actions like travelling can recur in neighbouring hexes. Distinctive animal
+              and monster actions become less likely within two hexes. When all three fit, monster
+              activities start at 60% mundane, 30% distinctive and 10% exceptional. At a landmark,
+              about 40% of monster activities involve the site. The forest guardian starts at 15% in
+              fully wild dense forest. Only villages, towns and cities are POLs. Towers are POIs.
+            </p>
+            <p class="hint">
+              Each campaign prefers one monster theme, or none. Automatic uses the map name where
+              possible, otherwise chooses a theme randomly. New encounter pools applies your choice.
+            </p>
+            <p class="hint">
+              Elemental traits strongly favour their terrain: wind on mountains and cliffs, water
+              beside lakes, rivers and sea, earth on wetlands, light forests and farmland, fire on
+              meadows. Some creatures carry traces of forgotten alchemy or ancient makers.
+            </p>
+            <p class="hint">Leading species, conditional on the next discovery being an animal:</p>
+            <ol id="animal-chances" class="chances"></ol>
+          </details>
+          <details>
+            <summary id="pool-heading">Available fauna</summary>
+            <p id="pool-species" class="hint"></p>
+          </details>
+          <details>
+            <summary>Campaign monster vocabulary · 60 traits</summary>
+            <p id="monster-pool" class="hint"></p>
+          </details>
+          <button id="clear-discoveries" class="quiet" type="button">Clear discoveries</button>
+          <p class="session-note">
+            Test session only. Reloading chooses new encounter pools. Clear discoveries to reset
+            exhausted hexes. Production campaigns are unaffected.
+          </p>
+          <p id="demo-status" role="status"></p>
+        </aside>
+      </div>
+    </main>
+    <script type="module" src="/src/ui/animal-demo.js"></script>
+  </body>
+</html>

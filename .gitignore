@@ -1,5 +1,6 @@
 node_modules/
 dist/
+demo/animals/index.html
 coverage/
 .DS_Store
 .env
@@ -10,6 +11,8 @@ coverage/
 playwright-report/
 test-results/
 data/
+!src/data/
+!src/data/animal-rules.json
 *.sqlite
 *.sqlite-*
 *.db

@@ -5,6 +5,7 @@ import { campaignWorld, campaignDressing } from '../generation/campaign-world.js
 import { validatePartyToken } from './party-token.js';
 import { TIMES_OF_DAY } from './time-of-day.js';
 import { validateJournal } from './party-journal.js';
+import { validateExploration } from './exploration-records.js';
 import { MAP_ART_STYLES, mapArtStyle } from './map-art-style.js';
 
 export const MAX_CAMPAIGN_BYTES = 16 * 1024 * 1024;
@@ -65,6 +66,15 @@ export function validateCampaign(value) {
     ...(journal?.length ? { journal } : {}),
     ...(value.journalSequence !== undefined ? { journalSequence: value.journalSequence } : {}),
   };
+  if (value.exploration !== undefined)
+    campaign.exploration = validateExploration(value.exploration, campaign);
+  const logged = new Set();
+  for (const entry of journal ?? []) {
+    if (entry.kind !== 'explore') continue;
+    if (logged.has(entry.key) || !campaign.exploration?.hexes[entry.key]?.week)
+      throw new Error('The party journal contains an invalid exploration reference.');
+    logged.add(entry.key);
+  }
   if (campaign.seed === 'heliotest') {
     const keys = [
       campaign.partyToken?.key,
@@ -140,6 +150,7 @@ export function replaceCampaignMap(campaign, world, previousWorldName) {
   const nameEdited = campaign.nameEdited ?? campaign.name !== previousWorldName;
   const {
     hexEdits: _previousEdits,
+    exploration: _previousExploration,
     partyToken: _previousParty,
     journal: _previousJournal,
     journalSequence: _previousJournalSequence,
@@ -161,7 +172,7 @@ export function exportCampaign(campaign, date = new Date()) {
   const source = JSON.stringify(
     {
       format: 'wilderness-almanac-campaign',
-      version: campaign.journal?.length ? 3 : 2,
+      version: campaign.exploration ? 4 : campaign.journal?.length ? 3 : 2,
       exportedAt: date.toISOString(),
       campaign: validateCampaign(campaign),
     },
@@ -189,7 +200,7 @@ export function importCampaign(source) {
   if (
     typeof data?.format !== 'string' ||
     !/^[a-z][a-z0-9-]{0,63}-campaign$/.test(data.format) ||
-    ![1, 2, 3].includes(data.version)
+    ![1, 2, 3, 4].includes(data.version)
   )
     throw new Error('Choose a supported Wilderness Almanac campaign export.');
   const campaign = validateCampaign(data.campaign);

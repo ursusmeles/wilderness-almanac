@@ -23,6 +23,7 @@ import { createPanels } from './ui/panels.js';
 import { createHexInspector } from './ui/hex-inspector.js';
 import { createPartyInspector } from './ui/party-inspector.js';
 import { createPartyJournal } from './ui/party-journal.js';
+import { createHexJournal } from './ui/hex-journal.js';
 import { createBatchInspector } from './ui/batch-inspector.js';
 import { createMapAction } from './ui/map-action.js';
 import { loadThumbnails, saveThumbnails } from './ui/thumbnail-cache.js';
@@ -350,12 +351,8 @@ function handleAction(result) {
     return false;
   }
   if (result.scope === 'journal') {
-    partyJournal?.update({
-      ...session.snapshot(),
-      visibleWorld: displayView.world,
-      visibleLayout: displayView.layout,
-    });
-    if (session.snapshot().partySelected) updateInspector();
+    syncJournals(session.snapshot());
+    updateInspector();
   } else if (result.scope === 'appearance') {
     viewLayoutSource = undefined;
     syncTimeOfDay();
@@ -564,11 +561,16 @@ function syncSelection() {
   partyInspectorHost.hidden = !state.partySelected;
   panels.setMultiEdit(state.multiEdit);
   panels.setInspectorMode(state.partySelected ? 'party' : 'hex');
-  partyJournal?.update({
+  syncJournals(state);
+}
+function syncJournals(state) {
+  const view = {
     ...state,
     visibleWorld: displayView.world,
     visibleLayout: displayView.layout,
-  });
+  };
+  partyJournal?.update(view);
+  hexJournal.update(view);
 }
 function toggleMultiEdit() {
   const change = () => {
@@ -657,6 +659,25 @@ const partyJournalHost = document.createElement('div');
 partyInspectorHost.className = 'hp-party-metadata';
 partyJournalHost.className = 'hp-party-journal';
 panels.party.append(partyInspectorHost, partyJournalHost);
+function showJournalHex(key, reveal = true) {
+  if (!cellsByKey.has(key) || mapAction.isBusy()) return;
+  renderer.select(key);
+  const state = session.snapshot();
+  if (!state.partySelected && !state.multiEdit && state.selected === key) {
+    renderer.focus(key);
+    if (reveal) panels.openJournal();
+  }
+}
+const hexJournal = createHexJournal(panels.tracker, {
+  getTimeIncrement: () => campaignTimeIncrement,
+  isBusy: mapAction.isBusy,
+  onNavigate: showJournalHex,
+  onAction(request) {
+    const result = request.action === 'undo' ? session.undo() : session.hexJournal(request);
+    if (result.ok) handleAction(result);
+    return result;
+  },
+});
 partyJournal = createPartyJournal(partyJournalHost, {
   getTimeIncrement: () => campaignTimeIncrement,
   isBusy: mapAction.isBusy,
@@ -676,17 +697,18 @@ partyJournal = createPartyJournal(partyJournalHost, {
     return result;
   },
   onEntryAction(action, id) {
-    const result = action === 'delete' ? session.deleteJournal(id) : session.regenerateJournal(id);
+    const result =
+      action === 'undo'
+        ? session.undo()
+        : action === 'delete'
+          ? session.deleteJournal(id)
+          : session.regenerateJournal(id);
     if (result.ok) handleAction(result);
     return result;
   },
-  onMention(type, key) {
+  onMention(type, key, reveal) {
     if (type === 'party') mapSelection.selectParty();
-    else if (cellsByKey.has(key)) {
-      renderer.select(key);
-      const state = session.snapshot();
-      if (!state.partySelected && !state.multiEdit && state.selected === key) renderer.focus(key);
-    }
+    else showJournalHex(key, reveal);
   },
 });
 partyInspectorHost.hidden = true;

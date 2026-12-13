@@ -16,7 +16,7 @@ Pixelart uses more resources.
 ## Run an adventure
 
 Move the party token to track travel. Destinations become visited.
-Fog of war hides unexplored areas; turn it off to edit the map.
+Fog of war limits what players can see. Turn it off to edit the map.
 
 Use the Party Journal for notes, dice rolls and prompts.
 
@@ -25,7 +25,29 @@ text-only until clicked; click again to collapse the artwork.
 
 Organize the journal by week, day or session. Mention hexes with `$`,
 the party with `@`, and periods with `#`. Movement is logged automatically.
-Hex exploration and the separate hex journal are not available yet.
+
+### Explore a hex
+
+Select the party and choose **Explore hex** or type `/explore` in the current
+Journal period. A search can reveal up to three discoveries. Movement alone
+never rolls discoveries or advances time. Explore open water from a shore.
+
+Use the command again to find the original entry. Click its address to open the
+hex Journal. Follow linked discoveries to other hexes, or follow a clue by moving
+and exploring in the indicated direction. Trails extend at most two hexes.
+
+With fog on, the party must be on a visited hex to search it. With fog off,
+select any land or river hex and use **Explore hex** in its Journal. Preparing a
+hex away from the party leaves the travel log alone. When the party gets there,
+`/explore` records the prepared results in the current period.
+
+Add a note to the hex or open a discovery's **•••** menu to attach one.
+With fog off, you can also add your own discoveries, edit descriptions,
+remove discoveries or regenerate one in the same category. **Re-explore hex**
+in the period menu replaces generated results and keeps manual entries and notes.
+Both Journals show the same discoveries. If another discovery depends on one
+you want to replace, remove the dependent one first or edit the description.
+Use **Undo** to reverse the latest change.
 
 ### Party Journal commands
 
@@ -41,7 +63,7 @@ Hex exploration and the separate hex journal are not available yet.
 | `/d10`                          | Roll a ten-sided die.                                                                                            |
 | `/d12`                          | Roll a twelve-sided die.                                                                                         |
 | `/d20`                          | Roll a twenty-sided die.                                                                                         |
-| `/explore`                      | Reserved for a future update; currently does nothing.                                                            |
+| `/explore`                      | Explore the party's current hex or find its previous discoveries.                                                |
 
 Combine dice and modifiers with `+` or `-`: `/2d6+1` or `/d20-d4`.
 Spaces separate rolls: `/2d6+1 4d6 1d20`. Each entry allows up to 100 dice across 20 rolls.
@@ -53,7 +75,8 @@ No, and… / No / No, but… / Yes, but… / Yes / Yes, and….
 Campaigns save automatically in this browser and work offline after loading.
 Export campaign JSON regularly: clearing browser storage can erase local work.
 Import that file to continue on another device. Share-map links contain the
-generated world, without your edits, journal or visited hexes.
+generated world, without your edits, journal or visited hexes. Separate campaigns
+on the same map roll their own discoveries.
 
 Optional **Account & sync** saves and loads account copies on
 [configured deployments](SELF_HOSTING.md). Transfers are manual.

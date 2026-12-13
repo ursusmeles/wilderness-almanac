@@ -1,9 +1,10 @@
 import { defineConfig } from 'vite';
 import { fileURLToPath } from 'node:url';
 import { heroScenePlugin } from './tools/hero-scene-plugin.mjs';
+import { animalDemoPlugin } from './tools/animal-demo-plugin.mjs';
 
 export default defineConfig({
-  plugins: [heroScenePlugin()],
+  plugins: [heroScenePlugin(), animalDemoPlugin()],
   build: {
     rolldownOptions: {
       input: {

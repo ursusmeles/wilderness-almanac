@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createCampaignSync, campaignHash } from '../src/application/campaign-sync.js';
 import { createAccountClient } from '../src/persistence/account-client.js';
+import { createCampaignSession } from '../src/application/campaign-session.js';
 
 const campaign = {
   id: 'one',
@@ -75,6 +76,31 @@ function fixture() {
     },
   };
 }
+
+test('explicit account transfers preserve shared discoveries, manual additions and notes', async () => {
+  const f = fixture();
+  await f.sync().load('one');
+  const session = createCampaignSession({
+    persist: () => ({ campaignSaved: true, preferencesSaved: true }),
+  });
+  session.open({ ...f.local(), seed: 'heliotest' });
+  assert.ok(session.addJournal('/explore').ok);
+  assert.ok(
+    session.hexJournal({ action: 'add', key: '0,0', type: 'item', text: 'A rusty key.' }).ok,
+  );
+  const key = session.snapshot().campaign.exploration.hexes['0,0'].discoveries.at(-1);
+  assert.ok(
+    session.hexJournal({ action: 'note', key: '0,0', discoveryId: key.id, text: 'Taken.' }).ok,
+  );
+  const updated = session.snapshot().campaign;
+  await f.library.applyRemote(updated, f.local());
+  await f.sync().upload('one');
+  f.clearLocal();
+  const downloaded = await f.sync().load('one');
+  assert.deepEqual(downloaded.exploration, updated.exploration);
+  assert.deepEqual(downloaded.journal, updated.journal);
+  assert.equal(await campaignHash(downloaded), await campaignHash(updated));
+});
 
 test('sync loads unmodified local data but preserves divergent edits as separate copies', async () => {
   const f = fixture();

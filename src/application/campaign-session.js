@@ -9,6 +9,7 @@ import {
 } from '../generation/campaign-world.js';
 import { validateHexEdits, variantsFor } from '../generation/hex-edits.js';
 import { replaceCampaignMap } from './campaigns.js';
+import { changeHexJournal } from './hex-journal.js';
 import { TIMES_OF_DAY } from './time-of-day.js';
 import { MAP_ART_STYLES } from './map-art-style.js';
 import { timeIncrementLabels } from './campaign-time.js';
@@ -68,6 +69,7 @@ export function createCampaignSession({ persist }) {
       join: multiEdit ? settlementJoin(state.world, selectedKeys) : null,
       canUndo: history.length > 0 && (!state.campaign.fogOfWar || history.at(-1).fogSafe),
       undoLabel: history.at(-1)?.action,
+      explorationUndoKey: history.at(-1)?.explorationKey,
       undoReason: !history.length
         ? 'Nothing to undo'
         : state.campaign.fogOfWar && !history.at(-1).fogSafe
@@ -101,8 +103,9 @@ export function createCampaignSession({ persist }) {
     return finish(result);
   }
   const result = (scope, notification) => ({ ok: true, scope, notification, state: snapshot() });
-  function remember(fogSafe, action, journalEventId) {
+  function remember(fogSafe, action, journalEventId, explorationKey) {
     history.push({
+      ...(explorationKey ? { explorationKey, exploration: state.campaign.exploration } : {}),
       variant: state.campaign.variant,
       hexEdits: state.campaign.hexEdits,
       partyKey: state.campaign.partyToken.key,
@@ -111,6 +114,19 @@ export function createCampaignSession({ persist }) {
       journalEventId,
     });
     if (history.length > 20) history.shift();
+  }
+  function hexJournal(request, random) {
+    try {
+      const change = changeHexJournal(state, request, random);
+      if (!change.existing) {
+        remember(change.fogSafe, change.action, change.explorationEntryId, request.key);
+        state = { ...state, campaign: change.next };
+        save();
+      }
+      return { ...result('journal'), explorationEntryId: change.explorationEntryId };
+    } catch (error) {
+      return { ok: false, error: error.message };
+    }
   }
   function transition(
     next,
@@ -199,6 +215,7 @@ export function createCampaignSession({ persist }) {
   }
   return {
     snapshot,
+    hexJournal,
     save,
     open,
     setTimeOfDay(value) {
@@ -316,7 +333,12 @@ export function createCampaignSession({ persist }) {
     addJournal(text, mentions = [], random, { week } = {}) {
       try {
         const entry = journalCommand(text, mentions, random);
-        if (entry.help || entry.explore) return { ...result('journal'), ...entry };
+        if (entry.explore) {
+          if (week !== undefined && week !== (state.campaign.partyToken.weeks ?? 1))
+            throw new Error('Explore in the current journal period.');
+          return hexJournal({ action: 'explore', key: state.campaign.partyToken.key }, random);
+        }
+        if (entry.help) return { ...result('journal'), ...entry };
         if (entry.clear) {
           const entries = state.campaign.journal ?? [];
           const journal = entries.filter((entry) => !isClearableJournalRoll(entry));
@@ -441,7 +463,10 @@ export function createCampaignSession({ persist }) {
       selectedKeys = new Set();
     },
     replace(seed, { confirmed = false } = {}) {
-      if (!confirmed && Object.keys(state.campaign.hexEdits?.cells ?? {}).length)
+      if (
+        !confirmed &&
+        (state.campaign.exploration || Object.keys(state.campaign.hexEdits?.cells ?? {}).length)
+      )
         return { ok: false, requiresConfirmation: true };
       const base = generateWorld(seed, { preferences: state.campaign.preferences });
       const next = replaceCampaignMap(state.campaign, base, state.world.name);
@@ -636,7 +661,8 @@ export function createCampaignSession({ persist }) {
     undo() {
       if (!history.length) return { ok: false };
       if (state.campaign.fogOfWar && !history.at(-1).fogSafe) return fogError();
-      const { partyKey, fogSafe, action, journalEventId, ...previous } = history.at(-1);
+      const { partyKey, fogSafe, action, journalEventId, explorationKey, ...previous } =
+        history.at(-1);
       const campaign = {
         ...state.campaign,
         ...previous,
@@ -649,12 +675,15 @@ export function createCampaignSession({ persist }) {
             }
           : {}),
       };
-      const world = fogSafe ? state.world : campaignWorld(campaign, state.baseWorld);
-      const dressing = fogSafe ? state.dressing : campaignDressing(campaign, world);
+      if (explorationKey && !campaign.exploration) delete campaign.exploration;
+      const world =
+        fogSafe || explorationKey ? state.world : campaignWorld(campaign, state.baseWorld);
+      const dressing =
+        fogSafe || explorationKey ? state.dressing : campaignDressing(campaign, world);
       history.pop();
       state = { ...state, campaign, world, dressing };
       save();
-      return result(fogSafe ? 'tracking' : 'world', `Undid ${action}`);
+      return result(explorationKey ? 'journal' : fogSafe ? 'tracking' : 'world', `Undid ${action}`);
     },
   };
 }

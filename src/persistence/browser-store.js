@@ -242,6 +242,7 @@ export async function createBrowserStore({
             'artStyle',
             'preferences',
             'journalSequence',
+            'exploration',
           ])
             if (!Object.hasOwn(value, key)) delete row.value[key];
           // Keep journal bodies out of the replay row. Update only changed

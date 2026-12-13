@@ -412,6 +412,18 @@ export function createPanels(root, preferences, onChange) {
       render();
       onChange();
     },
+    openJournal() {
+      if (partyMode || multiEdit) return;
+      if (mobile.matches) mobileCollapsed.tracker = false;
+      else {
+        folded = false;
+        if (collapsed.tracker) defaultSplit();
+      }
+      render();
+      panels.tracker.querySelector('.hp-panel-body').scrollTop = 0;
+      if (mobile.matches) panels.tracker.scrollIntoView({ block: 'start' });
+      onChange();
+    },
     setMultiEdit(enabled) {
       if (multiEdit !== Boolean(enabled)) {
         multiEdit = Boolean(enabled);

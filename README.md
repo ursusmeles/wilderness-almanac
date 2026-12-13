@@ -18,7 +18,8 @@ Works on desktop and mobile.
 
 Choose **New campaign**, preview and configure a world, then create your campaign.
 
-You can then edit the map, move the party and record the adventure in the Party Journal.
+Move the party and choose **Explore hex** to discover people, creatures, places
+and items. Select a hex to read its Journal or prepare discoveries before play.
 
 Campaigns save in your browser. Export JSON for backups or another device.
 

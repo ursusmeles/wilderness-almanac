@@ -1,0 +1,268 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { createCampaignSession } from '../src/application/campaign-session.js';
+import {
+  createCampaign,
+  exportCampaign,
+  importCampaign,
+  validateCampaign,
+} from '../src/application/campaigns.js';
+import { randomFor } from '../src/generation/seed.js';
+import {
+  visibleDiscoveries,
+  manualDiscoveryLimit,
+} from '../src/application/exploration-records.js';
+import { generateWorld } from '../src/generation/world.js';
+
+const world = generateWorld('heliotest');
+function fixture(seed = 24) {
+  const writes = [];
+  const session = createCampaignSession({
+    persist(campaign) {
+      writes.push(campaign);
+      return { campaignSaved: true, preferencesSaved: true };
+    },
+  });
+  session.open(createCampaign(world, ['#333333', '#ffffff', '#00ff00'], 'Test'), world);
+  const random = randomFor(seed, 'smoke');
+  const current = () => session.snapshot().campaign;
+  const visit = (key) => current().exploration?.hexes[key];
+  const change = (key, action, fields = {}) =>
+    session.hexJournal({ action, key, ...fields }, random);
+  return { session, writes, random, current, visit, change };
+}
+
+test('GM preparation stays separate from movement, fog, and the first Party Journal reference', () => {
+  const { session, writes, change, visit, current } = fixture();
+  const key = '1,0';
+  assert.equal(change('0,1', 'explore').ok, false);
+  assert.equal(change('1,0', 'note', { text: 'The gate is barred.' }).ok, true);
+  assert.equal(visit(key).week, undefined);
+  assert.equal(change(key, 'explore').ok, true);
+  const batch = visit(key).discoveries;
+  assert.ok(batch.length >= 1 && batch.length <= 3);
+  assert.equal(current().journal, undefined);
+  assert.equal(current().hexEdits.cells[key]?.visited, undefined);
+  session.fogOfWar(true);
+  assert.equal(change(key, 'note', { text: 'Hidden' }).ok, false);
+  assert.equal(change(key, 'explore').ok, false);
+  assert.equal(session.undo().ok, false);
+  session.moveParty(key);
+  assert.deepEqual(
+    current().journal.map((entry) => entry.kind),
+    ['move'],
+  );
+  session.nextWeek();
+  const before = writes.length;
+  assert.equal(
+    session.addJournal('/explore', [], () => assert.fail('rerolled preparation')).ok,
+    true,
+  );
+  assert.equal(writes.length, before + 1);
+  assert.equal(current().journal.at(-1).week, 2);
+  assert.equal(visit(key).week, 1);
+  assert.deepEqual(visit(key).discoveries, batch);
+  assert.equal(change(key, 'edit', { id: batch[0].id, text: 'Edited' }).ok, false);
+  assert.equal(change(key, 'reexplore').ok, false);
+  assert.equal(session.undo().ok, true);
+  assert.deepEqual(visit(key).discoveries, batch);
+  assert.equal(current().journal.at(-1).kind, 'week');
+  assert.equal(session.undo().ok, true);
+  assert.equal(current().partyToken.key, '0,0');
+  assert.equal(change(key, 'explore').ok, false);
+});
+
+test('one Undo restores the previous hex, profile, and log while keeping later party notes', () => {
+  const { session, current, visit, random } = fixture();
+  session.fogOfWar(true);
+  session.visit();
+  assert.equal(session.addJournal('/explore').ok, false);
+  session.visit();
+  assert.equal(session.addJournal('/explore', [], random).ok, true);
+  assert.ok(visit('0,0').discoveries.some((row) => row.type === 'people'));
+  session.nextWeek();
+  session.addJournal('Keep this.');
+  assert.equal(session.addJournal('/explore', [], random, { week: 1 }).ok, false);
+  assert.equal(session.undo().ok, true);
+  assert.equal(current().exploration, undefined);
+  assert.deepEqual(
+    current().journal.map((entry) => entry.kind),
+    ['week', 'note'],
+  );
+  assert.ok(current().hexEdits.cells['0,0'].visited);
+  assert.equal(current().partyToken.weeks, 2);
+});
+
+test('campaign profiles and saved discoveries survive rename, scenery, transfer and edits, then reset on replacement', () => {
+  const a = fixture(),
+    b = fixture(55);
+  for (const f of [a, b]) assert.ok(f.change('0,0', 'explore').ok);
+  assert.notDeepEqual(a.current().exploration.profile, b.current().exploration.profile);
+  const earlier = a.current().exploration;
+  const file = exportCampaign(a.current());
+  assert.equal(JSON.parse(file).version, 4);
+  const saved = importCampaign(file);
+  assert.deepEqual(saved.exploration, earlier);
+  a.session.open({ ...saved, name: 'Autumn Marches' });
+  a.session.regenerate();
+  a.session.select('1,0');
+  assert.ok(a.session.apply({ poi: null }).ok);
+  assert.deepEqual(a.current().exploration, earlier);
+  assert.ok(a.change('1,0', 'explore').ok);
+  assert.deepEqual(a.current().exploration.profile, earlier.profile);
+  assert.equal(a.session.replace('heliotest').requiresConfirmation, true);
+  assert.ok(a.session.replace('heliotest', { confirmed: true }).ok);
+  assert.equal(a.current().exploration, undefined);
+  assert.equal(a.current().journal, undefined);
+});
+
+test('GM changes preserve notes, protect dependencies and leave unrelated discoveries in place', () => {
+  const { session, change, visit, current } = fixture();
+  const key = '-1,1';
+  const edit = (action, fields) => change(key, action, fields);
+  assert.ok(change('-1,0', 'explore').ok);
+  assert.ok(edit('explore').ok);
+  const [place, item, other] = visit(key).discoveries;
+  assert.equal(item.settingId, place.id);
+  for (const action of ['remove', 'regenerate'])
+    assert.match(edit(action, { id: place.id }).error, /depends/);
+  assert.ok(edit('note', { text: 'Inside the chest', discoveryId: item.id }).ok);
+  assert.ok(edit('regenerate', { id: item.id }).ok);
+  const updated = visit(key).discoveries;
+  assert.deepEqual(updated[0], place);
+  assert.deepEqual(updated[2], other);
+  assert.equal(updated[1].type, item.type);
+  assert.notEqual(updated[1].sentence, item.sentence);
+  assert.equal(updated[1].id, visit(key).notes[0].discoveryId);
+  assert.ok(session.undo().ok);
+  assert.deepEqual(visit(key).discoveries, [place, item, other]);
+  assert.ok(edit('remove', { id: item.id }).ok);
+  assert.equal(visit(key).notes[0].discoveryId, undefined);
+  assert.ok(edit('add', { type: 'monster', text: 'A tall shadow.' }).ok);
+  const manual = visit(key).discoveries.at(-1);
+  assert.ok(edit('edit', { id: manual.id, text: 'A tall, faceless shadow.' }).ok);
+  assert.ok(edit('reexplore').ok);
+  assert.equal(visit(key).discoveries.at(-1).sentence, 'A tall, faceless shadow.');
+  const id = visit(key).notes[0].id;
+  assert.ok(edit('editNote', { id, text: 'Left behind.' }).ok);
+  assert.deepEqual(importCampaign(exportCampaign(current())).exploration, current().exploration);
+  assert.ok(edit('removeNote', { id }).ok);
+  assert.equal(visit(key).notes.length, 0);
+});
+
+test('imports reject bad discovery coordinates, orphaned links, duplicate IDs and invalid future paths', () => {
+  const { change, current } = fixture();
+  for (const key of ['-1,0', '-1,1', '0,-1', '0,0']) assert.ok(change(key, 'explore').ok);
+  const saved = current();
+  assert.deepEqual(validateCampaign(saved).exploration, saved.exploration);
+  for (const breakRecord of [
+    (hexes) => {
+      hexes['3,3'] = hexes['0,0'];
+    },
+    (hexes) => {
+      hexes['-1,0'].discoveries[0].q = 1;
+    },
+    (hexes) => {
+      hexes['-1,1'].discoveries[1].settingId = 'missing';
+    },
+    (hexes) => {
+      hexes['0,0'].discoveries[1].id = hexes['0,0'].discoveries[0].id;
+    },
+    (hexes) => {
+      hexes['0,-1'].discoveries.find((row) => row.trail).trail.path.push('9,9');
+    },
+    (hexes) => {
+      delete hexes['0,0'];
+    },
+  ]) {
+    const bad = structuredClone(saved);
+    breakRecord(bad.exploration.hexes);
+    assert.throws(() => validateCampaign(bad), /invalid/);
+  }
+});
+
+test('two-step trails survive saves, protect the middle sign and hide dependent observations in fog', () => {
+  const { session, current, visit, change } = fixture();
+  const path = ['0,-1', '1,-1', '1,0'];
+  const start = {
+    id: 'tracks',
+    entityId: 'tracks',
+    type: 'animal',
+    mode: 'sign',
+    sentence: 'Fresh hoofprints.',
+    key: path[0],
+    q: 0,
+    r: -1,
+    speciesId: 'chamois',
+    sizeId: 'single',
+    form: 'single',
+    adjectiveId: 'young',
+    weight: 0.03,
+    countsTowardWeight: true,
+    animalTier: 'distinctive',
+    activityId: 'sign-hoof',
+    trail: { path, step: 0, clue: 'hoof' },
+  };
+  const exploration = {
+    version: 1,
+    profile: { name: 'The hills', entropy: 29 },
+    hexes: { [path[0]]: { week: 1, discoveries: [start], notes: [] } },
+  };
+  session.open(validateCampaign({ ...current(), exploration }));
+  for (const key of path.slice(1)) {
+    assert.ok(session.moveParty(key).ok);
+    assert.ok(session.addJournal('/explore', [], () => 0.1).ok);
+    session.open(importCampaign(exportCampaign(current())));
+  }
+  const middle = visit(path[1]).discoveries[0],
+    end = visit(path[2]).discoveries[0];
+  assert.equal(middle.trail.previousId, start.id);
+  assert.equal(end.trail.previousId, middle.id);
+  assert.equal(end.entityId, start.id);
+  assert.notEqual(end.mode, 'sign');
+  assert.match(change(path[1], 'reexplore').error, /depends/);
+  const broken = structuredClone(current());
+  broken.exploration.hexes[path[1]].discoveries.shift();
+  assert.throws(() => validateCampaign(broken), /invalid/);
+  const note = change(path[2], 'note', { discoveryId: end.id, text: 'The trail leads here.' });
+  assert.ok(note.ok);
+  session.fogOfWar(true);
+  assert.ok(!visibleDiscoveries(current()).has(middle.id));
+  assert.ok(!visibleDiscoveries(current()).has(end.id));
+  assert.equal(change(path[2], 'removeNote', { id: visit(path[2]).notes[0].id }).ok, false);
+  session.select(path[0]);
+  session.visit();
+  assert.ok(visibleDiscoveries(current()).has(end.id));
+  session.select(path[1]);
+  session.visit();
+  assert.ok(!visibleDiscoveries(current()).has(end.id));
+  session.fogOfWar(false);
+  assert.ok(visibleDiscoveries(current()).has(end.id));
+});
+
+test('hidden sources cannot leak through later links, and imported manual content leaves room to roll', () => {
+  const { current } = fixture();
+  const manual = Array.from({ length: manualDiscoveryLimit + 1 }, (_, i) => ({
+    id: 'item-' + i,
+    type: 'item',
+    manual: true,
+    key: '0,0',
+    sentence: 'A key.',
+  }));
+  const exploration = { version: 1, hexes: { '0,0': { discoveries: manual, notes: [] } } };
+  assert.throws(() => validateCampaign({ ...current(), exploration }), /invalid/);
+  const hexes = {
+    '1,0': { discoveries: [{ id: 'secret' }] },
+    '0,0': {
+      discoveries: [
+        { id: 'middle', relatedDiscoveryId: 'secret' },
+        { id: 'item', relatedDiscoveryId: 'middle' },
+        { id: 'public' },
+      ],
+    },
+  };
+  assert.deepEqual(
+    [...visibleDiscoveries({ ...current(), fogOfWar: true, exploration: { hexes } }).keys()],
+    ['public'],
+  );
+});

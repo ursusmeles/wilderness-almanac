@@ -12,19 +12,25 @@ Use Node.js 24 or later. Install frontend dependencies with `npm ci`; start Vite
 with `npm run dev`. The browser-only app needs no environment variables. Backend
 work additionally needs `npm ci --prefix server`; see [self-hosting](SELF_HOSTING.md).
 
-| Command                  | Purpose                                                                                      |
-| ------------------------ | -------------------------------------------------------------------------------------------- |
-| `npm run lint`           | ESLint correctness and unused-variable checks across application, backend, tests and tooling |
-| `npm run format:check`   | Check Prettier formatting                                                                    |
-| `npm test`               | Frontend Node tests                                                                          |
-| `npm run test:server`    | Backend auth, SQLite, proxy and backup tests                                                 |
-| `npm run build`          | Build application and website hero embed                                                     |
-| `npm run preview`        | Serve the production build                                                                   |
-| `npm run test:e2e`       | Production-build desktop and mobile browser tests; build first                               |
-| `npm run test:account`   | Source-served account dialog tests with mocked HTTP                                          |
-| `npm run test:storage`   | Source-served real IndexedDB tests                                                           |
-| `npm run test:workspace` | Source-served journal pagination, panel and workspace checks                                 |
-| `npm run check`          | Frontend lint, formatting, Node tests, build and desktop/mobile browser tests                |
+| Command                     | Purpose                                                                                      |
+| --------------------------- | -------------------------------------------------------------------------------------------- |
+| `npm run lint`              | ESLint correctness and unused-variable checks across application, backend, tests and tooling |
+| `npm run format:check`      | Check Prettier formatting                                                                    |
+| `npm test`                  | Frontend Node tests                                                                          |
+| `npm run test:animals`      | Animal encounter compatibility, context, Weight and replay checks                            |
+| `npm run audit:animals`     | Repeatable animal distribution and full-map fauna audit                                      |
+| `npm run demo:animals`      | Export the animal demo as one self-contained HTML file in `dist/`                            |
+| `npm run test:exploration`  | Visit odds, solo animals, elevation, monsters, people, locations and items                   |
+| `npm run audit:exploration` | Category, POI, relationship and shared-map encounter audit                                   |
+| `npm run demo:exploration`  | Export the combined exploration demo as a self-contained HTML file                           |
+| `npm run test:server`       | Backend auth, SQLite, proxy and backup tests                                                 |
+| `npm run build`             | Build application and website hero embed                                                     |
+| `npm run preview`           | Serve the production build                                                                   |
+| `npm run test:e2e`          | Production-build desktop and mobile browser tests; build first                               |
+| `npm run test:account`      | Source-served account dialog tests with mocked HTTP                                          |
+| `npm run test:storage`      | Source-served real IndexedDB tests                                                           |
+| `npm run test:workspace`    | Source-served journal pagination, panel and workspace checks                                 |
+| `npm run check`             | Frontend lint, formatting, Node tests, build and desktop/mobile browser tests                |
 
 Install browser binaries with `npx playwright install chromium`. For a focused
 Node check use `node --test tests/NAME.test.js`; for a browser subset pass a spec
@@ -126,6 +132,8 @@ changes survive hex Undo; navigation guards unsaved form drafts.
 - [Fog of war](FOG_OF_WAR.md): visibility, water sight, masking and editing restrictions.
 - [Design system](DESIGN_SYSTEM.md): UI tokens, theme, settings and responsive ownership.
 - [Art styles](ART_STYLES.md): Low poly/Pixelart models, batching, lighting and disposal.
+- [Animal exploration prototype](ANIMAL_EXPLORATION.md): isolated test map, encounter logic and audit.
+- [Hex exploration](HEX_EXPLORATION.md) covers campaign Journals, GM tools, shared discoveries and the demo.
 - [Self-hosting](SELF_HOSTING.md): accounts, proxy configuration, SQL migrations and backups.
 
 ## Fixtures and maintenance tools

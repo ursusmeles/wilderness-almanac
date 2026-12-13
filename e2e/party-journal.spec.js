@@ -303,3 +303,107 @@ test('journal selection, week pages, commands, mentions and entry actions work o
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   expect(errors).toEqual([]);
 });
+
+test('exploration links both Journals, protects drafts and saves edits with Undo', async ({
+  page,
+}, info) => {
+  const errors = [];
+  page.on('pageerror', (error) => errors.push(error.message));
+  await page.goto('/?seed=heliotest&generator=10');
+  const party = page.locator('#hp-find-party');
+  const input = page.locator('#hp-journal-input');
+  const log = page.locator('#hp-journal-entries .hp-journal-explore');
+  const explore = page.locator('[data-journal-command="/explore"]');
+  const hex = page.locator('#hp-tracker-body');
+  const modal = page.locator('dialog.hp-hex-dialog');
+  await party.click();
+  await input.fill('Keep this draft');
+  await explore.click();
+  await expect(log).toHaveCount(1);
+  await expect(input).toHaveValue('Keep this draft');
+  const first = log.locator('.hp-discovery-list li > p').first();
+  await expect(first).toHaveText(/.+/);
+  const original = await first.innerText();
+  await input.fill('/explore');
+  await page.locator('#hp-journal-add').click();
+  await expect(log).toHaveCount(1);
+  await expect(first).toHaveText(original);
+  await page.screenshot({ path: info.outputPath('party-explore.png'), fullPage: true });
+  await log.locator('[data-mention-type="hex"]').click();
+  await expect(hex).toBeVisible();
+  await expect(hex).toContainText(original);
+  const discovery = hex.locator('.hp-discovery-list > li').first();
+  await discovery.locator('summary').click();
+  await discovery.getByRole('button', { name: 'Edit', exact: true }).click();
+  await modal.locator('textarea').fill('A secret society meets at the old town gate.');
+  await modal.getByRole('button', { name: 'Save' }).click();
+  await expect(discovery).toContainText('A secret society');
+  await hex.getByRole('button', { name: /^Undo / }).click();
+  await expect(discovery).toContainText(original);
+  await hex.getByRole('button', { name: 'Add discovery' }).click();
+  await modal.locator('select').selectOption('item');
+  await modal.locator('textarea').fill('A brass key with three teeth.');
+  await modal.getByRole('button', { name: 'Add discovery' }).click();
+  const manual = hex.locator('.hp-discovery-list > li').last();
+  await expect(manual).toContainText('A brass key');
+  await manual.locator('summary').click();
+  await manual.getByRole('button', { name: 'Add note' }).click();
+  await modal.locator('textarea').fill('The lock is still missing.');
+  await modal.getByRole('button', { name: 'Add note' }).click();
+  await expect(manual).toContainText('The lock is still missing.');
+  await page.screenshot({ path: info.outputPath('hex-journal.png'), fullPage: true });
+  expect(await hex.evaluate((node) => node.scrollWidth - node.clientWidth)).toBeLessThanOrEqual(1);
+  await party.click();
+  await expect(log).toContainText('A brass key');
+  await page.reload();
+  await party.click();
+  await expect(log).toHaveCount(1);
+  await expect(log).toContainText('A brass key');
+  await expect(first).toHaveText(original);
+  await log.locator('[data-mention-type="hex"]').click();
+  await expect(manual).toContainText('The lock is still missing.');
+  expect(errors).toEqual([]);
+});
+
+test('GM preparation stays out of the party log and fog hides unvisited discoveries', async ({
+  page,
+}) => {
+  const errors = [];
+  page.on('pageerror', (error) => errors.push(error.message));
+  await page.goto('/?seed=heliotest&generator=10');
+  const party = page.locator('#hp-find-party');
+  const hex = page.locator('#hp-tracker-body');
+  const selection = page.locator('#hp-selection');
+  const fog = page.locator('#hp-fog');
+  const log = page.locator('#hp-journal-entries .hp-journal-explore');
+  const explore = page.locator('[data-journal-command="/explore"]');
+  await selection.selectOption('1,0');
+  if (!(await hex.isVisible()))
+    await page.locator('[data-collapse][aria-controls="hp-tracker-body"]').click();
+  await hex.getByRole('button', { name: 'Explore hex' }).click();
+  const results = hex.locator('.hp-discovery-list li > p');
+  await expect(results.first()).toHaveText(/.+/);
+  const original = await results.allInnerTexts();
+  await hex.locator('.hp-hex-toolbar summary').click();
+  await hex.getByRole('button', { name: 'Re-explore hex' }).click();
+  await page
+    .locator('dialog.hp-hex-dialog')
+    .getByRole('button', { name: 'Re-explore', exact: true })
+    .click();
+  await hex.getByRole('button', { name: 'Undo re-exploration' }).click();
+  expect(await results.allInnerTexts()).toEqual(original);
+  await fog.click();
+  await expect(hex).toContainText('Visit this hex');
+  await expect(results).toHaveCount(0);
+  await party.click();
+  await expect(log).toHaveCount(0);
+  await explore.click();
+  await expect(log).toHaveCount(1);
+  await log.focus();
+  await log.getByRole('button', { name: 'Undo exploration' }).click();
+  await expect(log).toHaveCount(0);
+  await selection.selectOption('1,0');
+  await fog.click();
+  await expect(results.first()).toHaveText(original[0]);
+  expect(errors).toEqual([]);
+});

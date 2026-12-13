@@ -96,6 +96,7 @@ test('journal rows commit with party state, survive reload and deletion Undo, an
     session.partyDetails({ name: 'Wayfarers' });
     session.nextWeek();
     session.addJournal('<img src=x onerror=alert(1)>');
+    session.addJournal('/explore');
     await session.save();
     const saved = session.snapshot().campaign;
     const raw = await window.readDB();
@@ -143,11 +144,12 @@ test('journal rows commit with party state, survive reload and deletion Undo, an
       recovery,
     };
   });
-  expect(result.count).toBe(4);
+  expect(result.count).toBe(5);
+  expect(result.restored.exploration.hexes['1,0'].discoveries.length).toBeGreaterThan(0);
   expect(result.inline).toBeUndefined();
   expect(result.restored).toEqual(result.saved);
   expect(result.deletedCount).toBe(0);
-  expect(result.undoCount).toBe(4);
+  expect(result.undoCount).toBe(5);
   expect(result.conflict).toBe(false);
   expect(result.failed.saved).toBe(false);
   expect(result.afterFailure.campaigns).toEqual(result.beforeFailure.campaigns);

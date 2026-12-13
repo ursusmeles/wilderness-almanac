@@ -4,7 +4,7 @@
 
 Wilderness Almanac provides editable isometric maps, a campaign library, Low poly
 and optional Pixelart rendering, palettes and time-of-day lighting, a draggable party
-token, fog of war, and Party Journal notes, dice, oracle and abstract draws. Campaigns
+token, fog of war, persistent hex exploration and Party Journal notes, dice, oracle and abstract draws. Campaigns
 save in browser IndexedDB; optional self-hosted accounts provide explicit remote
 copies. See the [user guide](USER_GUIDE.md), [development guide](DEVELOPMENT.md),
 [storage contract](BROWSER_STORAGE.md), and [self-hosting guide](SELF_HOSTING.md).
@@ -129,7 +129,7 @@ Inspector road exits edit reciprocal connections and reject impassable sides. Ad
 ## Interaction and rendering contracts
 
 Hex and party selections are exclusive. Hex selection shows Inspector and the
-reserved Journal panel; party selection shows one combined Party panel. Multiselect
+persistent hex Journal panel; party selection shows one combined Party panel. Multiselect
 edits commit atomically with one Undo action. Party movement marks destinations
 visited without moving the camera. Find party explicitly focuses the token.
 Mobile panels begin closed below the map; desktop supports remembered sizing and
@@ -169,9 +169,50 @@ Preserve orthographic/isometric composition, low-poly geometry, saturated accent
 deep tile sides/trunks/recesses and light token clearance. Shared renderer owners
 must dispose geometry, materials, textures, listeners and scheduled work.
 
+## Hex exploration
+
+**Explore hex** and `/explore` search the party's current hex once. Each hex
+Journal holds the discoveries and notes. Party Journal events reference those
+discoveries. GM preparation elsewhere leaves movement and the travel log
+untouched. Fog controls visibility and editing. Discovery generation runs on
+the edited map with campaign-specific randomness independent of generator 10.
+
+Animals, monsters, people, locations and items share up to three results.
+Context and campaign themes affect composition, with a shared allowance for
+mundane discoveries. Creature signs can lead up to two hexes away. See the
+[exploration rules and demo](HEX_EXPLORATION.md) for probabilities,
+persistence, links, GM tools and verification.
+
+The shared engine targets about 2.2 discoveries per hex across the 61-hex
+demo map. Real campaigns vary with terrain and journey order. Settlement
+minimums remain available after creatures are exhausted. After trails and
+people, a visit can yield one location, one item, one monster presence and
+one animal group within the shared three-slot limit. A second pass can
+use spare slots for a location or item. Every visit allows at most one
+mundane discovery across people, places, objects and animals. Monsters
+count as noteworthy regardless of their activity. The demo inspector
+includes both passes in its estimates.
+
+Campaign names influence professions, titles, trade goods and descriptors.
+Roles and local features constrain actions, including reactions to visible
+creatures or signs. A lone routine animal reveals a useful detail or refers
+to another discovery. Elevation limits possible landmarks. Locations become
+more likely in deep wilderness and can provide settings for people, creatures
+and items. Items favour visits with locations and can link to visible
+discoveries within two hexes. People, locations and items add no Weight.
+
+Creature selection combines campaign preferences, context, shared Weight,
+trait bans, nearby group connections and a forest guardian. A trail counts
+its creature's Weight once. Activities depend on anatomy and terrain.
+Monster actions start at 60% mundane, 30% distinctive and 10% exceptional.
+Each of 16 landmark variants adds ten monster activities with a shared 40%
+site target. Nearby distinctive and exceptional actions become less likely.
+POIs leave species selection unchanged. Large and dangerous wildlife,
+predators and unusual groups have greater prominence in the combined engine.
+Domestic and mythical shares retain their own rules.
+
 ## Current limitations
 
-- Hex exploration and the hex Journal are reserved UI; Explore hex and `/explore` do nothing.
 - No automatic cloud synchronization, recovery-file import, or cross-generator conversion.
 - No additional tokens, billing, arbitrary map sizes, ground-level walking, rainfall/erosion,
   elevated watercourses, waterfalls or through-flow river lakes.

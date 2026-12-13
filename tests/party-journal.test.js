@@ -178,10 +178,39 @@ test('events save with actions, retain historical names, and movement Undo keeps
   assert.deepEqual(importCampaign(exportCampaign(saved)), validateCampaign(saved));
   const before = writes.length;
   session.addJournal('/help');
-  session.addJournal('/explore');
   session.moveParty('0,0');
   assert.equal(writes.length, before);
   assert.equal(JSON.parse(exportCampaign(saved)).version, 3);
+});
+
+test('/explore adds one protected reference and finds it again across periods and saves', () => {
+  const { session, writes } = fixture();
+  const before = writes.length;
+  const first = session.addJournal('/explore');
+  assert.equal(first.ok, true);
+  assert.equal(writes.length, before + 1);
+  const entry = writes.at(-1).journal.at(-1);
+  assert.equal(first.explorationEntryId, entry.id);
+  assert.equal(entry.kind, 'explore');
+  assert.equal(entry.key, '0,0');
+  const [mention] = entry.mentions;
+  assert.equal(mention.key, entry.key);
+  assert.equal(entry.text.slice(mention.start, mention.end), 'Region #1 · 0, 0');
+  assert.throws(() => validateJournal([{ ...entry, key: '99,99' }]));
+  assert.throws(() => validateJournal([{ ...entry, key: '1,0' }]));
+  assert.equal(session.deleteJournal(entry.id).ok, false);
+  assert.equal(session.editJournal(entry.id, 'Replace the roll').ok, false);
+  assert.equal(session.regenerateJournal(entry.id).ok, false);
+  session.addJournal('/d6');
+  assert.equal(session.addJournal('/clear').removed, 1);
+  session.nextWeek();
+  const saved = importCampaign(exportCampaign(session.snapshot().campaign));
+  assert.deepEqual(saved.journal[0], entry);
+  session.open(saved);
+  const count = writes.length;
+  assert.equal(session.addJournal('/explore').explorationEntryId, entry.id);
+  assert.equal(writes.length, count);
+  assert.deepEqual(session.snapshot().campaign.journal, saved.journal);
 });
 
 test('dice parse mixed terms, preserve separate totals, validate the whole command before rolling and reject code', () => {

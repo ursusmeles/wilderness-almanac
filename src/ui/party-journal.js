@@ -12,6 +12,7 @@ import {
 import { campaignWeek } from '../application/party-token.js';
 import { periodEvent, timeIncrementLabels } from '../application/campaign-time.js';
 import { copyText } from './map-link.js';
+import { renderDiscoveryList } from './discovery-list.js';
 
 const PAGE_SIZE = 50;
 
@@ -132,6 +133,7 @@ export function createPartyJournal(
     currentWeek,
     viewedWeek = 1,
     shown = PAGE_SIZE,
+    newer = 0,
     helpWeek,
     frame;
   let editingEntry = false,
@@ -171,7 +173,10 @@ export function createPartyJournal(
     el('add').textContent = editingId === null ? 'Add to Journal' : 'Save changes';
     el('cancel-edit').hidden = editingId === null;
     for (const button of host.querySelectorAll('[data-journal-command]'))
-      button.disabled = disabled || editingId !== null;
+      button.disabled =
+        disabled ||
+        editingId !== null ||
+        (button.dataset.journalCommand === '/explore' && viewedWeek !== currentWeek);
     input.setCustomValidity(length > JOURNAL_LIMIT ? 'Use up to 300 characters.' : '');
   }
   function closeSuggestions() {
@@ -199,8 +204,10 @@ export function createPartyJournal(
       return closeSuggestions();
     const before = input.value.slice(0, input.selectionStart);
     if (editingId === null && /^\/[a-z\d]*$/i.test(before)) {
-      options = JOURNAL_COMMANDS.filter((option) =>
-        option.label.startsWith(before.toLowerCase()),
+      options = JOURNAL_COMMANDS.filter(
+        (option) =>
+          option.label.startsWith(before.toLowerCase()) &&
+          (option.label !== '/explore' || viewedWeek === currentWeek),
       ).map((option) => ({ ...option, type: 'command' }));
       if (!options.length) return closeSuggestions();
       match = { start: 0, end: input.selectionStart };
@@ -331,6 +338,7 @@ export function createPartyJournal(
     const original = entry.text.slice(ref.start, ref.end);
     if (ref.type === 'week') return `${time().label} ${ref.key}`;
     if (ref.type === 'hex') {
+      if (entry.kind === 'explore') return original;
       // Normalize the original address-first format; newer labels remain historical snapshots.
       if (/^\$?Region #/.test(original)) {
         const cell = cellFor(ref.key);
@@ -416,7 +424,22 @@ export function createPartyJournal(
     if (node.dataset.entryId === inactiveEntryId) node.classList.add('is-action-complete');
     const text = node.querySelector('.hp-journal-entry-text');
     if (help) appendHelp(text);
-    else {
+    else if (entry.kind === 'explore') {
+      if (state.campaign.fogOfWar && !state.campaign.hexEdits?.cells[entry.key]?.visited) {
+        text.textContent = 'Discoveries hidden by fog of war.';
+      } else {
+        appendText(text, entry);
+        renderDiscoveryList(text, state, entry.key, (key) => {
+          if (!isBusy()) onMention('hex', key, true);
+        });
+        if (state.canUndo && state.explorationUndoKey === entry.key) {
+          const undo = node.querySelector('[data-entry-action="undo"]');
+          undo.hidden = false;
+          undo.title = `Undo ${state.undoLabel}`;
+          undo.setAttribute('aria-label', undo.title);
+        }
+      }
+    } else {
       appendAbstractCard(node, entry);
       appendOracleDie(node, entry);
       appendText(text, entry);
@@ -431,7 +454,7 @@ export function createPartyJournal(
     artworkDisclosure(node, entry, defaultArtworkOpen);
     return node;
   }
-  function paint(bottom = false, preserve = false) {
+  function paint(bottom = false, preserve = false, revealId) {
     if (!state) return;
     cancelAnimationFrame(frame);
     const previousHeight = log.scrollHeight,
@@ -451,7 +474,16 @@ export function createPartyJournal(
       const backwards = ['first', 'previous'].includes(button.dataset.weekPage);
       button.disabled = backwards ? viewedWeek === 1 : viewedWeek >= currentWeek + 1;
     }
-    el('older').hidden = next || shown >= entries.length;
+    // A repeat exploration can jump far back in the log. Load its page without
+    // first creating every entry that came after it.
+    if (bottom || newer >= entries.length) newer = 0;
+    if (revealId !== undefined) {
+      const index = entries.findIndex((entry) => entry.id === revealId);
+      if (index >= 0) newer = Math.max(0, entries.length - index - shown);
+    }
+    const end = entries.length - newer;
+    el('older').hidden = next || shown >= end;
+    el('newer').hidden = next || !newer;
     el('new-week').hidden = !next;
     entriesHost.hidden = next;
     const allEntries = state.campaign.journal ?? [];
@@ -461,7 +493,9 @@ export function createPartyJournal(
     ]);
     const nodes = next
       ? []
-      : entries.slice(-shown).map((entry) => entryNode(entry, false, latestArtwork.has(entry.id)));
+      : entries
+          .slice(Math.max(0, end - shown), end)
+          .map((entry) => entryNode(entry, false, latestArtwork.has(entry.id)));
     if (!next && !entries.length) {
       const node = document.createElement('p');
       node.className = 'hp-journal-empty';
@@ -473,12 +507,17 @@ export function createPartyJournal(
     entriesHost.replaceChildren(...nodes);
     count();
     frame = requestAnimationFrame(() => {
-      if (bottom) log.scrollTop = log.scrollHeight;
+      const target =
+        revealId === undefined ? null : entriesHost.querySelector(`[data-entry-id="${revealId}"]`);
+      if (target) {
+        const header = host.querySelector('.hp-journal-pagination');
+        log.scrollTop += target.getBoundingClientRect().top - header.getBoundingClientRect().bottom;
+      } else if (bottom) log.scrollTop = log.scrollHeight;
       else if (preserve) log.scrollTop = previousTop + log.scrollHeight - previousHeight;
       else log.scrollTop = previousTop;
     });
   }
-  function goToWeek(value) {
+  function goToWeek(value, revealId) {
     if (!state || isBusy()) return;
     const week = Math.min(currentWeek + 1, Math.max(1, Number(value)));
     if (!Number.isSafeInteger(week)) return;
@@ -486,7 +525,7 @@ export function createPartyJournal(
     viewedWeek = week;
     shown = PAGE_SIZE;
     restoreDraft();
-    paint(true);
+    paint(true, false, revealId);
     el('announcement').textContent = `${time().label} ${viewedWeek}`;
   }
   for (const button of host.querySelectorAll('[data-week-page]'))
@@ -498,12 +537,18 @@ export function createPartyJournal(
       );
     });
   function loadOlder() {
-    if (shown < pageEntries().length) {
+    if (shown + newer < pageEntries().length) {
       shown += PAGE_SIZE;
       paint(false, true);
     }
   }
   listen(el('older'), 'click', loadOlder);
+  listen(el('newer'), 'click', () => {
+    const amount = Math.min(newer, PAGE_SIZE);
+    shown += amount;
+    newer -= amount;
+    paint();
+  });
   listen(log, 'scroll', () => {
     if (!future() && log.scrollTop < 16) loadOlder();
   });
@@ -591,8 +636,13 @@ export function createPartyJournal(
       if (!entry) return;
       const action = button.dataset.entryAction;
       if (action === 'copy') {
+        const content = row.querySelector('.hp-journal-entry-text');
         const text =
-          id === 'help' ? helpText() : row.querySelector('.hp-journal-entry-text').textContent;
+          id === 'help'
+            ? helpText()
+            : entry.kind === 'explore'
+              ? content.innerText
+              : content.textContent;
         try {
           await copyText(text);
           error();
@@ -632,7 +682,11 @@ export function createPartyJournal(
       }
       error();
       el('announcement').textContent =
-        action === 'delete' ? 'Journal entry deleted' : 'Journal entry rerolled';
+        action === 'undo'
+          ? 'Undone'
+          : action === 'delete'
+            ? 'Journal entry deleted'
+            : 'Journal entry rerolled';
       deactivate(id, event);
       return;
     }
@@ -640,7 +694,12 @@ export function createPartyJournal(
     if (mention && !isBusy()) {
       event.preventDefault();
       if (mention.dataset.mentionType === 'week') goToWeek(mention.dataset.key);
-      else onMention(mention.dataset.mentionType, mention.dataset.key);
+      else
+        onMention(
+          mention.dataset.mentionType,
+          mention.dataset.key,
+          !!mention.closest('.hp-journal-explore'),
+        );
       return;
     }
     const row = event.target.closest('.hp-journal-entry');
@@ -652,6 +711,10 @@ export function createPartyJournal(
   function submit(text, refs = [], clear = false) {
     if (!state || future() || isBusy()) return;
     const edited = editingId !== null;
+    if (!edited && text.trim() === '/explore' && viewedWeek !== currentWeek) {
+      error(`Explore from the current ${time().unit}.`);
+      return;
+    }
     editingEntry = edited;
     let outcome;
     try {
@@ -680,14 +743,19 @@ export function createPartyJournal(
       count();
       closeSuggestions();
     }
-    if (!outcome.explore)
-      el('announcement').textContent = outcome.help
-        ? helpText()
-        : outcome.clear
-          ? 'Cleared rolls without notes and dismissed help'
-          : edited
-            ? 'Journal entry updated'
-            : 'Added to Party Journal';
+    if (outcome.explorationEntryId !== undefined) {
+      const entry = journal.find((row) => row.id === outcome.explorationEntryId);
+      goToWeek(entry.week, entry.id);
+      el('announcement').textContent = `Showing discoveries from ${time().label} ${entry.week}`;
+      return;
+    }
+    el('announcement').textContent = outcome.help
+      ? helpText()
+      : outcome.clear
+        ? 'Cleared rolls without notes and dismissed help'
+        : edited
+          ? 'Journal entry updated'
+          : 'Added to Party Journal';
   }
   listen(el('form'), 'submit', (event) => {
     event.preventDefault();
@@ -755,6 +823,11 @@ export function createPartyJournal(
       const changed =
         changedCampaign ||
         next.campaign.journal !== journal ||
+        next.campaign.exploration !== state?.campaign.exploration ||
+        next.visibility !== state?.visibility ||
+        next.explorationUndoKey !== state?.explorationUndoKey ||
+        (next.explorationUndoKey &&
+          (next.canUndo !== state?.canUndo || next.undoLabel !== state?.undoLabel)) ||
         nextWeek !== currentWeek ||
         nextIncrement !== displayedIncrement;
       if (next.campaign.journal !== journal) helpWeek = undefined;

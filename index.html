@@ -1028,6 +1028,17 @@
           <button
             type="button"
             class="icon-button"
+            data-entry-action="undo"
+            aria-label="Undo exploration"
+            hidden
+          >
+            <svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true">
+              <use href="/icons/pixelarticons.svg#undo"></use>
+            </svg>
+          </button>
+          <button
+            type="button"
+            class="icon-button"
             data-entry-action="regenerate"
             aria-label="Reroll journal entry"
             data-tooltip="Reroll"
@@ -1106,6 +1117,7 @@
           </nav>
           <button id="hp-journal-older" type="button" hidden>Load older entries</button>
           <div id="hp-journal-entries"></div>
+          <button id="hp-journal-newer" type="button" hidden>Load newer entries</button>
           <div id="hp-journal-new-week" class="hp-journal-new-week" hidden>
             <button id="hp-journal-start" class="primary-button" type="button">
               Start new week
@@ -1118,7 +1130,7 @@
           <button
             type="button"
             data-journal-command="/explore"
-            data-tooltip="Hex exploration is coming later"
+            data-tooltip="Explore the party’s hex or show its discoveries"
           >
             Explore hex
           </button>

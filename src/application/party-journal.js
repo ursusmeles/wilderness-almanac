@@ -9,7 +9,7 @@ export const JOURNAL_COMMANDS = [
   { label: '/help', description: 'Show commands and mentions' },
   { label: '/clear', description: 'Clear rolls without notes and dismiss help' },
   { label: '/abstract', description: 'Draw a Major Arcana' },
-  { label: '/explore', description: 'Explore hex (coming later)' },
+  { label: '/explore', description: 'Explore the party’s hex or show its discoveries' },
   { label: '/oracle', description: 'Roll an oracle; optional modifier and question' },
   ...[4, 6, 8, 10, 12, 20].map((sides) => ({
     label: `/d${sides}`,
@@ -44,13 +44,14 @@ export const MAJOR_ARCANA = [
 const JOURNAL_HELP = [
   'Write a note (300 characters). Mention @party, #week or $hex; search hexes by name or coordinates. Use ↑/↓ and Tab to accept a suggestion.',
   '/help shows these commands until the next journal entry. /clear removes dice, abstract and oracle rolls without a note or question throughout this party’s journal, and dismisses help.',
-  '/abstract draws a Major Arcana card. /explore is coming later.',
+  '/abstract draws a Major Arcana card. /explore searches the party’s hex once. Use it again to see the same discoveries.',
   '/oracle [modifier] [question] rolls a d6 oracle, with the modified total limited to 1–6. Add a question to keep that roll when clearing.',
   'Roll dice: /2d6+1 4d6 1d20. Use + and - to combine d4, d6, d8, d10, d12 and d20. Spaces separate rolls.',
 ].join('\n\n');
 export const journalHelp = (increment) =>
   JOURNAL_HELP.replace('#week', `#${timeIncrementLabels(increment).unit}`);
-export const isAutomatedJournalEntry = (entry) => ['move', 'rename', 'week'].includes(entry.kind);
+export const isAutomatedJournalEntry = (entry) =>
+  ['move', 'rename', 'week', 'explore'].includes(entry.kind);
 
 // Imported/older results may carry trailing notes without command metadata. Only clear
 // complete, recognizable result text so those notes and oracle questions survive.
@@ -110,7 +111,9 @@ export function validateJournal(value) {
       !Number.isSafeInteger(entry.id) ||
       entry.id <= id ||
       !weekNumber(entry.week) ||
-      !['note', 'move', 'rename', 'week', 'oracle', 'abstract', 'roll'].includes(entry.kind) ||
+      (!isAutomatedJournalEntry(entry) &&
+        !['note', 'oracle', 'abstract', 'roll'].includes(entry.kind)) ||
+      (entry.kind === 'explore' && !validKey(entry.key)) ||
       typeof entry.text !== 'string' ||
       !entry.text.trim() ||
       entry.text.length > 10000 ||
@@ -119,6 +122,12 @@ export function validateJournal(value) {
       return invalid();
     id = entry.id;
     const week = entry.week;
+    const mentions = validateMentions(entry.mentions ?? [], entry.text);
+    if (
+      entry.kind === 'explore' &&
+      mentions.some((mention) => mention.type !== 'hex' || mention.key !== entry.key)
+    )
+      return invalid();
     let command;
     if (entry.command !== undefined) {
       const regenerated = journalCommand(entry.command, entry.commandMentions ?? [], () => 0);
@@ -130,8 +139,9 @@ export function validateJournal(value) {
       id,
       week,
       kind: entry.kind,
+      ...(entry.kind === 'explore' ? { key: entry.key } : {}),
       text: entry.text,
-      mentions: validateMentions(entry.mentions ?? [], entry.text),
+      mentions,
       ...command,
     };
   });
@@ -162,6 +172,19 @@ export function appendJournal(campaign, entry, { week = campaign.partyToken?.wee
 }
 
 export const partyName = (campaign) => campaign.partyToken?.name ?? 'Adventurers';
+export function exploreEvent(cell) {
+  const prefix = 'Explored ';
+  const label = hexAddress(cell);
+  return {
+    kind: 'explore',
+    key: cell.key,
+    text: `${prefix}${label}.`,
+    mentions: [
+      { type: 'hex', key: cell.key, start: prefix.length, end: prefix.length + label.length },
+    ],
+  };
+}
+
 export function moveEvent(campaign, cell, dressed) {
   const name = partyName(campaign),
     label = hexName({ ...cell, forest: dressed?.forest, props: dressed?.props });

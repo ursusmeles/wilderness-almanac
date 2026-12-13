@@ -4,7 +4,9 @@ Fog of War is a local presentation mode for showing the campaign map to players.
 
 ## Discovery and sight
 
-The existing visited flags are the only exploration record. Each visited hex supplies sight; visible neighbours are **unvisited**, and everything else is **undiscovered**. Unvisited hexes never supply additional sight. Removing a visit or undoing it can therefore hide an area again. A manually unvisited party position does not supply sight merely because the piece is there. Moving the party marks its destination visited as before.
+Visited flags alone determine sight. Each visited hex supplies sight; visible neighbours are **unvisited**, and everything else is **undiscovered**. Unvisited hexes never supply additional sight. Removing a visit or undoing it can therefore hide an area again. A manually unvisited party position does not supply sight merely because the piece is there. Moving the party marks its destination visited.
+
+Exploration is a separate, deliberate action. With fog on, only the party's current visited hex can be explored. Both Journals hide unvisited discoveries and anything dependent on them, including linked notes. Hidden results cannot supply links or Weight for new rolls. Their positions remain closed to new trails. Removing a visit preserves discoveries. GM preparation, re-exploration and discovery edits require fog off.
 
 Sight radius is one hex by default, two at elevation 3, and three on mountains or at elevation 4. A watchtower (including its lighthouse variant) or stronghold adds one hex; multiple landmarks do not stack. A town or city adds another hex, stacking with the landmark bonus. A mountain town with a watchtower therefore has a five-hex radius. Villages add no bonus. An intermediate hex at least two elevation levels above the source blocks farther sight; the blocker itself can still be visible. Sight uses actual edited world data, independent of placeholder heights, model sizes and camera direction.
 
@@ -36,7 +38,7 @@ The main coordinator retains the full numeric layout for campaign-library thumbn
 
 The renderer's material registry owns cached grayscale and placeholder variants, including tinted props. Grayscale materials retain foliage/wave shaders and update with palette changes; disposal includes all variants. The shared still preview renderer uses the same descriptors, and hidden previews clear immediately to avoid stale full-map details.
 
-Only an optional boolean `fogOfWar` is added to campaign saves/exports. No computed visibility, generator-version change, new envelope version or external service is introduced. Existing campaign imports and visited flags remain compatible.
+Campaigns store the optional boolean `fogOfWar`. Visibility of the map and its discoveries is derived at runtime. Existing campaign imports and visited flags remain compatible.
 
 ## Focused verification
 

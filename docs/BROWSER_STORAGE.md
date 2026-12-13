@@ -29,8 +29,9 @@ and theme only. Existing database namespace discovery remains: a unique previous
 
 ## Transactions and conflicts
 
-Each campaign's party, visits, edits and journal changes commit together. Journal
-bodies are stored separately from the replay row. Campaign/palette changes may
+Each campaign's party, visits, edits and journal changes commit together.
+Hex discoveries and attached notes live in the campaign row. The separately
+stored Party Journal references them by hex key. Campaign/palette changes may
 share one transaction; aborted writes leave the committed snapshot intact.
 Unchanged records and journal entries are not rewritten. Saves coalesce into at
 most one in-flight and one pending full snapshot.
@@ -69,8 +70,10 @@ access does not remove archived data.
 
 Campaign JSON uses the `wilderness-almanac-campaign` identifier. Supported older
 export envelope identifiers/versions still pass the same campaign validation;
-they do not enable older generator replay. Version-3 envelopes carry structured
-journal entries; campaigns without entries can use version 2. Transfers are bounded
+they do not enable older generator replay. Version 4 carries hex Journals and
+exploration profiles, including GM preparation without a party log. Campaigns
+without hex Journals use version 3 with party entries or version 2 without them.
+Transfers are bounded
 to 16 MB, and journals to 20,000 entries per campaign. Dressing locks, edit versions,
 world preferences and art styles remain validated; imported triangle meshes are
 not accepted.
