@@ -12,6 +12,7 @@
  */
 
 const priorities = [
+  'exploration-preview',
   'hex-inspector',
   'party-inspector',
   'gallery-start',

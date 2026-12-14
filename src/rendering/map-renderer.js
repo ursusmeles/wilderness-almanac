@@ -27,6 +27,7 @@ export function createMapRenderer(
     onHover = () => {},
     onPartyMove,
     onPartySelect,
+    onMapFrame,
     motion = true,
     touchMultiSelect = false,
     navigation = true,
@@ -146,6 +147,10 @@ export function createMapRenderer(
       })
     : null;
   const keyHints = onPartyMove ? createPartyKeyHints(host) : null;
+  // The overlay consumes each projected coordinate before projecting the next.
+  const projection = new THREE.Vector3();
+  /** @type {import('./map-renderer-types.js').ProjectPoint} */
+  const project = (x, y, z) => projection.set(x, y, z).project(controls.camera);
   /** @type {string | undefined} */
   let partyKey;
   let showPartyKeys = false;
@@ -221,6 +226,7 @@ export function createMapRenderer(
     renderer.render(scene, controls.camera);
     party?.render(renderer, controls.camera);
     keyHints?.render(controls.camera);
+    onMapFrame?.(controls.camera, meshes.cells, project);
     builds.afterRender?.(performance.now());
     // The full grid stays until terrain settles. Retire only the slow-load
     // caption and recovery link once the first mounted chunk has drawn.

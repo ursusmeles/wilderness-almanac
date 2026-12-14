@@ -122,9 +122,14 @@ async function instrument(page) {
     ],
     'ui/campaign-map-view': [
       [
-        'export { tilePreview, partyPreview, disposeTilePreview } from "/src/ui/tile-preview.js";',
+        `export {
+  tilePreview,
+  cachedTilePreview,
+  partyPreview,
+  disposeTilePreview,
+} from "/src/ui/tile-preview.js";`,
         `import { tilePreview as realTilePreview, partyPreview as realPartyPreview } from './tile-preview.js';
-      export { disposeTilePreview } from './tile-preview.js';
+      export { cachedTilePreview, disposeTilePreview } from './tile-preview.js';
       export function tilePreview(...args) {
         return window.__deferredPreviewProbe.record('tile', args[0]?.key ?? null, realTilePreview(...args));
       }

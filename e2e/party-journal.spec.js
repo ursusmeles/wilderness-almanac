@@ -304,6 +304,46 @@ test('journal selection, week pages, commands, mentions and entry actions work o
   expect(errors).toEqual([]);
 });
 
+test('map exploration keeps an attached note and the same discoveries through replay and reload', async ({
+  page,
+  isMobile,
+}) => {
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  await page.goto('/?seed=heliotest&generator=10');
+  const action = page.locator('#hp-explore-map');
+  const result = page.locator('#exploration-window[open]');
+  const descriptions = result.locator('.hp-discovery-list > li > p');
+  const attached = result.locator('.hp-discovery-list > li').first().locator('.hp-hex-note > p');
+  const text = 'Meet here before leaving town.';
+  await expect(action).toHaveAccessibleName('Explore');
+  await expect(action).toBeInViewport();
+  if (isMobile) await action.tap();
+  else await action.click();
+  await expect(descriptions.first()).toHaveText(/.+/);
+  const original = await descriptions.allTextContents();
+  await result.getByRole('button', { name: 'Add note' }).click();
+  const note = page.locator('.hp-note-dialog');
+  await note.getByRole('combobox', { name: 'Attach to' }).selectOption({ index: 1 });
+  await expect(note.locator('.hp-note-source')).toContainText(original[0]);
+  await note.locator('textarea').fill(text);
+  await note.getByRole('button', { name: 'Add note' }).click();
+  await expect(attached).toHaveText(text);
+  await result.getByRole('button', { name: 'Replay reveal' }).click();
+  await expect(descriptions).toHaveText(original);
+  await expect(attached).toHaveText(text);
+  await result.getByRole('button', { name: 'Continue' }).click();
+  await expect(action).toHaveAccessibleName('View discoveries');
+  await page.reload();
+  await expect(action).toHaveAccessibleName('View discoveries');
+  await action.click();
+  await expect(descriptions).toHaveText(original);
+  await expect(attached).toHaveText(text);
+  await page.keyboard.press('Escape');
+  await expect(result).toHaveCount(0);
+  await page.locator('#hp-find-party').click();
+  await expect(page.locator('#hp-journal-entries .hp-journal-explore')).toHaveCount(1);
+});
+
 test('exploration links both Journals, protects drafts and saves edits with Undo', async ({
   page,
 }, info) => {
@@ -316,6 +356,7 @@ test('exploration links both Journals, protects drafts and saves edits with Undo
   const explore = page.locator('[data-journal-command="/explore"]');
   const hex = page.locator('#hp-tracker-body');
   const modal = page.locator('dialog.hp-hex-dialog');
+  const result = page.locator('#exploration-window[open]');
   await party.click();
   await input.fill('Keep this draft');
   await explore.click();
@@ -324,8 +365,13 @@ test('exploration links both Journals, protects drafts and saves edits with Undo
   const first = log.locator('.hp-discovery-list li > p').first();
   await expect(first).toHaveText(/.+/);
   const original = await first.innerText();
+  await expect(result).toContainText(original);
+  await expect(result.locator('#exploration-replay')).toBeHidden();
+  await result.getByRole('button', { name: 'Continue' }).click();
   await input.fill('/explore');
   await page.locator('#hp-journal-add').click();
+  await expect(result).toContainText(original);
+  await result.getByRole('button', { name: 'Continue' }).click();
   await expect(log).toHaveCount(1);
   await expect(first).toHaveText(original);
   await page.screenshot({ path: info.outputPath('party-explore.png'), fullPage: true });
@@ -385,10 +431,12 @@ test('GM preparation stays out of the party log and fog hides unvisited discover
   const fog = page.locator('#hp-fog');
   const log = page.locator('#hp-journal-entries .hp-journal-explore');
   const explore = page.locator('[data-journal-command="/explore"]');
+  const proceed = page.locator('#exploration-continue');
   await selection.selectOption('1,0');
   if (!(await hex.isVisible()))
     await page.locator('[data-collapse][aria-controls="hp-tracker-body"]').click();
   await hex.getByRole('button', { name: 'Explore hex' }).click();
+  await proceed.click();
   const results = hex.locator('.hp-discovery-list li > p');
   await expect(results.first()).toHaveText(/.+/);
   const original = await results.allInnerTexts();
@@ -398,14 +446,21 @@ test('GM preparation stays out of the party log and fog hides unvisited discover
     .locator('dialog.hp-hex-dialog')
     .getByRole('button', { name: 'Re-explore', exact: true })
     .click();
+  await proceed.click();
   await hex.getByRole('button', { name: 'Undo re-exploration' }).click();
   expect(await results.allInnerTexts()).toEqual(original);
+  await page.locator('#hp-discovery-pins').click();
+  const marker = page.locator('.hp-hex-markers [data-key="1,0"]');
+  await expect(marker).toBeVisible();
   await fog.click();
+  await expect(marker).toBeHidden();
+  await expect(page.locator('#hp-explore-map')).toBeHidden();
   await expect(hex).toContainText('Visit this hex');
   await expect(results).toHaveCount(0);
   await party.click();
   await expect(log).toHaveCount(0);
   await explore.click();
+  await proceed.click();
   await expect(log).toHaveCount(1);
   await log.focus();
   await log.getByRole('button', { name: 'Undo exploration' }).click();

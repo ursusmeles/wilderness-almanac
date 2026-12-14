@@ -7,11 +7,12 @@ import { timeOfDay, nextTimeOfDay } from './application/time-of-day.js';
 import { createHexInspector } from './ui/hex-inspector.js';
 import { createPartyInspector } from './ui/party-inspector.js';
 import { createPartyJournal } from './ui/party-journal.js';
+import { createExploration } from './ui/exploration.js';
 import { createHexJournal } from './ui/hex-journal.js';
 import { createBatchInspector } from './ui/batch-inspector.js';
 import { createMapAction } from './ui/map-action.js';
 import { loadThumbnails, saveThumbnails } from './ui/thumbnail-cache.js';
-import { CAMPAIGN_HEXES_WIDE } from './map-framing.js';
+import { CAMPAIGN_HEXES_WIDE, PARTY_HEXES_WIDE } from './map-framing.js';
 import { createWorkspaceControls } from './ui/workspace-controls.js';
 import { createMapSelection, PARTY_SELECTION } from './ui/map-selection.js';
 import { hexAddress } from './generation/hex.js';
@@ -148,6 +149,7 @@ export function createCampaignWorkspace({
   }
 
   function suspend() {
+    exploration.suspend();
     deferredMapWork.clear();
     partyButtonSource = undefined;
     iconCacheRevision++;
@@ -164,6 +166,7 @@ export function createCampaignWorkspace({
       renderer = mapView.createCampaignMapRenderer(element('scene'), {
         motion: movement,
         touchMultiSelect: true,
+        onMapFrame: exploration.render,
         onPartyMove: mapSelection.moveParty,
         onPartySelect: mapSelection.selectParty,
         onSelect: mapSelection.selectHex,
@@ -179,7 +182,9 @@ export function createCampaignWorkspace({
     // Suspend drops the old cells. Measure the newly installed layout before
     // party focus, including when reopening the same campaign after a resize.
     renderWorld({ resetView: true, preparedLayout });
-    renderer?.focus(campaign.partyToken.key, { hexesWide: CAMPAIGN_HEXES_WIDE });
+    renderer?.focus(campaign.partyToken.key, {
+      hexesWide: workspaceControls.isMobile() ? PARTY_HEXES_WIDE : CAMPAIGN_HEXES_WIDE,
+    });
     root.querySelector('.hp-title').textContent = campaign.name;
     document.title = `${campaign.name} · Wilderness Almanac`;
     root.dataset.mapName = world.name;
@@ -470,9 +475,11 @@ export function createCampaignWorkspace({
   function syncJournals(state) {
     const view = {
       ...state,
+      movement,
       visibleWorld: displayView.world,
       visibleLayout: displayView.layout,
     };
+    exploration.update(view);
     partyJournal?.update(view);
     hexJournal.update(view);
   }
@@ -562,27 +569,60 @@ export function createCampaignWorkspace({
     const state = session.snapshot();
     if (!state.partySelected && !state.multiEdit && state.selected === key) {
       renderer.focus(key);
+      exploration.highlight(key);
       if (reveal) panels.openJournal();
     }
+  }
+  const exploration = createExploration({
+    root,
+    deferredMapWork,
+    getMapView: () => mapView,
+    getTimeIncrement: () => campaignTimeIncrement,
+    isBusy: () => mapAction.isBusy() || root.hasAttribute('data-loading'),
+    onNavigate(key) {
+      showJournalHex(key, false);
+      if (workspaceControls.isMobile())
+        element('scene').scrollIntoView({ block: 'center', behavior: 'instant' });
+    },
+    onAction: editHex,
+    onError: (text) => mapConsole.error(text),
+  });
+  function editHex(request) {
+    const { action, key } = request;
+    const wasExplored =
+      action === 'explore' && session.snapshot().campaign.exploration?.hexes[key]?.week;
+    const result = action === 'undo' ? session.undo() : session.hexJournal(request);
+    if (result.ok) {
+      handleAction(result);
+      if (action === 'explore' || action === 'reexplore') {
+        exploration.present(key, action === 'reexplore' || !wasExplored);
+      }
+    }
+    return result;
   }
   hexJournal = createHexJournal(panels.tracker, {
     visible: panels.journalVisible,
     getTimeIncrement: () => campaignTimeIncrement,
     isBusy: mapAction.isBusy,
     onNavigate: showJournalHex,
-    onAction(request) {
-      const result = request.action === 'undo' ? session.undo() : session.hexJournal(request);
-      if (result.ok) handleAction(result);
-      return result;
-    },
+    onView: exploration.present,
+    onAction: editHex,
   });
   partyJournal = createPartyJournal(partyJournalHost, {
     visible: panels.partyVisible,
     getTimeIncrement: () => campaignTimeIncrement,
     isBusy: mapAction.isBusy,
+    onView: exploration.present,
     onSubmit(text, mentions, week) {
+      const { campaign } = session.snapshot();
       const result = session.addJournal(text, mentions, undefined, { week });
-      if (result.ok) handleAction(result);
+      if (result.ok) {
+        handleAction(result);
+        if (result.explorationEntryId !== undefined) {
+          const key = campaign.partyToken.key;
+          exploration.present(key, !campaign.exploration?.hexes[key]?.week);
+        }
+      }
       return result;
     },
     onEdit(id, text, mentions) {
@@ -820,6 +860,7 @@ export function createCampaignWorkspace({
 
     dispose() {
       disposed = true;
+      exploration.dispose();
       deferredMapWork.dispose();
       iconCacheRevision++;
       workspaceControls.dispose();

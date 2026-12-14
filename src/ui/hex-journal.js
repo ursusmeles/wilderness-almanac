@@ -48,6 +48,15 @@ function actions(label, controls) {
   return details;
 }
 
+export function createHexNote(text, controls = []) {
+  const entry = node('div', 'hp-hex-note');
+  const label = node('span', 'hp-note-label');
+  label.append(icon('pencil'), 'Note');
+  const paragraph = node('p', '', text);
+  entry.append(actions(label, controls), paragraph);
+  return { entry, paragraph };
+}
+
 const prompts = {
   add: ['Add discovery', 'Add discovery'],
   edit: ['Edit discovery', 'Save'],
@@ -188,15 +197,23 @@ function openPrompt(command, initialText, run, onSaved, noteContext) {
     });
     if (result.ok) {
       dialog.close();
-      onSaved();
+      onSaved?.();
     } else error.textContent = result.error || 'Unable to update this hex.';
   });
   openDialog(dialog, confirmation ? cancel : text, { removeOnClose: true });
+  return dialog;
+}
+
+export function openDiscoveryNote(key, cell, choices, run) {
+  return openPrompt({ action: 'note', key }, '', run, undefined, {
+    address: hexAddress(cell),
+    choices,
+  });
 }
 
 export function createHexJournal(
   host,
-  { onAction, onNavigate, getTimeIncrement, isBusy, visible = () => true },
+  { onAction, onNavigate, onView, getTimeIncrement, isBusy, visible = () => true },
 ) {
   let displayed, pending, discoveries;
   const notes = new Map();
@@ -208,6 +225,15 @@ export function createHexJournal(
   const addDiscovery = button('Add discovery', prompt('add'), '', 'plus');
   const addNote = button('Add note', prompt('note'), '', 'pencil');
   const explore = button('Explore hex', () => apply('explore'), 'primary-button', 'compass');
+  const view = button(
+    'View discoveries',
+    () => {
+      if (!isBusy() && visible() && !pending && displayed?.hex?.week) onView(displayed.key);
+    },
+    'hp-view-discoveries',
+    'compass',
+  );
+  view.setAttribute('aria-haspopup', 'dialog');
   const undo = button('Undo', () => apply('undo'));
   const period = node('span', 'hp-hex-period');
   const reexplore = actions(period, [button('Re-explore hex', prompt('reexplore'))]);
@@ -216,7 +242,7 @@ export function createHexJournal(
   const intro = node('div', 'hp-hex-intro');
   const title = node('h3');
   const message = node('p');
-  intro.append(title, message);
+  intro.append(icon('map-pin'), title, message);
   const locked = node('div', 'hp-hex-intro hp-hex-locked');
   locked.append(
     icon('lock'),
@@ -260,7 +286,7 @@ export function createHexJournal(
     const result = run({ action }, displayed);
     if (!result.ok) error.textContent = result.error;
     else if (!origin?.isConnected)
-      (host.querySelector('summary') ?? (explore.isConnected ? explore : addNote)).focus();
+      (view.isConnected ? view : explore.isConnected ? explore : addNote).focus();
   }
   function prompt(action, data, text = '') {
     return (event) => {
@@ -327,21 +353,13 @@ export function createHexJournal(
   function noteRow(note) {
     let row = notes.get(note.id);
     if (!row) {
-      const entry = node('div', 'hp-hex-note');
-      const paragraph = node('p');
-      const label = node('span', 'hp-note-label');
-      label.append(icon('pencil'), 'Note');
-      entry.append(
-        actions(label, [
-          button(
-            'Edit',
-            prompt('editNote', { id: note.id }, () => paragraph.textContent),
-          ),
-          button('Remove', prompt('removeNote', { id: note.id })),
-        ]),
-        paragraph,
-      );
-      row = { entry, paragraph };
+      row = createHexNote(note.text, [
+        button(
+          'Edit',
+          prompt('editNote', { id: note.id }, () => row.paragraph.textContent),
+        ),
+        button('Remove', prompt('removeNote', { id: note.id })),
+      ]);
       notes.set(note.id, row);
     }
     if (row.paragraph.textContent !== note.text) row.paragraph.textContent = note.text;
@@ -378,6 +396,7 @@ export function createHexJournal(
     if (hex?.week) {
       const label = 'Explored · ' + timeIncrementLabels(getTimeIncrement()).label + ' ' + hex.week;
       if (period.textContent !== label) period.textContent = label;
+      tools.push(view);
       if (!fog && !water) tools.push(reexplore);
       else {
         hint.textContent = label;

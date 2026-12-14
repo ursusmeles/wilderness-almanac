@@ -12,6 +12,7 @@
  * @typedef {(raycaster: import('three').Raycaster) => import('three').Intersection | null} Picker
  * @typedef {(key: string, options: SelectionOptions) => void} SelectHandler
  * @typedef {(key: string | null) => void} HoverHandler
+ * @typedef {(x: number, y: number, z: number) => import('three').Vector3} ProjectPoint
  * @typedef {{key: string, style: string, color?: string, name?: string}} PartyToken
  * @typedef {string[]} PaletteSeeds
  * @typedef {ReturnType<typeof import('./party-token.js').createPartyToken>} PartyController
@@ -40,6 +41,7 @@
  * @property {HoverHandler} [onHover]
  * @property {(key: string) => void} [onPartyMove]
  * @property {() => boolean | void} [onPartySelect]
+ * @property {(camera: import('three').OrthographicCamera, cells: ControlCell[], project: ProjectPoint) => void} [onMapFrame]
  * @property {boolean} [motion]
  * @property {boolean} [touchMultiSelect]
  * @property {boolean} [navigation]

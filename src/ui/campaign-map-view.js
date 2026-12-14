@@ -26,5 +26,10 @@ export function createCampaignMapRenderer(host, options) {
   const renderer = createIncrementalMapRenderer(host, { ...options, transparent: true });
   return renderer && { ...renderer, snapshot: () => renderer.snapshot({ opaque: true }) };
 }
-export { tilePreview, partyPreview, disposeTilePreview } from './tile-preview.js';
+export {
+  tilePreview,
+  cachedTilePreview,
+  partyPreview,
+  disposeTilePreview,
+} from './tile-preview.js';
 export { partyColor } from '../rendering/party-color.js';

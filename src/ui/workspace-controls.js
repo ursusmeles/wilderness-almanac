@@ -96,7 +96,12 @@ export function createWorkspaceControls(
       keyboardNavigation = true;
       syncPartyKeys();
     }
-    if (event.key === 'Escape' && expanded) {
+    if (
+      event.key === 'Escape' &&
+      expanded &&
+      !event.defaultPrevented &&
+      !document.querySelector('dialog[open]')
+    ) {
       event.preventDefault();
       setExpanded(false);
     }

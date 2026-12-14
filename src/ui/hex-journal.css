@@ -22,7 +22,7 @@
   .hp-hex-toolbar {
     justify-content: space-between;
     & details {
-      flex: 1;
+      flex: 1 1 auto;
     }
     &.is-unexplored {
       flex: 1 0 auto;
@@ -53,24 +53,16 @@
       font: var(--text-body)/var(--lh-reading) var(--f-body);
       text-wrap: balance;
     }
-    &:not(.hp-hex-locked)::before {
-      content: '';
-      width: min(12rem, 100%);
-      aspect-ratio: 12 / 5;
+    & > svg {
+      --icon-size: var(--space-l);
+      color: var(--c-text-muted);
       margin-bottom: var(--space-2xs);
-      background: url('./journal-wilderness.svg') center / contain no-repeat;
-      image-rendering: pixelated;
     }
   }
 
   .hp-hex-locked {
     margin-block: auto;
     padding-bottom: var(--space-xs);
-    & svg {
-      --icon-size: var(--space-l);
-      color: var(--c-text-muted);
-      margin-bottom: var(--space-2xs);
-    }
   }
 
   /* The desktop splitter can leave just a few lines for the Journal. */
@@ -79,16 +71,13 @@
       container: hex-journal / size;
     }
     @container hex-journal (height < 25rem) {
-      .hp-hex-intro:not(.hp-hex-locked)::before {
-        width: 9rem;
-      }
       .hp-hex-toolbar.is-unexplored {
         gap: var(--space-2xs);
         padding-block: 0;
       }
     }
     @container hex-journal (height < 21rem) {
-      .hp-hex-intro:not(.hp-hex-locked)::before {
+      .hp-hex-intro > svg {
         display: none;
       }
     }
@@ -187,6 +176,14 @@
 
   .hp-hex-journal .hp-discovery-list {
     margin-top: var(--space-xs);
+  }
+
+  .hp-journal-explore .hp-view-discoveries {
+    margin-inline-start: var(--space-2xs);
+    min-height: var(--control-compact-size);
+    height: auto;
+    font-size: var(--text-control);
+    padding: var(--space-3xs) var(--space-2xs);
   }
 
   .hp-hex-note {

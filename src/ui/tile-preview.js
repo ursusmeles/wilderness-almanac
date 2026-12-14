@@ -42,16 +42,20 @@ export async function partyPreview(party, colors, color, artStyle, { signal, siz
   return encode(signal);
 }
 
+export function cachedTilePreview(tile, colors, artStyle = 'low-poly') {
+  const cached = images.get(tile);
+  return cached?.signature === JSON.stringify([colors, artStyle]) ? cached.image : '';
+}
+
 export async function tilePreview(tile, colors, { artStyle = 'low-poly', signal }) {
   if (!tile) return '';
-  const signature = JSON.stringify([colors, artStyle]);
-  const cached = images.get(tile);
-  if (cached?.signature === signature) return cached.image;
+  const cached = cachedTilePreview(tile, colors, artStyle);
+  if (cached) return cached;
   if (!prepareRenderer()) return '';
   renderer.setMap([{ ...tile, q: 0, r: 0 }], { resetView: true, fitContent: true, artStyle });
   renderer.setPalette(colors);
   const image = await encode(signal);
-  if (image) images.set(tile, { signature, image });
+  if (image) images.set(tile, { signature: JSON.stringify([colors, artStyle]), image });
   return image;
 }
 

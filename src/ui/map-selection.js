@@ -1,3 +1,4 @@
+import { PARTY_HEXES_WIDE } from '../map-framing.js';
 import { openDialog } from './dialog-focus.js';
 
 export const PARTY_SELECTION = '__party__';
@@ -139,7 +140,7 @@ export function createMapSelection(
   listen(element('find-party'), 'click', () => {
     selectParty(() => {
       const party = session.snapshot().campaign.partyToken;
-      getRenderer().focus(party.key, { hexesWide: 9 / 1.2 ** 3, animate: true });
+      getRenderer().focus(party.key, { hexesWide: PARTY_HEXES_WIDE, animate: true });
       notify(`Showing ${party.name ?? 'Adventurers'} token`);
     });
   });

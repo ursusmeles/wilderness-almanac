@@ -28,18 +28,25 @@ the party with `@`, and periods with `#`. Movement is logged automatically.
 
 ### Explore a hex
 
-Select the party and choose **Explore hex** or type `/explore` in the current
-Journal period. Each new search reveals two or three discoveries. Movement alone
-never rolls discoveries or advances time. Explore open water from a shore.
+Choose **Explore** on the map beneath the party's hex. You can also use
+**Explore hex** in the Journal or type `/explore` in the current Party Journal
+period. Each new search reveals two or three discoveries. Movement alone never
+rolls discoveries or advances time. Explore open water from a shore.
 
-Use the command again to find the original entry. Click its address to open the
-hex Journal. Follow linked discoveries to other hexes, or follow a clue by moving
-and exploring in the indicated direction. Trails extend at most two hexes.
+Choose **Add note** in the results window or **Continue** to return to the map.
+**Replay** repeats the reveal with the same discoveries when motion is enabled.
+Open the results again with **View discoveries** on the map (**View** on small
+screens), in either Journal or by repeating the command. The pin button by the
+zoom controls shows discoveries and notes on the map.
+
+Click an entry's address to open the hex Journal. Follow linked discoveries to
+other hexes, or follow a clue by moving and exploring in the indicated direction.
+Trails extend at most two hexes.
 
 With fog on, the party must be on a visited hex to search it. With fog off,
-select any land or river hex and use **Explore hex** in its Journal. Preparing a
+select any land or river hex and use **Explore** on the map. Preparing a
 hex away from the party leaves the travel log alone. When the party gets there,
-`/explore` records the prepared results in the current period.
+**Explore** records the prepared results in the current period.
 
 Choose **Add note** at the bottom of the hex Journal, even before exploring.
 If you have discoveries, use **Attach to** to choose one while you write.

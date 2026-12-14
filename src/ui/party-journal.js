@@ -110,6 +110,7 @@ export function createPartyJournal(
     onSubmit,
     onNextWeek,
     onMention,
+    onView,
     onEntryAction,
     onEdit,
     isBusy,
@@ -474,7 +475,7 @@ export function createPartyJournal(
     disclosure.append(summary);
     node.replaceChildren(disclosure);
   }
-  function entryNode(entry, help = false, defaultArtworkOpen = false) {
+  function entryNode(entry, help = false, defaultArtworkOpen = false, prior) {
     const node = cloneTemplate('party-journal-entry-template').firstElementChild;
     node.classList.add(`hp-journal-${entry.kind}`);
     node.dataset.entryId = help ? 'help' : String(entry.id);
@@ -482,10 +483,21 @@ export function createPartyJournal(
     const text = node.querySelector('.hp-journal-entry-text');
     if (help) appendHelp(text);
     else if (entry.kind === 'explore') {
+      const heading = document.createElement('span');
+      text.append(heading);
       if (state.campaign.fogOfWar && !state.campaign.hexEdits?.cells[entry.key]?.visited) {
-        text.textContent = 'Discoveries hidden by fog of war.';
+        heading.textContent = 'Discoveries hidden by fog of war.';
       } else {
-        appendText(text, entry);
+        appendText(heading, entry);
+        // A note save refreshes exploration rows while the dialog holds its invoker.
+        const view =
+          prior?.querySelector('.hp-view-discoveries') ?? document.createElement('button');
+        view.type = 'button';
+        view.className = 'hp-view-discoveries';
+        view.dataset.entryAction = 'view';
+        view.setAttribute('aria-haspopup', 'dialog');
+        view.textContent = 'View discoveries';
+        text.append(view);
         renderDiscoveryList(text, state, entry.key, (key) => {
           if (!isBusy()) onMention('hex', key, true);
         });
@@ -575,7 +587,7 @@ export function createPartyJournal(
         prior.artworkOpen === artworkOpen &&
         !(refreshDiscoveries && entry.kind === 'explore') &&
         !(refreshMentions && entry.mentions?.some((ref) => ref.type === 'hex'));
-      const node = reusable ? prior.node : entryNode(entry, false, artworkOpen);
+      const node = reusable ? prior.node : entryNode(entry, false, artworkOpen, prior?.node);
       rows.set(entry.id, { entry, node, artworkOpen });
       nodes.push(node);
     }
@@ -712,13 +724,20 @@ export function createPartyJournal(
           : state.campaign.journal?.find((entry) => entry.id === Number(id));
       if (!entry) return;
       const action = button.dataset.entryAction;
+      if (action === 'view') {
+        if (showing()) onView(entry.key);
+        return;
+      }
       if (action === 'copy') {
         const content = row.querySelector('.hp-journal-entry-text');
         const text =
           id === 'help'
             ? helpText()
             : entry.kind === 'explore'
-              ? content.innerText
+              ? Array.from(
+                  content.querySelectorAll(':scope > :not(button)'),
+                  (part) => part.innerText,
+                ).join('\n')
               : content.textContent;
         if (button.hasAttribute('aria-busy')) return;
         button.setAttribute('aria-busy', 'true');

@@ -163,8 +163,9 @@ visited without moving the camera. Find party pans and zooms together over
 and restoration position the camera immediately. All party styles land in
 180 ms. Movement Off or reduced motion skips the landing and camera travel.
 The existing 400 ms party nudge still follows its own reduced-motion check.
-On mobile, the Inspector and hex Journal start collapsed. The map fills the
-space above their headers. Opening a tool extends the page below the map.
+On mobile, entry uses the closer Find party zoom. The Inspector and hex Journal
+start collapsed. The map fills the space above their headers. On short landscape
+screens the headers sit below the first viewport. Opening a tool extends the page below the map.
 The workspace and expanded map follow the browser's visual viewport height
 as its toolbar moves. Desktop supports remembered sizing and folding.
 Unsaved forms guard navigation and selection changes. Back returns focus to
@@ -267,9 +268,11 @@ the preview renderer and its unfinished work.
 
 ## Hex exploration
 
-**Explore hex** and `/explore` search the party's current hex once. Each hex
-Journal holds the discoveries and notes. Party Journal events reference those
-discoveries. GM preparation elsewhere leaves movement and the travel log
+**Explore** on the map, **Explore hex** and `/explore` share a results window
+with the actual hex preview, linked discoveries and notes. View and Replay
+reuse the saved results. The map can show optional discovery and note markers.
+Each hex Journal holds the discoveries and notes. Party Journal events reference
+those discoveries. GM preparation elsewhere leaves movement and the travel log
 untouched. Fog controls visibility and editing. Discovery generation runs on
 the edited map with campaign-specific randomness independent of generator 10.
 

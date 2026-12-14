@@ -1304,6 +1304,7 @@
   }
 
   #campaign-workspace,
+  #exploration-window,
   .hp-note-dialog {
     --c-bg: var(--hp-bg);
     --c-surface: var(--hp-bg);
@@ -2450,6 +2451,10 @@
           flex: none;
         }
       }
+    }
+    /* Mobile opens at the same two extra zoom steps as Find party. */
+    .hp-map-skeleton {
+      scale: 1.44;
     }
     .hp-map-panel {
       height: auto;

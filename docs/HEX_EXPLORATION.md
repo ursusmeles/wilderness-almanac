@@ -18,7 +18,19 @@ even after all discoveries are removed. A new search moves that hex to the
 end of the history. Joined settlements have one record per footprint hex.
 Exploration never moves the party, marks visits, changes sight or advances time.
 
-The hex Journal shows the illustrated introduction only before the first
+The campaign workspace routes the map action, the hex Journal and the Party
+Journal command through the same session operations. `ui/exploration.js`
+coordinates the map reveal and the results window. View and Replay read
+the saved record without submitting a session action. The window uses the
+Journals' discovery list and note editor. It accepts a preview only for its
+current opening. Leaving a campaign cancels the reveal and closes both dialogs.
+
+`ui/exploration-overlay.js` projects the action, outline and optional markers
+using the live camera and mesh cells. Unchanged ambient frames skip placement.
+Reduced motion and Movement Off skip the reveal and hide Replay. The window
+stays usable while the shared tile renderer prepares the selected hex.
+
+The hex Journal shows a map pin and introduction only before the first
 search and while both discoveries and notes are empty. Adding a note
 keeps exploration available. Under fog, an unvisited hex shows only the
 locked state. The note editor uses region-local addresses and quotes only

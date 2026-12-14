@@ -18,8 +18,9 @@ Works on desktop and mobile.
 
 Choose **New campaign**, preview and configure a world, then create your campaign.
 
-Move the party and choose **Explore hex** to discover people, creatures, places
-and items. Select a hex to read its Journal or prepare discoveries before play.
+Choose **Explore** beneath the party's hex to discover people, creatures,
+places and items. Add a note to a discovery or return to it later with
+**View discoveries**. Select a hex to read its Journal or prepare for play.
 
 Campaigns save in your browser. Export JSON for backups or another device.
 
