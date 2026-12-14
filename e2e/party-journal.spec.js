@@ -39,15 +39,33 @@ test('map and Journal reveal the same Arcana and oracle results without duplicat
     await page.screenshot({ path: info.outputPath('map-shortcuts.png') });
   }
   const source = isMobile ? journal : tools;
+  // Hold a cold face request to catch the back flipping before the art is ready.
+  let releaseFace;
+  const pendingFace = new Promise((resolve) => {
+    releaseFace = resolve;
+  });
+  await page.route('**/images/major-arcana/the-fool.png', async (route) => {
+    await pendingFace;
+    await route.continue();
+  });
   await page.evaluate(() => {
     Math.random = () => 0;
   });
   await source.getByRole('button', { name: 'Draw an abstract' }).click();
+  await expect(root).toHaveAttribute('data-journal-reveal', 'preparing');
+  await expect(title).toBeHidden();
+  const back = dialog.locator('.hp-reveal-back');
+  await expect(back).toHaveAttribute('src', '/images/major-arcana/back.png');
+  await back.evaluate((image) => image.decode());
+  await expect(dialog.locator('.hp-reveal-card')).toHaveCSS('animation-name', 'none');
+  releaseFace();
   await expect(root).toHaveAttribute('data-journal-reveal', '');
   await expect(title).toBeVisible();
   await expect(title).toHaveText('The Fool');
-  await expect(dialog.locator('img')).toHaveAttribute('src', '/images/major-arcana/the-fool.png');
-  await expect(dialog.locator('.hp-reveal-card')).not.toHaveClass(/is-covered/);
+  await expect(dialog.locator('.hp-reveal-front')).toHaveAttribute(
+    'src',
+    '/images/major-arcana/the-fool.png',
+  );
   await expect(copy).toHaveCSS('opacity', '1');
   await page.screenshot({
     path: info.outputPath('arcana.png'),
@@ -62,8 +80,14 @@ test('map and Journal reveal the same Arcana and oracle results without duplicat
   await proceed.click();
   await source.getByRole('button', { name: 'Ask oracle' }).click();
   await expect(title).toHaveText('6 Yes, and…');
-  await expect(dialog.locator('.hp-reveal-die span').first()).toHaveAttribute('data-pips', '6');
+  const die = dialog.locator('.hp-reveal-die img').first();
+  await expect(die).toHaveAttribute('src', '/images/oracle-dice/d6-6.png');
+  await expect(dialog.locator('.hp-die-sparks i').first()).toHaveCSS(
+    'animation-name',
+    'hp-die-burst',
+  );
   await expect(title).toBeVisible();
+  await expect(die).toBeInViewport();
   await expect(copy).toHaveCSS('opacity', '1');
   await page.screenshot({
     path: info.outputPath('oracle.png'),
@@ -85,6 +109,8 @@ test('map and Journal reveal the same Arcana and oracle results without duplicat
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await dialog.getByRole('button', { name: 'Roll again' }).click();
   await expect(root).not.toHaveAttribute('data-journal-reveal', '');
+  await expect(die).toHaveAttribute('src', '/images/oracle-dice/d6-4.png');
+  await expect(dialog.locator('.hp-die-sparks')).toHaveCount(0);
   await proceed.click();
   await page.reload();
   await page.locator('#hp-find-party').click();

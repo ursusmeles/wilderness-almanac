@@ -1,4 +1,7 @@
 @layer blocks {
+  .hp-map-stage {
+    --card-back-tint: sepia(1) saturate(2.4) brightness(1.13);
+  }
   .hp-journal-tools {
     display: flex;
     position: absolute;
@@ -32,8 +35,12 @@
       position: absolute;
       width: 1.25rem;
       aspect-ratio: 47 / 97;
-      background: url('./arcana-back.svg') center / 100% 100% no-repeat;
+      background: url('/images/major-arcana/back.png') center / 100% 100% no-repeat;
+      image-rendering: pixelated;
       transform-origin: 50% 95%;
+    }
+    & .hp-card-fan {
+      filter: var(--card-back-tint);
     }
     & .hp-card-fan::before,
     & .hp-card-fan::after {
@@ -178,19 +185,10 @@
       }
     }
     & #hp-reveal-kind {
-      display: flex;
-      align-items: center;
-      gap: var(--space-xs);
       color: var(--brand-gold);
       font: var(--f-medium) var(--text-control)/var(--lh-medium) var(--f-body);
       text-transform: uppercase;
       letter-spacing: 0.18em;
-      &::after {
-        content: '';
-        width: var(--space-2xl);
-        height: 1px;
-        background: linear-gradient(to right, currentColor, transparent);
-      }
     }
     & #hp-reveal-result {
       margin: var(--space-xs) 0 0;
@@ -217,10 +215,22 @@
         display: none;
       }
     }
-    [data-journal-reveal] & {
-      & .hp-reveal-copy {
-        visibility: hidden;
-      }
+    &[data-kind='oracle'] .hp-reveal-figure::after {
+      content: none;
+    }
+    [data-journal-reveal] & .hp-reveal-copy,
+    [data-journal-reveal='preparing'] & .hp-reveal-front,
+    [data-journal-reveal='preparing'] & .hp-reveal-die,
+    [data-journal-reveal='preparing'] & .hp-reveal-figure::after {
+      visibility: hidden;
+    }
+    [data-journal-reveal='preparing'] & .hp-reveal-figure {
+      transform: translate(var(--start-x, 0), var(--start-y, 0));
+    }
+    [data-journal-reveal='preparing'] & .hp-reveal-card {
+      transform: rotateY(-180deg) rotateZ(5deg);
+    }
+    [data-journal-reveal=''] & {
       & .hp-reveal-figure {
         animation: hp-reveal-arrival var(--reveal-duration) var(--ease-out-3) both;
       }
@@ -229,6 +239,13 @@
       }
       & .hp-reveal-die {
         animation: hp-die-roll var(--reveal-duration) linear both;
+      }
+      & .hp-die-strip {
+        animation: hp-die-faces calc(var(--reveal-duration) * 0.28) steps(6, jump-none) 2;
+      }
+      & .hp-die-sparks i {
+        animation: hp-die-burst calc(var(--reveal-duration) * 0.6) steps(14)
+          calc(var(--reveal-duration) * var(--impact)) both;
       }
       & .hp-reveal-figure::after {
         animation: hp-reveal-spark var(--reveal-duration) ease-out both;
@@ -251,15 +268,8 @@
       & #hp-reveal-result {
         font-size: var(--step-5);
       }
-      & #hp-reveal-kind,
       & .cluster {
         justify-content: center;
-      }
-      & #hp-reveal-kind::before {
-        content: '';
-        width: var(--space-2xl);
-        height: 1px;
-        background: linear-gradient(to left, currentColor, transparent);
       }
     }
     @container reveal (height < 25rem) {
@@ -293,111 +303,80 @@
     aspect-ratio: 47 / 97;
     position: relative;
     transform-style: preserve-3d;
-    & img,
-    &::before {
+    & img {
       position: absolute;
       inset: 0;
       width: 100%;
       height: 100%;
+      image-rendering: pixelated;
       backface-visibility: hidden;
     }
-    & img {
-      image-rendering: pixelated;
+    & .hp-reveal-front {
       filter: sepia(0.35) drop-shadow(0 0.6rem 1rem rgb(0 0 0 / 60%));
     }
-    &::before {
-      content: '';
-      background: url('./arcana-back.svg') center / cover;
+    & .hp-reveal-back {
+      filter: var(--card-back-tint);
       transform: rotateY(180deg);
     }
-    &.is-covered {
-      &::before {
-        transform: none;
-        backface-visibility: visible;
-      }
-      & img {
-        display: none;
-      }
+    &:has(.hp-reveal-front[hidden]) .hp-reveal-back {
+      transform: none;
     }
   }
 
-  /* The three visible faces are front, top, right. The other three rotate
-     through view during the bounce. Each pip is one cell of a square grid. */
   .hp-reveal-die {
-    --side: calc(var(--art-width) * 0.7);
-    --half: calc(var(--side) / 2);
-    --rest: rotateZ(-8deg) rotateX(-20deg) rotateY(-27deg);
-    position: relative;
-    width: var(--side);
+    width: 100%;
     aspect-ratio: 1;
-    margin-block: calc(var(--side) * 0.4);
-    transform-style: preserve-3d;
-    transform: var(--rest);
-    & span {
-      --step: calc(var(--side) / 4);
-      --pip: calc(var(--side) / 8);
-      --diagonal: calc(-1 * var(--step)) calc(-1 * var(--step)), var(--step) var(--step);
-      --corners:
-        var(--diagonal), calc(-1 * var(--step)) var(--step), var(--step) calc(-1 * var(--step));
+    overflow: hidden;
+    margin-block: var(--space-m);
+    position: relative;
+  }
+  .hp-die-strip {
+    display: flex;
+    /* A missing final sprite must never expose the next face in the strip. */
+    &:has(> img:first-child[hidden]) {
+      visibility: hidden;
+    }
+    & img {
+      width: 100%;
+      flex: none;
+      image-rendering: pixelated;
+    }
+  }
+
+  .hp-die-sparks {
+    position: absolute;
+    z-index: -1;
+    inset: 0;
+    display: grid;
+    place-items: center;
+    pointer-events: none;
+    & i {
+      --impact: 0.27;
+      --reach: calc(var(--art-width) * 0.95);
+      --size: max(3px, calc(var(--art-width) / 36));
       position: absolute;
-      inset: 0;
-      display: grid;
-      place-items: center;
-      background: var(--brand-bone);
-      color: var(--brand-ink);
-      border: var(--b-thick) var(--brand-ink);
-      box-shadow: inset 0 0 0 calc(var(--side) / 28) rgb(0 0 0 / 13%);
-      backface-visibility: hidden;
-      transform: translateZ(var(--half));
-      &:nth-child(2) {
-        transform: rotateX(90deg) translateZ(var(--half));
-        background: white;
+      width: var(--size);
+      height: var(--size);
+      background: var(--brand-gold);
+      opacity: 0;
+      &:nth-child(even) {
+        --reach: calc(var(--art-width) * 0.8);
+        --impact: 0.36;
+        background: var(--brand-bone);
       }
-      &:nth-child(3) {
-        transform: rotateY(90deg) translateZ(var(--half));
-        background: color-mix(in oklab, var(--brand-bone) 78%, var(--brand-ink));
-      }
-      &:nth-child(4) {
-        transform: rotateY(180deg) translateZ(var(--half));
-      }
-      &:nth-child(5) {
-        transform: rotateX(-90deg) translateZ(var(--half));
-      }
-      &:nth-child(6) {
-        transform: rotateY(-90deg) translateZ(var(--half));
-      }
-      &::before {
-        content: '';
-        width: var(--pip);
-        aspect-ratio: 1;
-        border-radius: var(--r-medium);
-      }
-      &:is([data-pips='1'], [data-pips='3'], [data-pips='5'])::before {
-        background: currentColor;
-      }
-      &:is([data-pips='2'], [data-pips='3'])::before {
-        box-shadow: var(--diagonal);
-      }
-      &:is([data-pips='4'], [data-pips='5'])::before {
-        box-shadow: var(--corners);
-      }
-      &[data-pips='6']::before {
-        box-shadow:
-          var(--corners),
-          var(--step) 0,
-          calc(-1 * var(--step)) 0;
+      &:nth-child(3n) {
+        --impact: 0.49;
+        --size: max(4px, calc(var(--art-width) / 24));
       }
     }
   }
 
   @keyframes hp-reveal-arrival {
     from {
-      opacity: 0;
-      transform: translate(var(--start-x), var(--start-y)) scale(0.6);
+      transform: translate(var(--start-x), var(--start-y));
     }
     21%,
     68% {
-      opacity: 1;
       transform: translate(var(--start-x), var(--start-y)) scale(1.08);
     }
     to {
@@ -427,29 +406,61 @@
       transform: rotateY(0deg);
     }
   }
+  /* Two six-frame cycles end on the saved sprite before the last bounce. */
+  @keyframes hp-die-faces {
+    from {
+      transform: translateX(-500%);
+    }
+    to {
+      transform: translateX(0);
+    }
+  }
   @keyframes hp-die-roll {
     from {
-      transform: translate(-60%, -75%) rotateZ(-135deg) rotateX(-560deg) rotateY(-390deg);
+      opacity: 0;
+      transform: translate(-65%, -75%) rotate(-310deg);
       animation-timing-function: ease-in;
     }
     27% {
-      transform: translate(-18%, 11%) rotateZ(-40deg) rotateX(-255deg) rotateY(-143deg);
+      opacity: 1;
+      transform: translate(-16%, 12%) rotate(-105deg);
       animation-timing-function: ease-out;
     }
     39% {
-      transform: translate(-8%, -24%) rotateZ(-22deg) rotateX(-122deg) rotateY(-77deg);
+      transform: translate(-6%, -19%) rotate(-44deg);
       animation-timing-function: ease-in;
     }
     51% {
-      transform: translate(0, 7%) rotateZ(-6deg) rotateX(-27deg) rotateY(-19deg);
+      transform: translate(0, 6%) rotate(9deg);
       animation-timing-function: ease-out;
     }
-    57% {
-      transform: translate(0, -4%) rotateZ(-9deg) rotateX(-17deg) rotateY(-30deg);
+    58% {
+      transform: translate(0, -3%) rotate(-4deg);
     }
     65%,
     100% {
-      transform: translate(0, 0) var(--rest);
+      transform: none;
+    }
+  }
+  @keyframes hp-die-burst {
+    from {
+      opacity: 0;
+      transform: translate(
+        calc(cos(var(--angle)) * var(--art-width) * 0.32),
+        calc(sin(var(--angle)) * var(--art-width) * 0.32)
+      );
+    }
+    14%,
+    66% {
+      opacity: 1;
+    }
+    to {
+      opacity: 0;
+      transform: translate(
+          calc(cos(var(--angle)) * var(--reach)),
+          calc(sin(var(--angle)) * var(--reach) - var(--space-m))
+        )
+        scale(0.5);
     }
   }
   @keyframes hp-reveal-spark {

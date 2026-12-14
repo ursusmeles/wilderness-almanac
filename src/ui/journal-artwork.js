@@ -1,5 +1,7 @@
 import { MAJOR_ARCANA } from '../application/party-journal.js';
 
+export const oracleDieSrc = (face) => `/images/oracle-dice/d6-${face}.png`;
+
 // Both surfaces read the saved answer, including modifiers and the d6 cap.
 export function oracleSpan(entry) {
   const start = entry.text.lastIndexOf('Oracle:');
@@ -35,7 +37,7 @@ export function journalArtwork(entry) {
         title: result.suffix,
         face: result.label,
         description: entry.text.slice(0, entry.text.lastIndexOf('Oracle:')).trim(),
-        src: `/images/oracle-dice/d6-${result.label}.png`,
+        src: oracleDieSrc(result.label),
         className: 'hp-journal-die',
         width: 64,
         height: 64,

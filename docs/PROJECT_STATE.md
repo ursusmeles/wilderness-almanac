@@ -194,10 +194,12 @@ period. Successful submissions and rerolls return the saved entry to the
 workspace. For an oracle or abstract entry, `ui/journal-reveal.js` presents
 that result over the map, or over the viewport on mobile. Rerolling in the
 dialog replaces the same entry. Loading and paging never trigger a reveal.
-The card back stays visible until the face loads. The optional description
-below the title currently holds oracle questions. During the animation, the
-new Journal row stays hidden and preview jobs wait. Movement Off and reduced
-motion show the answer immediately.
+The map fan and card flip use the same gold-tinted `back.png` from the Major
+Arcana pack. The flip starts when both sides have decoded. Oracle rolls cycle
+the six bundled d6 sprites with pixel sparks, settling on the saved score.
+The optional description below the title currently holds oracle questions.
+During the animation, the new Journal row stays hidden and preview jobs wait.
+Movement Off and reduced motion show the answer immediately.
 
 Party Journal artwork derives from saved result text in `ui/journal-artwork.js`, including older entries
 without command metadata. The newest abstract and newest oracle entry across the
