@@ -1,5 +1,10 @@
 import { test, expect } from '@playwright/test';
 
+async function showEntryActions(target, isMobile) {
+  if (isMobile) await target.tap();
+  else await target.hover();
+}
+
 const commands = [
   '/help',
   '/clear',
@@ -186,6 +191,7 @@ test('oracle entries show a single result badge with modifiers, copy and reroll 
 
 test('journal selection, week pages, commands, mentions and entry actions work on desktop and mobile', async ({
   page,
+  isMobile,
 }, testInfo) => {
   const errors = [];
   page.on('pageerror', (error) => errors.push(error.message));
@@ -301,7 +307,15 @@ test('journal selection, week pages, commands, mentions and entry actions work o
   await expect(note.locator('img')).toHaveCount(0);
   await expect(note).toContainText('<img src=x onerror=alert(1)>');
   const noteId = await note.getAttribute('data-entry-id');
-  await note.focus();
+  const actions = note.locator('.hp-journal-entry-controls');
+  await expect(actions).toHaveCSS('opacity', '0');
+  await expect(actions).toHaveCSS('pointer-events', 'none');
+  await showEntryActions(note.locator('.hp-journal-entry-text'), isMobile);
+  await expect(actions).toHaveCSS('opacity', '1');
+  await expect(actions).toHaveCSS('pointer-events', 'auto');
+  await showEntryActions(input, isMobile);
+  await expect(actions).toHaveCSS('opacity', '0');
+  await showEntryActions(note.locator('.hp-journal-entry-text'), isMobile);
   await expect(note.getByRole('button', { name: 'Reroll journal entry' })).toBeHidden();
   await note.getByRole('button', { name: 'Edit journal entry' }).click();
   await expect(input).toHaveValue('<img src=x onerror=alert(1)>');
@@ -554,6 +568,7 @@ test('map exploration regenerates the set, preserves notes and reloads the new r
 
 test('exploration links both Journals, protects drafts and saves edits with Undo', async ({
   page,
+  isMobile,
 }, info) => {
   const errors = [];
   page.on('pageerror', (error) => errors.push(error.message));
@@ -587,7 +602,7 @@ test('exploration links both Journals, protects drafts and saves edits with Undo
   await expect(hex).toBeVisible();
   await expect(hex).toContainText(original);
   const discovery = hex.locator('.hp-discovery-list > li').first();
-  await discovery.focus();
+  await showEntryActions(discovery.locator('.hp-discovery-category'), isMobile);
   await discovery.getByRole('button', { name: 'Edit', exact: true }).click();
   await modal.locator('textarea').fill('A secret society meets at the old town gate.');
   await modal.getByRole('button', { name: 'Save' }).click();
@@ -604,7 +619,7 @@ test('exploration links both Journals, protects drafts and saves edits with Undo
   await expect(result).toContainText('A brass key');
   await result.getByRole('button', { name: 'Continue' }).click();
   await expect(hex.getByRole('button', { name: 'Undo added discovery' })).toHaveCount(0);
-  await manual.focus();
+  await showEntryActions(manual.locator('.hp-discovery-category'), isMobile);
   await manual.getByRole('button', { name: 'Add note' }).click();
   await expect(modal.locator('.hp-note-source')).toContainText('A brass key with three teeth.');
   await modal.locator('textarea').fill('The lock is still missing.');
@@ -617,6 +632,14 @@ test('exploration links both Journals, protects drafts and saves edits with Undo
   await modal.locator('textarea').press('Control+Enter');
   await expect(manual).toContainText('The lock is still missing.');
   await expect(manual.locator('.hp-hex-note').getByRole('button', { name: 'Edit' })).toBeFocused();
+  const attached = manual.locator('.hp-hex-note');
+  const parentActions = manual.locator(':scope > .hp-hex-heading .hp-hex-actions');
+  await showEntryActions(attached.locator('p'), isMobile);
+  await expect(attached.locator('.hp-hex-actions')).toHaveCSS('opacity', '1');
+  await expect(parentActions).toHaveCSS('opacity', '0');
+  await showEntryActions(manual.locator('.hp-discovery-category'), isMobile);
+  await expect(parentActions).toHaveCSS('opacity', '1');
+  await expect(attached.locator('.hp-hex-actions')).toHaveCSS('opacity', '0');
   await page.screenshot({ path: info.outputPath('hex-journal.png'), fullPage: true });
   expect(await hex.evaluate((node) => node.scrollWidth - node.clientWidth)).toBeLessThanOrEqual(1);
   await party.click();
@@ -627,7 +650,7 @@ test('exploration links both Journals, protects drafts and saves edits with Undo
   await expect(log).toContainText('A brass key');
   await expect(first).toHaveText(original);
   const loggedKey = log.locator('.hp-discovery-list > li').filter({ hasText: 'A brass key' });
-  await loggedKey.focus();
+  await showEntryActions(loggedKey.locator('.hp-discovery-category'), isMobile);
   await loggedKey.getByRole('button', { name: 'Add note' }).click();
   await expect(modal.locator('.hp-note-source')).toContainText('A brass key');
   await modal.locator('textarea').fill('Look in the tower.');
@@ -636,7 +659,7 @@ test('exploration links both Journals, protects drafts and saves edits with Undo
   await expect(manual).toContainText('The lock is still missing.');
   await expect(manual).toContainText('Look in the tower.');
   await party.click();
-  await loggedKey.focus();
+  await showEntryActions(loggedKey.locator('.hp-discovery-category'), isMobile);
   await loggedKey.getByRole('button', { name: 'Remove' }).click();
   await modal.getByRole('button', { name: 'Remove' }).click();
   await expect(loggedKey).toHaveCount(0);
@@ -777,8 +800,9 @@ test('visited discoveries stay editable, copyable and regenerable under fog in b
   await expect(descriptions).not.toHaveText('A sealed letter.');
   await proceed.click();
   const manual = log.locator('li').filter({ has: page.locator('.hp-hex-period') });
-  if (!isMobile) await manual.hover();
+  await showEntryActions(manual.locator('.hp-discovery-category'), isMobile);
   await expect(manual.locator('.hp-hex-actions')).toHaveCSS('opacity', '1');
+  await expect(log.locator('.hp-journal-entry-controls')).toHaveCSS('opacity', '0');
   await manual.getByRole('button', { name: 'Edit', exact: true }).click();
   const text = prompt.locator('textarea');
   await text.fill('Return to $');
@@ -787,13 +811,17 @@ test('visited discoveries stay editable, copyable and regenerable under fog in b
   await prompt.getByRole('button', { name: 'Save' }).click();
   const expected = 'Return to ' + title;
   await expect(manual.locator('p')).toHaveText(expected);
-  if (!isMobile) await manual.hover();
+  await showEntryActions(manual.locator('.hp-discovery-category'), isMobile);
   const copy = manual.getByRole('button', { name: 'Copy', exact: true });
   await copy.click();
   await expect(copy).toHaveAttribute('data-copy-confirmed', '');
   expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(expected);
   await page.screenshot({ path: info.outputPath('party-actions.png'), scale: 'css' });
   const copyEntry = log.getByRole('button', { name: 'Copy journal entry' });
+  const heading = log.locator('.hp-journal-entry-text > span');
+  if (isMobile) await heading.tap({ position: { x: 2, y: 6 } });
+  else await heading.hover();
+  await expect(log.locator('.hp-journal-entry-controls')).toHaveCSS('opacity', '1');
   await copyEntry.click();
   await expect(copyEntry).toHaveAttribute('data-copy-confirmed', '');
   const copied = await page.evaluate(() => navigator.clipboard.readText());
@@ -803,7 +831,7 @@ test('visited discoveries stay editable, copyable and regenerable under fog in b
   const hex = page.locator('#hp-tracker-body');
   await expect(hex.getByRole('button', { name: 'Add discovery' })).toBeVisible();
   const record = hex.locator('li').filter({ hasText: expected });
-  if (!isMobile) await record.hover();
+  await showEntryActions(record.locator('.hp-discovery-category'), isMobile);
   await expect(record.locator('.hp-hex-actions')).toHaveCSS('opacity', '1');
   await record.getByRole('button', { name: 'Copy', exact: true }).click();
   await expect(record.locator('[data-copy-confirmed]')).toHaveCount(1);
@@ -851,6 +879,7 @@ test('keyboard note actions keep focus and retain the hex Journal controls', asy
   await page.keyboard.press('Shift+Tab');
   await page.keyboard.press('Shift+Tab');
   await expect(edit).toBeFocused();
+  await expect(note.locator('.hp-hex-actions')).toHaveCSS('opacity', '1');
   await page.keyboard.press('Enter');
   await save('Watch the bridge.');
   await expect(edit).toBeFocused();

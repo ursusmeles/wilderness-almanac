@@ -1894,8 +1894,6 @@
   .hp-journal-entry-controls {
     display: flex;
     gap: var(--space-3xs);
-    opacity: 0;
-    pointer-events: none;
     & button {
       --icon-button-size: var(--control-compact-size);
       --icon-size: var(--icon-small);
@@ -2759,33 +2757,50 @@
       display: none;
     }
   }
-  .hp-journal-entry-controls:has([data-copy-confirmed]) {
-    opacity: 1;
+  /* Nested discoveries and attached notes each own their actions. Keep the
+     layout stable and the buttons in the tab order while the icons are hidden. */
+  .hp-journal-row {
+    --row-icons: 0;
+    --row-events: none;
+    & :is(.hp-journal-entry-controls, .hp-hex-actions) {
+      opacity: var(--row-icons);
+      pointer-events: var(--row-events);
+    }
+    &:not(.is-action-complete, :has(.hp-journal-row:focus-within)):is(
+        :focus,
+        :has(:focus-visible)
+      ) {
+      --row-icons: 1;
+      --row-events: auto;
+    }
   }
-  .is-action-complete
-    .hp-journal-entry-controls:has([data-copy-confirmed])
-    button:not([data-copy-confirmed]) {
-    opacity: 0;
+  @media (hover: none) {
+    .hp-journal-row:not(.is-action-complete, :has(.hp-journal-row:focus-within)):focus-within {
+      --row-icons: 1;
+      --row-events: auto;
+    }
+  }
+  @media (hover: hover) {
+    .hp-journal-row:not(.is-action-complete, :has(.hp-journal-row:hover)):hover {
+      --row-icons: 1;
+      --row-events: auto;
+    }
+    .hp-journal-entry:not(.is-action-complete):hover {
+      background: color-mix(in oklab, var(--c-text) 4%, var(--c-surface));
+      border-color: var(--entry-rule);
+    }
+    .hp-journal-mention:hover {
+      background: color-mix(in oklab, var(--c-accent) 12%, transparent);
+    }
   }
   .hp-journal-entry:not(.is-action-complete):focus-within {
     background: color-mix(in oklab, var(--c-text) 4%, var(--c-surface));
     border-color: var(--entry-rule);
-    & .hp-journal-entry-controls {
-      opacity: 1;
-      pointer-events: auto;
-    }
   }
-  @media (hover: hover) {
-    .hp-journal-entry:not(.is-action-complete):hover {
-      background: color-mix(in oklab, var(--c-text) 4%, var(--c-surface));
-      border-color: var(--entry-rule);
-      & .hp-journal-entry-controls {
-        opacity: 1;
-        pointer-events: auto;
-      }
-    }
-    .hp-journal-mention:hover {
-      background: color-mix(in oklab, var(--c-accent) 12%, transparent);
+  .hp-journal-row :is(.hp-journal-entry-controls, .hp-hex-actions):has([data-copy-confirmed]) {
+    opacity: 1;
+    & button:not([data-copy-confirmed]) {
+      opacity: var(--row-icons);
     }
   }
   .is-collapsed {

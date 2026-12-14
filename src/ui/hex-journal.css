@@ -129,9 +129,7 @@
   }
 
   @media (hover: hover) and (pointer: fine) {
-    :is(.hp-discovery-list > li, .hp-hex-note):not(:hover, :focus-within)
-      > .hp-hex-heading
-      > .hp-hex-actions:not(:has([data-copy-confirmed])) {
+    #exploration-window .hp-hex-note:not(:hover, :focus-within) .hp-hex-actions {
       opacity: 0;
     }
   }
@@ -145,7 +143,7 @@
     list-style: none;
     & li {
       min-width: 0;
-      &:focus {
+      &:focus-visible {
         outline: var(--focus-width) solid var(--c-color-focus);
         outline-offset: var(--focus-offset);
       }

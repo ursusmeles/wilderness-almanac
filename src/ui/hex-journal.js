@@ -146,6 +146,8 @@ export function createHexJournal(
     let row = notes.get(note.id);
     if (!row) {
       row = createHexNote(note, prompt);
+      row.entry.classList.add('hp-journal-row');
+      row.entry.tabIndex = -1;
       notes.set(note.id, row);
     }
     if (row.paragraph.textContent !== note.text) row.paragraph.textContent = note.text;
