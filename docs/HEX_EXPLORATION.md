@@ -31,8 +31,9 @@ The window uses the Journals' discovery list and note editor. It accepts a previ
 current opening. Leaving a campaign cancels the reveal and closes both dialogs.
 
 `ui/exploration-overlay.js` projects the action, outline and optional markers
-using the live camera and mesh cells. Only a single selected hex owns a map
-action. Party selection, multiselect and an empty selection hide the button.
+using the live camera and mesh cells. The action targets the selected hex or
+the party's current hex when the token is selected. Multiselect and an empty
+selection hide the button.
 Unchanged ambient frames skip placement.
 The button sits 12 CSS pixels below the projected edge and flips above it
 when the viewport or map controls block that position. The 720 ms golden

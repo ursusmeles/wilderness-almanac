@@ -305,7 +305,7 @@ test('journal selection, week pages, commands, mentions and entry actions work o
   expect(errors).toEqual([]);
 });
 
-test('only an active hex owns the map action and empty clicks clear its selection', async ({
+test('the map action follows hex and party selection and clears on empty clicks', async ({
   page,
   isMobile,
 }, info) => {
@@ -343,7 +343,8 @@ test('only an active hex owns the map action and empty clicks clear its selectio
   await clear();
   await page.locator('#hp-find-party').click();
   await expect(selection).toHaveValue('__party__');
-  await expect(action).toBeHidden();
+  await expect(action).toHaveAccessibleName('View discoveries');
+  await expect(action).toBeVisible();
   await selection.selectOption('0,0');
   await expect(action).toHaveAccessibleName('View discoveries');
   await expect(action).toBeVisible();

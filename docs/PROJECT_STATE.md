@@ -157,8 +157,9 @@ Inspector road exits edit reciprocal connections and reject impassable sides. Ad
 
 Hex and party selections are exclusive. An active hex shows its Inspector,
 Journal and eligible map action. Selecting the party opens the combined Party
-panel and hides the hex action. Clicking empty map or workspace space clears a
-single selection after the unsaved-edit check. Multiselect
+panel and shows the map action for the party's current hex when eligible.
+Clicking empty map or workspace space clears a single hex selection after the
+unsaved-edit check. Multiselect
 edits commit atomically with one Undo action. Party movement marks destinations
 visited without moving the camera. Find party pans and zooms together over
 220 ms on explicit request. Input interrupts it at the current pose. Entry

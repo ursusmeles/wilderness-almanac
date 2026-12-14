@@ -28,8 +28,8 @@ the party with `@`, and periods with `#`. Movement is logged automatically.
 
 ### Explore a hex
 
-Select a hex to see **Explore** or **View discoveries** on the map. Selecting
-the party hides the map button. Click empty space on the map or the workspace
+Select a hex or the party token to see **Explore** or **View discoveries** on
+the corresponding hex. Click empty space on the map or the workspace
 background to clear a hex selection. You can also use
 **Explore hex** in the Journal or type `/explore` in the current Party Journal
 period. Each new search reveals two or three discoveries. Movement alone never
