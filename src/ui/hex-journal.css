@@ -65,9 +65,17 @@
     }
   }
 
-  .hp-hex-locked {
+  .hp-hex-empty {
     margin-block: auto;
     padding-bottom: var(--space-xs);
+  }
+
+  .hp-inspector-empty {
+    display: grid;
+    place-items: center;
+    min-height: 100%;
+    text-align: center;
+    padding: var(--space-m);
   }
 
   /* The desktop splitter can leave just a few lines for the Journal. */
@@ -123,7 +131,7 @@
   @media (hover: hover) and (pointer: fine) {
     :is(.hp-discovery-list > li, .hp-hex-note):not(:hover, :focus-within)
       > .hp-hex-heading
-      > .hp-hex-actions {
+      > .hp-hex-actions:not(:has([data-copy-confirmed])) {
       opacity: 0;
     }
   }
@@ -180,12 +188,29 @@
     margin-top: var(--space-xs);
   }
 
-  .hp-journal-explore .hp-view-discoveries {
-    margin-inline-start: var(--space-2xs);
-    min-height: var(--control-compact-size);
-    height: auto;
-    font-size: var(--text-control);
-    padding: var(--space-3xs) var(--space-2xs);
+  .hp-journal-explore {
+    & .hp-journal-entry-text {
+      display: contents;
+    }
+    & .hp-journal-entry-text > span {
+      align-self: center;
+    }
+    & .hp-journal-entry-controls {
+      grid-area: 1 / 2;
+    }
+    & .hp-discovery-tools,
+    & .hp-discovery-list {
+      grid-column: 1 / -1;
+    }
+    & .hp-discovery-tools {
+      --cluster-gap: var(--space-2xs);
+      & button {
+        min-height: var(--control-compact-size);
+        height: auto;
+        font-size: var(--text-control);
+        padding: var(--space-3xs) var(--space-2xs);
+      }
+    }
   }
 
   .hp-hex-note {

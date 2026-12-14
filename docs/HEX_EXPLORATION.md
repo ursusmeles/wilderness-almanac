@@ -7,8 +7,9 @@ in the application layer prepares one atomic change. The session saves it
 and remembers the previous exploration snapshot plus any new party event ID.
 Undo restores both, retaining unrelated party notes and period changes.
 A party search adds one automatic event keyed by hex to the current period.
-A repeat opens its original page. Editing results in the hex Journal updates
-both views. Clearing dice and draws leaves discoveries alone.
+A repeat opens its original page. Both Journals expose the same discovery
+editing actions. Copy uses the displayed description, including the names
+of linked hexes. Clearing dice and draws leaves discoveries alone.
 
 The optional version-1 `campaign.exploration` record contains hexes keyed by
 axial coordinates. Only display addresses use region-local coordinates.
@@ -21,13 +22,18 @@ Exploration never moves the party, marks visits, changes sight or advances time.
 The campaign workspace routes the map action, the hex Journal and the Party
 Journal command through the same session operations. `ui/exploration.js`
 coordinates the map reveal and the results window. View reads saved results.
-Regenerate submits the same action as the hex Journal's confirmed Re-explore.
+In the full results window, Regenerate submits the same action as the hex
+Journal's confirmed Re-explore.
 Saving a manual discovery reveals just that row, even before a first search.
+In that window Regenerate confirms a single replacement, then redraws its
+description in the same category, retaining its ID, date and attached notes.
 The window uses the Journals' discovery list and note editor. It accepts a preview only for its
 current opening. Leaving a campaign cancels the reveal and closes both dialogs.
 
 `ui/exploration-overlay.js` projects the action, outline and optional markers
-using the live camera and mesh cells. Unchanged ambient frames skip placement.
+using the live camera and mesh cells. Only a single selected hex owns a map
+action. Party selection, multiselect and an empty selection hide the button.
+Unchanged ambient frames skip placement.
 The button sits 12 CSS pixels below the projected edge and flips above it
 when the viewport or map controls block that position. The 720 ms golden
 reveal waits for CSS animation completion. Optional preview jobs pause during
@@ -52,10 +58,15 @@ eligibility controls future trails and location anchors. Replacing the map
 resets both Journals and the profile. The demo below has its own test controls.
 
 With fog off, a GM can prepare a remote hex. Its first party search logs
-the prepared results. With fog on, `visibleDiscoveries` filters both Journals
-and the generator, including dependencies on hidden rows. A hidden or emptied
+the prepared results. With fog on, first searches require the party. Visited
+hexes allow edits to visible discoveries. `visibleDiscoveries` filters both
+Journals and the generator, including dependencies on hidden rows. Destructive
+actions check the full record and refuse to alter hidden dependencies without
+disclosing their locations. A hidden or emptied
 hex still closes a trail route. Trail steps reference their preceding sign.
 Public links navigate only to existing observations, never a future path.
+Discovery links resolve place names from the visible layout. Manual editors
+recalculate saved span offsets when names change.
 
 Manual descriptions and notes allow 1,000 characters, up to 100 manual entries
 and 200 notes per hex. Generate offers an editable draft for the selected

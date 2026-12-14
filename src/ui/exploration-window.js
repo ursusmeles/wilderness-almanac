@@ -149,9 +149,9 @@ export function createExplorationWindow({
       .join(' · ');
     dialog.toggleAttribute('data-fresh', Boolean(fresh && movement !== false));
     dialog.toggleAttribute('data-static', movement === false);
-    regenerate.hidden = Boolean(
-      onlyId || state.campaign.fogOfWar || ['lake', 'ocean'].includes(cell.water),
-    );
+    regenerate.hidden = ['lake', 'ocean'].includes(cell.water);
+    if (onlyId) regenerate.setAttribute('aria-haspopup', 'dialog');
+    else regenerate.removeAttribute('aria-haspopup');
     tile.hidden = true;
     setBlankTile(tile.parentElement, cell, state.campaign.colors);
     update(state);
@@ -169,8 +169,8 @@ export function createExplorationWindow({
   proceed.addEventListener('click', close);
   regenerate.addEventListener('click', () => {
     if (!current) return;
-    const result = onRegenerate(current.key);
-    if (!result.ok) error.textContent = result.error;
+    const result = onRegenerate(current.key, current.onlyId);
+    if (result && !result.ok) error.textContent = result.error;
   });
   addNote.addEventListener('click', () => {
     if (!current) return;

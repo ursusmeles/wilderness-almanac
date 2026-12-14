@@ -32,10 +32,9 @@
       inset: var(--space-xs) auto auto var(--space-xs);
       min-height: var(--control-compact-size);
       height: auto;
-      color: var(--c-text-muted);
-      border-color: transparent;
-      background: transparent;
-      padding-inline: var(--space-3xs);
+      color: var(--c-accent);
+      background: var(--c-surface);
+      padding-inline: var(--space-2xs);
       gap: var(--space-3xs);
       &:hover {
         color: var(--c-text);
@@ -147,7 +146,7 @@
       }
     }
 
-    @media (max-height: 34rem) {
+    @media (max-height: 34rem) and (min-width: 470px) {
       & #exploration-regenerate {
         left: auto;
         right: calc(var(--control-size) + var(--space-m));
@@ -155,18 +154,6 @@
       }
       & header:has(#exploration-regenerate:not([hidden])) {
         --regenerate-space: 8rem;
-        @media (max-width: 469px) {
-          --regenerate-space: calc(var(--control-size) + var(--space-2xs));
-          & #exploration-regenerate {
-            width: var(--control-size);
-            & span {
-              position: absolute;
-              clip-path: inset(50%);
-              width: 1px;
-              height: 1px;
-            }
-          }
-        }
       }
       & header {
         grid-template-columns: auto minmax(0, 1fr);

@@ -93,7 +93,7 @@ export function createMapSelection(
       return;
     }
     const { hex, batch, party } = getInspectors();
-    const enableMultiEdit = additive && !multiEdit;
+    const enableMultiEdit = additive && !multiEdit && !partySelected && Boolean(selected);
     const proceed = () => renderer.select(key, { additive });
     const ready = enableMultiEdit
       ? activeInspector().beforeLeave(proceed)
@@ -121,6 +121,48 @@ export function createMapSelection(
     syncSelection();
     updateInspector();
   }
+
+  function deselect() {
+    const state = session.snapshot();
+    if (
+      !state?.selected ||
+      state.partySelected ||
+      state.multiEdit ||
+      isBusy() ||
+      root.hidden ||
+      root.ownerDocument.querySelector('dialog:modal')
+    )
+      return;
+    const clear = () => {
+      if (!session.deselectHex()) return;
+      getRenderer().select(null, { notify: false });
+      onHover(null);
+      syncSelection();
+      updateInspector();
+    };
+    if (getInspectors().hex.beforeLeave(clear)) clear();
+  }
+
+  // The renderer handles empty canvas taps after distinguishing them from pans.
+  // Outside it, leave interactive controls, text selection and editing alone.
+  listen(root.ownerDocument, 'click', (event) => {
+    if (
+      event.defaultPrevented ||
+      !event.detail ||
+      event.button !== 0 ||
+      root.hidden ||
+      !(event.target instanceof Element)
+    )
+      return;
+    if (
+      event.target.closest(
+        '.hp-map-stage, dialog, form, button, a, input, select, textarea, label, [role="separator"], [contenteditable], .hp-discovery-list, .hp-hex-note, .hp-inspector-overview',
+      )
+    )
+      return;
+    if (root.ownerDocument.getSelection()?.isCollapsed === false) return;
+    deselect();
+  });
 
   function takeDestination() {
     const target = pending;
@@ -189,6 +231,7 @@ export function createMapSelection(
   return {
     selectHex,
     selectParty,
+    deselect,
     moveParty(key) {
       if (isBusy() || dialog.open || !session.snapshot()?.partySelected) return false;
       return onAction(session.moveParty(key));

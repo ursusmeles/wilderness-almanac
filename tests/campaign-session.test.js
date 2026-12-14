@@ -110,6 +110,52 @@ test('asynchronous saves retain live edits and ignore older completion results',
   assert.equal(session.snapshot().canUndo, true);
 });
 
+test('deselecting a hex leaves no edit target and preserves global actions and Undo', () => {
+  const { session, writes } = fixture();
+  const initial = session.snapshot();
+  assert.ok(session.visit().ok);
+  const count = writes.length;
+  assert.equal(session.deselectHex(), true);
+  assert.equal(session.deselectHex(), false);
+  const empty = session.snapshot();
+  assert.equal(empty.selected, null);
+  assert.equal(empty.partySelected, false);
+  assert.equal(empty.multiEdit, false);
+  assert.deepEqual(empty.selectedKeys, []);
+  assert.equal(empty.canUndo, true);
+  assert.equal(session.apply({ terrain: 'meadow' }).ok, false);
+  for (const action of ['icon', 'visit', 'lock', 'regenerateHex', 'reset'])
+    assert.equal(session[action]().ok, false);
+  assert.equal(writes.length, count);
+  assert.equal(session.snapshot().campaign, empty.campaign);
+  assert.ok(session.undo().ok);
+  assert.deepEqual(session.snapshot().campaign.hexEdits, initial.campaign.hexEdits);
+  assert.equal(session.snapshot().selected, null);
+  assert.ok(session.regenerate().ok);
+  assert.equal(session.snapshot().selected, null);
+  session.open(initial.campaign);
+  assert.equal(session.snapshot().selected, initial.campaign.partyToken.key);
+});
+
+test('an empty selection never enters a batch and deselection leaves party and batch modes alone', () => {
+  const { session } = fixture();
+  session.deselectHex();
+  session.setMultiEdit(true);
+  assert.deepEqual(session.snapshot().selectedKeys, []);
+  assert.equal(session.applyBatch({ visited: true }).ok, false);
+  assert.ok(session.select('1,0'));
+  assert.equal(session.deselectHex(), false);
+  assert.deepEqual(session.snapshot().selectedKeys, ['1,0']);
+  assert.ok(session.applyBatch({ visited: true }).ok);
+  assert.ok(!Object.hasOwn(session.snapshot().campaign.hexEdits.cells, 'null'));
+  session.selectParty();
+  assert.equal(session.deselectHex(), false);
+  assert.equal(session.snapshot().partySelected, true);
+  assert.ok(session.select('0,0'));
+  assert.equal(session.snapshot().selected, '0,0');
+  assert.equal(session.snapshot().partySelected, false);
+});
+
 test('multi selection toggles, selects all and clears without persisting or adding history', () => {
   const { session, writes } = fixture();
   session.setMultiEdit(true);

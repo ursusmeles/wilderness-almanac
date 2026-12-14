@@ -28,25 +28,28 @@ the party with `@`, and periods with `#`. Movement is logged automatically.
 
 ### Explore a hex
 
-Choose **Explore** on the map beneath the party's hex. You can also use
+Select a hex to see **Explore** or **View discoveries** on the map. Selecting
+the party hides the map button. Click empty space on the map or the workspace
+background to clear a hex selection. You can also use
 **Explore hex** in the Journal or type `/explore` in the current Party Journal
 period. Each new search reveals two or three discoveries. Movement alone never
 rolls discoveries or advances time. Explore open water from a shore.
 
 Choose **Add note** in the results window or **Continue** to return to the map.
-With fog off, **Regenerate** draws a fresh set and plays the reveal again.
+**Regenerate** in the top left draws a fresh set and plays the reveal again.
 Manual discoveries and notes stay in the Journal. Notes on replaced discoveries
 move to the hex.
 Open the results again with **View discoveries** on the map (**View** on small
 screens), in either Journal or by repeating the command. The pin button by the
 zoom controls shows discoveries and notes on the map.
 
-Click an entry's address to open the hex Journal. Follow linked discoveries to
+Click a linked hex name to open its Journal. Follow linked discoveries to
 other hexes, or follow a clue by moving and exploring in the indicated direction.
 Trails extend at most two hexes.
 
-With fog on, the party must be on a visited hex to search it. With fog off,
-select any land or river hex and use **Explore** on the map. Preparing a
+With fog on, the first search requires the party to be on a visited hex.
+You can add, edit and regenerate visible discoveries on any visited hex.
+With fog off, select any land or river hex and use **Explore** on the map. Preparing a
 hex away from the party leaves the travel log alone. When the party gets there,
 **Explore** records the prepared results in the current period.
 
@@ -58,13 +61,18 @@ visible. Use the pencil or trash icon on a note to edit or remove it.
 The editor shows the hex address and quotes the discovery if you selected one.
 Press Enter for a new line or Ctrl+Enter (⌘+Enter on Mac) to save.
 
-With fog off, choose **Add discovery** in the hex Journal, even before exploring.
+Choose **Add discovery** in the hex Journal, even before exploring. You can also
+add one beside **View discoveries** on an exploration in the Party Journal.
 Write a description or choose a category and use **Generate** for an editable
 draft. Type `@` to find the party or a discovery, `$` for a hex, or `#` for a
 week, day or session. Select a suggestion or accept it with Tab. Saving shows
-the new discovery and records the current period.
+the new discovery and records the current period. In this single-discovery
+window, **Regenerate** asks before replacing just that description. Its period
+and attached notes stay in place.
 
-You can edit or remove a discovery, or regenerate one in its original category.
+In either Journal, hover over a discovery or focus its controls to copy the
+description, edit it, remove it or attach a note. You can also regenerate a
+generated discovery in its original category.
 **Re-explore hex** at the top of the Journal asks before replacing the generated
 set. It keeps manual entries and notes.
 Both Journals show the same discoveries. If another discovery depends on one

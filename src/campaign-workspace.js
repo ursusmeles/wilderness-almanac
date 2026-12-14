@@ -171,6 +171,7 @@ export function createCampaignWorkspace({
         onPartyMove: mapSelection.moveParty,
         onPartySelect: mapSelection.selectParty,
         onSelect: mapSelection.selectHex,
+        onDeselect: mapSelection.deselect,
         onHover(key) {
           mapConsole.hover(shortCoordinates(cellsByKey.get(key)));
         },
@@ -453,20 +454,25 @@ export function createCampaignWorkspace({
   function syncSelection() {
     const state = session.snapshot();
     if (!state) return;
+    const activeHex = !state.partySelected && !state.multiEdit && Boolean(state.selected);
+    const empty = !state.partySelected && !state.multiEdit && !state.selected;
     renderer?.setSelection(state.partySelected ? [] : state.multiEdit ? state.selectedKeys : null);
     renderer?.setPartySelected(state.partySelected);
     root.dataset.multiEdit = String(state.multiEdit);
     root.dataset.selectionCount = String(
-      state.partySelected ? 0 : state.multiEdit ? state.selectedKeys.length : 1,
+      state.multiEdit ? state.selectedKeys.length : Number(activeHex),
     );
-    root.dataset.selected = state.partySelected ? '' : state.selected;
-    selection.value = state.partySelected ? PARTY_SELECTION : state.selected;
+    root.dataset.selected = state.partySelected ? '' : (state.selected ?? '');
+    if (empty && !emptyOption.isConnected) selection.append(emptyOption);
+    else if (!empty) emptyOption.remove();
+    selection.value = state.partySelected ? PARTY_SELECTION : (state.selected ?? '');
     selection.setAttribute(
       'aria-label',
       state.multiEdit ? 'Add or remove a hex' : 'Select hex or party',
     );
     workspaceControls.syncPartyKeys();
-    singleInspectorHost.hidden = state.partySelected || state.multiEdit;
+    singleInspectorHost.hidden = !activeHex;
+    emptyInspector.hidden = !empty;
     batchInspectorHost.hidden = state.partySelected || !state.multiEdit;
     partyInspectorHost.hidden = !state.partySelected;
     panels.setMultiEdit(state.multiEdit);
@@ -559,6 +565,12 @@ export function createCampaignWorkspace({
   }
 
   const singleInspectorHost = document.createElement('div');
+  const emptyOption = new Option('Select hex or party', '');
+  emptyOption.hidden = true;
+  emptyOption.disabled = true;
+  const emptyInspector = document.createElement('p');
+  emptyInspector.className = 'hp-hex-hint hp-inspector-empty';
+  emptyInspector.textContent = 'Select a hex to inspect it.';
   const batchInspectorHost = document.createElement('div');
   const partyInspectorHost = document.createElement('div');
   const partyJournalHost = document.createElement('div');
@@ -593,6 +605,7 @@ export function createCampaignWorkspace({
     deferredMapWork,
     getMapView: () => mapView,
     getTimeIncrement: () => campaignTimeIncrement,
+    onSuggest: session.suggestDiscovery,
     isBusy: () => mapAction.isBusy() || root.hasAttribute('data-loading'),
     onMention: followReference,
     showMap(key, offscreen) {
@@ -614,7 +627,7 @@ export function createCampaignWorkspace({
       action === 'explore' && session.snapshot().campaign.exploration?.hexes[key]?.week;
     const result = action === 'undo' ? session.undo() : session.hexJournal(request);
     if (result.ok) {
-      if (action === 'reexplore') exploration.close();
+      if (action === 'reexplore' || action === 'regenerate') exploration.close();
       handleAction(result);
       if (action === 'explore' || action === 'reexplore') {
         exploration.present(key, action === 'reexplore' || !wasExplored);
@@ -677,7 +690,7 @@ export function createCampaignWorkspace({
   });
   partyInspectorHost.hidden = true;
   batchInspectorHost.hidden = true;
-  panels.inspector.append(singleInspectorHost, batchInspectorHost);
+  panels.inspector.append(singleInspectorHost, batchInspectorHost, emptyInspector);
   partyInspector = createPartyInspector(partyInspectorHost, {
     getTimeIncrement: () => campaignTimeIncrement,
     nameHost: panels.partyHeader,

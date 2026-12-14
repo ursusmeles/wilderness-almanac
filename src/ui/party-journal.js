@@ -246,7 +246,10 @@ export function createPartyJournal(
     const original = entry.text.slice(ref.start, ref.end);
     if (ref.type === 'week') return `${time().label} ${ref.key}`;
     if (ref.type === 'hex') {
-      if (entry.kind === 'explore') return original;
+      if (entry.kind === 'explore') {
+        const cell = cellFor(ref.key);
+        return cell ? hexName(cell) : 'another hex';
+      }
       // Normalize the original address-first format; newer labels remain historical snapshots.
       if (/^\$?Region #/.test(original)) {
         const cell = cellFor(ref.key);
@@ -347,19 +350,28 @@ export function createPartyJournal(
         view.dataset.entryAction = 'view';
         view.setAttribute('aria-haspopup', 'dialog');
         view.textContent = 'View discoveries';
-        text.append(view);
-        const prompt = (action, data) => (event) => {
+        const prompt = (action, data, text) => (event) => {
           if (!showing() || isBusy()) return;
           onDiscoveryPrompt(
             entry.key,
             { action, ...data },
             {
+              text,
               discovery: event.currentTarget.closest('li'),
-              choices: discoveries.targets,
+              choices: discoveries?.targets,
               onSaved: () => view.focus({ preventScroll: true }),
             },
           );
         };
+        const add = document.createElement('button');
+        add.type = 'button';
+        add.setAttribute('aria-haspopup', 'dialog');
+        add.textContent = 'Add discovery';
+        add.addEventListener('click', prompt('add'));
+        const tools = document.createElement('div');
+        tools.className = 'hp-discovery-tools cluster';
+        tools.append(view, add);
+        text.append(tools);
         const discoveries = renderDiscoveryList(
           text,
           state,
@@ -367,7 +379,8 @@ export function createPartyJournal(
           (key) => onMention('hex', key, true),
           {
             onMention,
-            heading: (label, row) => discoveryHeading(label, row, prompt, state.campaign.fogOfWar),
+            heading: (label, row, description) =>
+              discoveryHeading(label, row, description, prompt, error),
           },
         );
         if (state.canUndo && state.explorationUndoKey === entry.key) {
@@ -602,7 +615,7 @@ export function createPartyJournal(
             ? helpText()
             : entry.kind === 'explore'
               ? Array.from(
-                  content.querySelectorAll(':scope > :not(button)'),
+                  content.querySelectorAll(':scope > span, :scope > .hp-discovery-list'),
                   (part) => part.innerText,
                 ).join('\n')
               : content.textContent;

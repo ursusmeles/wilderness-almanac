@@ -1,6 +1,6 @@
 import { freshDiscoveryId } from '../generation/exploration-common.js';
 import { makeProfile, rollHex } from '../generation/campaign-exploration.js';
-import { hexAddress } from '../generation/hex.js';
+import { hexName } from './hex-description.js';
 import { appendJournal, exploreEvent } from './party-journal.js';
 import {
   discoveryRecord,
@@ -30,10 +30,14 @@ function description(text) {
   return text.trim();
 }
 
+function journalAvailable(campaign, key) {
+  return !campaign.fogOfWar || campaign.hexEdits?.cells[key]?.visited;
+}
+
 // Drafts use the campaign's setting without reserving any encounters or
 // creating trail promises that a plain-text manual row cannot fulfil.
 export function suggestDiscovery({ campaign, world, dressing }, { key, type, text }, random) {
-  if (campaign.fogOfWar) throw new Error('Turn off fog of war to manage discoveries.');
+  if (!journalAvailable(campaign, key)) throw new Error('Mark this hex visited first.');
   if (!discoveryTypes.includes(type)) throw new Error('Choose a discovery category.');
   const [draft] = rollHex({
     world,
@@ -62,9 +66,12 @@ function manualDiscovery(campaign, row, { text, mentions = [] }) {
     row.key,
     campaign,
   );
-  for (const ref of record.mentions ?? [])
+  for (const ref of record.mentions ?? []) {
+    if (ref.type === 'hex' && !journalAvailable(campaign, ref.key))
+      throw new Error('Choose a visited hex to mention.');
     if (ref.type === 'discovery' && !visibleDiscoveries(campaign).has(ref.key))
       throw new Error('This discovery no longer exists.');
+  }
   return record;
 }
 
@@ -85,18 +92,24 @@ function detachMentions(hexes, removed) {
   }
 }
 
-// Generated dependencies must survive. Never rewrite another scene or leave
-// behind a trail whose creature has been replaced.
-function protectLinks(world, history, removed) {
+// Generation sees only public history, but a destructive edit must check
+// the whole campaign without revealing where a hidden dependency lives.
+function protectLinks(world, hexes, visible, removed) {
   if (!removed.size) return;
-  const dependent = history.find(
-    (row) => !removed.has(row.id) && discoveryReferences(row).some((ref) => removed.has(ref)),
-  );
-  if (dependent) {
-    const address = hexAddress(world.cells.find((cell) => cell.key === dependent.key));
-    throw new Error(
-      `Another discovery in ${address} depends on this. Remove that discovery first or edit the description.`,
-    );
+  for (const hex of Object.values(hexes)) {
+    for (const row of hex.discoveries) {
+      if (removed.has(row.id)) continue;
+      const hidden = !visible.has(row.id);
+      const depends = row.manual
+        ? hidden && row.mentions?.some((ref) => ref.type === 'discovery' && removed.has(ref.key))
+        : discoveryReferences(row).some((ref) => removed.has(ref));
+      if (!depends) continue;
+      if (hidden) throw new Error('A hidden discovery depends on this. Reveal it first.');
+      const name = hexName(world.cells.find((cell) => cell.key === row.key));
+      throw new Error(
+        `Another discovery in ${name} depends on this. Remove that discovery first or edit the description.`,
+      );
+    }
   }
 }
 
@@ -119,7 +132,8 @@ function updateNote(hex, { action, text, id, discoveryId }) {
   else hex.notes.splice(index, 1);
 }
 
-function changeDiscoveries({ campaign, world, dressing }, exploration, hex, request, random) {
+function changeDiscoveries(state, exploration, hex, request, random) {
+  const { campaign, world, dressing } = state;
   const { action, key, type, text, id } = request;
   const index = ['remove', 'edit', 'regenerate'].includes(action)
     ? hex.discoveries.findIndex((row) => row.id === id)
@@ -141,14 +155,19 @@ function changeDiscoveries({ campaign, world, dressing }, exploration, hex, requ
   }
   if (['remove', 'edit', 'regenerate'].includes(action) && !target)
     throw new Error('This discovery no longer exists.');
+  const visible = visibleDiscoveries(campaign);
+  if (target && !visible.has(target.id)) throw new Error('This discovery is hidden by fog of war.');
   if (action === 'edit') {
     hex.discoveries[index] = target.manual
       ? manualDiscovery(campaign, target, request)
       : { ...target, sentence: description(text) };
     return;
   }
-  if (action === 'regenerate' && target.manual)
-    throw new Error('Manual discoveries can be edited directly.');
+  if (action === 'regenerate' && target.manual) {
+    const text = suggestDiscovery(state, { key, type: target.type, text: target.sentence }, random);
+    hex.discoveries[index] = manualDiscovery(campaign, target, { text });
+    return;
+  }
   if (action === 'reexplore' && !hex.week) throw new Error('Explore this hex first.');
   const removed = new Set(
     action === 'reexplore'
@@ -157,12 +176,14 @@ function changeDiscoveries({ campaign, world, dressing }, exploration, hex, requ
         ? [target.id]
         : [],
   );
-  const history = [...visibleDiscoveries(campaign).values()];
-  protectLinks(world, history, removed);
+  for (const id of removed)
+    if (!visible.has(id))
+      throw new Error('Reveal the hidden discoveries here before re-exploring.');
+  protectLinks(world, exploration.hexes, visible, removed);
   let replacement;
   if (action !== 'remove') {
     exploration.profile ??= makeProfile(campaign.name, random);
-    const discoveries = history.filter((row) => !row.manual && !removed.has(row.id));
+    const discoveries = [...visible.values()].filter((row) => !row.manual && !removed.has(row.id));
     const exploredKeys = Object.keys(exploration.hexes).filter(
       (other) => exploration.hexes[other].week,
     );
@@ -206,9 +227,9 @@ export function changeHexJournal(state, request, random = Math.random) {
     throw new Error('Choose a hex and a Journal action.');
   const here = key === campaign.partyToken.key;
   const note = ['note', 'editNote', 'removeNote'].includes(action);
-  const fogSafe = note || (action === 'explore' && here);
+  if (!journalAvailable(campaign, key)) throw new Error('Mark this hex visited first.');
   if (campaign.fogOfWar) {
-    if (!campaign.hexEdits?.cells[key]?.visited) throw new Error('Mark this hex visited first.');
+    if (action === 'explore' && !here) throw new Error('Move the party here to explore.');
     if (note) {
       const target =
         action === 'note'
@@ -217,12 +238,6 @@ export function changeHexJournal(state, request, random = Math.random) {
       if (target && !visibleDiscoveries(campaign).has(target))
         throw new Error('This discovery is hidden by fog of war.');
     }
-    if (!fogSafe)
-      throw new Error(
-        action === 'explore'
-          ? 'Move the party here to explore.'
-          : 'Turn off fog of war to manage discoveries.',
-      );
   }
   const exploration = {
     version: 1,
@@ -249,7 +264,8 @@ export function changeHexJournal(state, request, random = Math.random) {
   return {
     next,
     action: labels[action],
-    fogSafe,
+    fogSafe:
+      campaign.fogOfWar || ((note || log) && Boolean(campaign.hexEdits?.cells[key]?.visited)),
     explorationEntryId: log ? next.journal.at(-1).id : undefined,
   };
 }

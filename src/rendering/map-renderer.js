@@ -24,6 +24,7 @@ export function createMapRenderer(
   host,
   {
     onSelect = () => {},
+    onDeselect,
     onHover = () => {},
     onPartyMove,
     onPartySelect,
@@ -167,6 +168,7 @@ export function createMapRenderer(
     draw,
     requestHover: queueFrame,
     onSelect,
+    onDeselect,
     touchMultiSelect,
     navigation,
     onHover,

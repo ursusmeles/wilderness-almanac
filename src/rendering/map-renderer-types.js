@@ -38,6 +38,7 @@
 /**
  * @typedef {object} RendererOptions
  * @property {SelectHandler} [onSelect]
+ * @property {() => void} [onDeselect]
  * @property {HoverHandler} [onHover]
  * @property {(key: string) => void} [onPartyMove]
  * @property {() => boolean | void} [onPartySelect]
@@ -66,6 +67,7 @@
  * @property {() => void} draw
  * @property {() => void} [requestHover]
  * @property {SelectHandler} onSelect
+ * @property {() => void} [onDeselect]
  * @property {HoverHandler} onHover
  * @property {PartyController | null} party
  * @property {boolean} [touchMultiSelect]

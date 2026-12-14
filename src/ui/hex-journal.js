@@ -48,7 +48,9 @@ export function createHexJournal(
   const title = node('h3');
   const message = node('p');
   intro.append(title, message);
-  const locked = node('div', 'hp-hex-intro hp-hex-locked');
+  const unselected = node('div', 'hp-hex-intro hp-journal-landscape hp-hex-empty');
+  unselected.append(node('p', '', 'Select a hex to see its discoveries and notes.'));
+  const locked = node('div', 'hp-hex-intro hp-hex-empty');
   locked.append(
     icon('lock'),
     node('h3', '', 'Journal locked'),
@@ -101,7 +103,7 @@ export function createHexJournal(
       const index = [...host.querySelectorAll('.hp-hex-actions button')].indexOf(origin);
       const note = action === 'note' || action === 'editNote';
       openPrompt(
-        { action, ...data },
+        { action, ...data, key: context.key },
         typeof text === 'function' ? text() : text,
         (command) => run(command, context),
         () => {
@@ -136,7 +138,9 @@ export function createHexJournal(
     };
   }
   function heading(label, row, description) {
-    return discoveryHeading(label, row, prompt, displayed.fog, description);
+    return discoveryHeading(label, row, description, prompt, (message) => {
+      error.textContent = message;
+    });
   }
   function noteRow(note) {
     let row = notes.get(note.id);
@@ -149,11 +153,16 @@ export function createHexJournal(
   }
 
   function reveal() {
-    if (!pending || !visible() || pending.partySelected || pending.multiEdit || !pending.selected)
-      return;
+    if (!pending || !visible() || pending.partySelected || pending.multiEdit) return;
     const state = pending;
     pending = undefined;
     const { campaign, selected: key } = state;
+    if (!key) {
+      displayed = discoveries = undefined;
+      notes.clear();
+      reconcileRows(host, [unselected]);
+      return;
+    }
     if (key !== displayed?.key || campaign.id !== displayed?.campaignId) {
       host.scrollTop = 0;
       notes.clear();
@@ -162,7 +171,7 @@ export function createHexJournal(
     error.textContent = '';
     const fog = campaign.fogOfWar;
     const hex = campaign.exploration?.hexes[key];
-    displayed = { key, campaignId: campaign.id, fog, hex, state };
+    displayed = { key, campaignId: campaign.id, hex, state };
     if (fog && !campaign.hexEdits?.cells[key]?.visited) {
       reconcileRows(host, [locked]);
       return;
@@ -179,7 +188,7 @@ export function createHexJournal(
       const label = 'Explored · ' + timeIncrementLabels(getTimeIncrement()).label + ' ' + hex.week;
       if (period.textContent !== label) period.textContent = label;
       tools.push(period, view);
-      if (!fog && !water) tools.push(reexplore);
+      if (!water) tools.push(reexplore);
     } else {
       const restriction = water
         ? 'Explore open water from a nearby shore.'
@@ -205,7 +214,7 @@ export function createHexJournal(
       tools.push(undo);
     }
     reconcileRows(toolbar, tools);
-    reconcileRows(footer, fog ? [addNote] : [addNote, addDiscovery]);
+    reconcileRows(footer, [addNote, addDiscovery]);
 
     discoveries = renderDiscoveryList(host, state, key, onNavigate, {
       heading,

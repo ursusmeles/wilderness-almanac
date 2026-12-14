@@ -18,10 +18,9 @@ function known(campaign, key) {
   return !campaign.fogOfWar || campaign.hexEdits?.cells[key]?.visited;
 }
 
-function mapAction({ campaign, world, multiEdit, partySelected, selected }) {
+function mapAction({ campaign, world, multiEdit, partySelected, selected: key }) {
+  if (!key || partySelected || multiEdit || !known(campaign, key)) return null;
   const here = campaign.partyToken.key;
-  const key = partySelected ? here : selected;
-  if (!key || multiEdit || !known(campaign, key)) return null;
   const tile = world.cells.find((cell) => cell.key === key);
   if (!tile) return null;
   const water = tile.water === 'lake' || tile.water === 'ocean';

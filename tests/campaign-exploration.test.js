@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createCampaignSession } from '../src/application/campaign-session.js';
+import { hexName } from '../src/application/hex-description.js';
 import {
   createCampaign,
   exportCampaign,
@@ -59,6 +60,9 @@ test('GM preparation stays separate from movement, fog, and the first Party Jour
   assert.equal(change('0,1', 'explore').ok, false);
   assert.equal(change('1,0', 'note', { text: 'The gate is barred.' }).ok, true);
   assert.equal(visit(key).week, undefined);
+  session.fogOfWar(true);
+  assert.equal(session.undo().ok, false);
+  session.fogOfWar(false);
   assert.equal(change(key, 'explore').ok, true);
   const batch = visit(key).discoveries;
   assert.ok(batch.length >= 2 && batch.length <= 3);
@@ -83,8 +87,6 @@ test('GM preparation stays separate from movement, fog, and the first Party Jour
   assert.equal(current().journal.at(-1).week, 2);
   assert.equal(visit(key).week, 1);
   assert.deepEqual(visit(key).discoveries, batch);
-  assert.equal(change(key, 'edit', { id: batch[0].id, text: 'Edited' }).ok, false);
-  assert.equal(change(key, 'reexplore').ok, false);
   assert.equal(session.undo().ok, true);
   assert.deepEqual(visit(key).discoveries, batch);
   assert.equal(current().journal.at(-1).kind, 'week');
@@ -137,7 +139,7 @@ test('campaign profiles and saved discoveries survive rename, scenery, transfer 
   assert.equal(a.current().journal, undefined);
 });
 
-test('GM changes preserve notes, protect dependencies and leave unrelated discoveries in place', () => {
+test('a visited hex allows discovery edits and re-exploration under fog, even away from the party', () => {
   const { session, change, visit, current } = fixture(41);
   const key = '-1,1';
   const edit = (action, fields) => change(key, action, fields);
@@ -147,8 +149,18 @@ test('GM changes preserve notes, protect dependencies and leave unrelated discov
   assert.equal(place.type, 'location');
   assert.equal(item.type, 'item');
   assert.equal(item.settingId, place.id);
-  for (const action of ['remove', 'regenerate'])
-    assert.match(edit(action, { id: place.id }).error, /depends/);
+  session.select(key);
+  session.visit();
+  session.fogOfWar(true);
+  assert.notEqual(current().partyToken.key, key);
+  const name = hexName(world.cells.find((cell) => cell.key === key));
+  for (const action of ['remove', 'regenerate']) {
+    const { error } = edit(action, { id: place.id });
+    assert.match(error, /depends/);
+    assert.ok(error.includes(name));
+  }
+  assert.ok(edit('edit', { id: place.id, text: 'A new name.' }).ok);
+  assert.ok(session.undo().ok);
   assert.ok(edit('note', { text: 'Inside the chest', discoveryId: item.id }).ok);
   assert.ok(edit('regenerate', { id: item.id }).ok);
   const updated = visit(key).discoveries;
@@ -171,6 +183,40 @@ test('GM changes preserve notes, protect dependencies and leave unrelated discov
   assert.deepEqual(importCampaign(exportCampaign(current())).exploration, current().exploration);
   assert.ok(edit('removeNote', { id }).ok);
   assert.equal(visit(key).notes.length, 0);
+  assert.equal(current().journal, undefined);
+});
+
+test('fog limits drafts, mentions and edits to visited hexes while first search requires the party', () => {
+  const { session, writes, change, visit, current, random } = fixture();
+  const key = '1,0';
+  const type = 'item';
+  const add = (mentions) => change(key, 'add', { type, text: 'Party', mentions });
+  session.fogOfWar(true);
+  const count = writes.length;
+  assert.equal(session.suggestDiscovery({ key, type }, random).ok, false);
+  assert.equal(add().ok, false);
+  assert.equal(writes.length, count);
+  session.select(key);
+  session.visit();
+  assert.match(change(key, 'explore').error, /Move the party/);
+  assert.ok(session.suggestDiscovery({ key, type }, random).text);
+  assert.equal(add([{ type: 'hex', key: '1,-1', start: 0, end: 5 }]).ok, false);
+  assert.ok(add([{ type: 'party', key: 'party', start: 0, end: 5 }]).ok);
+  const original = visit(key).discoveries[0];
+  assert.ok(change(key, 'note', { discoveryId: original.id, text: 'Keep me.' }).ok);
+  session.nextWeek();
+  const before = visit(key);
+  assert.ok(change(key, 'regenerate', { id: original.id }).ok);
+  const updated = visit(key).discoveries[0];
+  assert.equal(updated.id, original.id);
+  assert.equal(updated.week, 1);
+  assert.notEqual(updated.sentence, original.sentence);
+  assert.equal(updated.mentions, undefined);
+  assert.equal(visit(key).week, undefined);
+  assert.deepEqual(visit(key).notes, before.notes);
+  assert.deepEqual(validateCampaign(current()).exploration, current().exploration);
+  assert.ok(session.undo().ok);
+  assert.deepEqual(visit(key), before);
 });
 
 test('drafts never save a search, and re-exploring redraws generated discoveries only', () => {
@@ -221,8 +267,6 @@ test('drafts never save a search, and re-exploring redraws generated discoveries
   );
   assert.equal(visit(key).notes[0].discoveryId, undefined);
   assert.equal(current().journal.length, 1);
-  session.fogOfWar(true);
-  assert.equal(session.suggestDiscovery({ key, type: 'item' }).ok, false);
 });
 
 test('manual periods and links survive edits and transfer, respect fog and detach on removal', () => {
@@ -275,6 +319,20 @@ test('manual periods and links survive edits and transfer, respect fog and detac
   }
   session.fogOfWar(true);
   assert.ok(!visibleDiscoveries(current()).has(id));
+  assert.equal(change(key, 'edit', { id, text: 'Spoiler' }).ok, false);
+  assert.equal(change(key, 'remove', { id }).ok, false);
+  assert.equal(change(key, 'regenerate', { id }).ok, false);
+  assert.ok(change(key, 'explore').ok);
+  assert.ok(change(key, 'reexplore').ok);
+  assert.deepEqual(visit(key).discoveries.at(-1).mentions, mentions);
+  assert.ok(session.undo().ok);
+  assert.ok(session.undo().ok);
+  session.select('1,0');
+  session.visit();
+  session.select(key);
+  session.visit();
+  assert.match(change('1,0', 'remove', { id: target.id }).error, /hidden discovery/);
+  assert.deepEqual(row().mentions, mentions);
   session.fogOfWar(false);
   assert.ok(change('1,0', 'remove', { id: target.id }).ok);
   assert.equal(row().sentence, text + ' Now missing.');
@@ -366,13 +424,24 @@ test('two-step trails survive saves, protect the middle sign and hide dependent 
   session.fogOfWar(true);
   assert.ok(!visibleDiscoveries(current()).has(middle.id));
   assert.ok(!visibleDiscoveries(current()).has(end.id));
+  const hidden = current();
+  assert.match(change(path[2], 'reexplore').error, /hidden/);
+  for (const action of ['remove', 'edit', 'regenerate'])
+    assert.equal(change(path[2], action, { id: end.id, text: 'Spoiler' }).ok, false);
   assert.equal(change(path[2], 'removeNote', { id: visit(path[2]).notes[0].id }).ok, false);
+  assert.equal(current(), hidden);
   session.select(path[0]);
   session.visit();
   assert.ok(visibleDiscoveries(current()).has(end.id));
   session.select(path[1]);
   session.visit();
   assert.ok(!visibleDiscoveries(current()).has(end.id));
+  const protectedSource = current();
+  for (const action of ['remove', 'regenerate', 'reexplore']) {
+    const { error } = change(path[0], action, { id: start.id });
+    assert.equal(error, 'A hidden discovery depends on this. Reveal it first.');
+  }
+  assert.equal(current(), protectedSource);
   session.fogOfWar(false);
   assert.ok(visibleDiscoveries(current()).has(end.id));
 });

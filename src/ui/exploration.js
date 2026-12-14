@@ -14,10 +14,11 @@ export function createExploration({
   onNavigate,
   onMention,
   onAction,
+  onSuggest,
   showMap,
   onError,
 }) {
-  let state, pending, noteDialog;
+  let state, pending, promptDialog;
   const markers = root.querySelector('#hp-discovery-pins');
   const overlay = createExplorationOverlay({
     root,
@@ -32,11 +33,21 @@ export function createExploration({
     root,
     onNavigate,
     onMention,
-    onRegenerate: (key) => onAction({ action: 'reexplore', key }),
+    onRegenerate(key, onlyId) {
+      if (!onlyId) return onAction({ action: 'reexplore', key });
+      // A single added discovery can contain handwritten text. Confirm before replacing it.
+      edit(
+        key,
+        { action: 'regenerate', id: onlyId },
+        {
+          onSaved: () => present(key, true, onlyId),
+        },
+      );
+    },
     onPrompt: edit,
     onClose() {
-      noteDialog?.close();
-      noteDialog = undefined;
+      promptDialog?.close();
+      promptDialog = undefined;
       deferredMapWork.cancel('exploration-preview');
     },
   });
@@ -53,13 +64,24 @@ export function createExploration({
           ? onAction(request)
           : { ok: false, error: 'This hex is no longer available.' },
       onSaved,
-      { address: hexAddress(cell), discovery, choices },
+      {
+        address: hexAddress(cell),
+        discovery,
+        choices,
+        state,
+        increment: getTimeIncrement(),
+        row:
+          command.id &&
+          state.campaign.exploration.hexes[key].discoveries.find((row) => row.id === command.id),
+        water: ['lake', 'ocean'].includes(cell.water),
+        suggest: onSuggest,
+      },
     );
-    noteDialog = dialog;
+    promptDialog = dialog;
     dialog.addEventListener(
       'close',
       () => {
-        if (noteDialog === dialog) noteDialog = undefined;
+        if (promptDialog === dialog) promptDialog = undefined;
       },
       { once: true },
     );
@@ -189,7 +211,7 @@ export function createExploration({
     suspend() {
       cancel();
       state = undefined;
-      noteDialog?.close();
+      promptDialog?.close();
       resultWindow.close();
       overlay.suspend();
     },
@@ -197,7 +219,7 @@ export function createExploration({
       window.removeEventListener('keydown', cancelReveal, true);
       markers.removeEventListener('click', toggleMarkers);
       cancel();
-      noteDialog?.close();
+      promptDialog?.close();
       resultWindow.dispose();
       overlay.dispose();
     },

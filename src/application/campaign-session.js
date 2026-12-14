@@ -39,7 +39,7 @@ import {
 export function createCampaignSession({ persist }) {
   let state;
   let history = [];
-  let selected = '0,0';
+  let selected = null;
   let multiEdit = false;
   let selectedKeys = new Set();
   let partySelected = false;
@@ -59,6 +59,7 @@ export function createCampaignSession({ persist }) {
     return fogCache.states;
   }
   const fogError = () => ({ ok: false, error: 'Turn off fog of war to edit the map.' });
+  const selectionError = () => ({ ok: false, error: 'Select a hex first.' });
   const snapshot = () =>
     state && {
       ...state,
@@ -140,7 +141,7 @@ export function createCampaignSession({ persist }) {
       notification,
       relock = [],
       rerollKey,
-      validateKeys = [selected],
+      validateKeys = selected ? [selected] : [],
       fogSafe = false,
       action = 'map change',
       journalEvent,
@@ -460,10 +461,15 @@ export function createCampaignSession({ persist }) {
       }
       return true;
     },
+    deselectHex() {
+      if (!selected || multiEdit || partySelected) return false;
+      selected = null;
+      return true;
+    },
     setMultiEdit(enabled) {
       partySelected = false;
       multiEdit = Boolean(enabled);
-      selectedKeys = new Set(multiEdit ? [selected] : []);
+      selectedKeys = new Set(multiEdit && selected ? [selected] : []);
     },
     selectAll() {
       if (multiEdit) selectedKeys = new Set(state.world.cells.map((cell) => cell.key));
@@ -497,12 +503,14 @@ export function createCampaignSession({ persist }) {
       return result('palette', 'Palette changed');
     },
     icon() {
+      if (!selected) return selectionError();
       if (state.campaign.fogOfWar) return fogError();
       state = { ...state, campaign: { ...state.campaign, iconKey: selected } };
       save();
       return result('icon', 'Campaign icon updated');
     },
     apply(patch) {
+      if (!selected) return selectionError();
       try {
         const relock = state.campaign.hexEdits?.cells[selected]?.lock ? [selected] : [];
         return transition(updateHex(state.campaign, selected, patch), {
@@ -597,6 +605,7 @@ export function createCampaignSession({ persist }) {
       }
     },
     visit() {
+      if (!selected) return selectionError();
       const visited = !state.campaign.hexEdits?.cells[selected]?.visited;
       return transition(updateHex(state.campaign, selected, { visited }), {
         scope: 'tracking',
@@ -606,6 +615,7 @@ export function createCampaignSession({ persist }) {
       });
     },
     lock() {
+      if (!selected) return selectionError();
       const locked = Boolean(state.campaign.hexEdits?.cells[selected]?.lock);
       const next = locked
         ? updateHex(state.campaign, selected, {})
@@ -623,6 +633,7 @@ export function createCampaignSession({ persist }) {
       });
     },
     regenerateHex() {
+      if (!selected) return selectionError();
       if (state.campaign.hexEdits?.cells[selected]?.lock)
         return { ok: false, error: 'Unlock dressing to regenerate this hex.' };
       const revision = (state.campaign.hexEdits?.cells[selected]?.revision ?? 0) + 1;
@@ -645,6 +656,7 @@ export function createCampaignSession({ persist }) {
       );
     },
     reset() {
+      if (!selected) return selectionError();
       const visited = state.campaign.hexEdits?.cells[selected]?.visited;
       const next = updateHexes(state.campaign, { [selected]: null }, state.baseWorld);
       if (visited !== undefined) next.hexEdits.cells[selected] = { visited };

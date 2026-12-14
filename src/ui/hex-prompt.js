@@ -2,7 +2,9 @@ import { timeIncrementLabels } from '../application/campaign-time.js';
 import { explorationTextLimit } from '../application/exploration-records.js';
 import { mentionOptions } from '../application/party-journal.js';
 import { openDialog } from './dialog-focus.js';
-import { discoveryLabels, discoveryOptions } from './discovery-list.js';
+import { discoveryDraft, discoveryLabels, discoveryOptions } from './discovery-list.js';
+import { copyText } from './map-link.js';
+import { confirmCopy } from './copy-feedback.js';
 import { createJournalEditor } from './journal-editor.js';
 
 export function node(tag, className = '', text = '') {
@@ -36,7 +38,7 @@ function action(label, symbol, run) {
   const control = button('', run, 'icon-button', symbol);
   control.setAttribute('aria-label', label);
   control.title = label;
-  control.setAttribute('aria-haspopup', 'dialog');
+  if (symbol !== 'copy') control.setAttribute('aria-haspopup', 'dialog');
   return control;
 }
 
@@ -48,18 +50,28 @@ function actions(label, controls) {
   return heading;
 }
 
-export function discoveryHeading(label, row, prompt, fog, description) {
+export function discoveryHeading(label, row, description, prompt, onError) {
   const { id } = row;
-  const controls = [action('Add note', 'plus', prompt('note', { discoveryId: id }))];
-  if (!fog) {
-    if (description !== undefined) {
-      controls.push(
-        action('Edit', 'pencil', prompt('edit', { id }, row.manual ? row.sentence : description)),
-      );
-      if (!row.manual) controls.push(action('Regenerate', 'refresh', prompt('regenerate', { id })));
+  const copy = action('Copy', 'copy', async () => {
+    if (copy.hasAttribute('aria-busy')) return;
+    copy.setAttribute('aria-busy', 'true');
+    try {
+      await copyText(description);
+      confirmCopy(copy);
+    } catch {
+      if (copy.isConnected)
+        onError('Could not copy this discovery. Select its text and copy it manually.');
+    } finally {
+      copy.removeAttribute('aria-busy');
     }
-    controls.push(action('Remove', 'trash', prompt('remove', { id })));
-  }
+  });
+  const controls = [
+    action('Add note', 'plus', prompt('note', { discoveryId: id })),
+    copy,
+    action('Edit', 'pencil', prompt('edit', { id }, description)),
+  ];
+  if (!row.manual) controls.push(action('Regenerate', 'refresh', prompt('regenerate', { id })));
+  controls.push(action('Remove', 'trash', prompt('remove', { id })));
   return actions(label, controls);
 }
 
@@ -168,15 +180,18 @@ function noteEditor(form, text, submit, context) {
 }
 
 function referenceOptions(marker, query, { state, increment, row }) {
-  const { campaign, visibleWorld, world } = state;
-  const map = visibleWorld ?? world;
-  const options = mentionOptions(marker, query, campaign, map, increment);
+  const { campaign, visibleLayout, visibleWorld, world } = state;
+  let cells = visibleLayout ?? (visibleWorld ?? world).cells;
+  if (marker === '$' && campaign.fogOfWar)
+    cells = cells.filter((cell) => campaign.hexEdits?.cells[cell.key]?.visited);
+  const options = mentionOptions(marker, query, campaign, { cells }, increment);
+  if (marker === '$') return options.map((option) => ({ ...option, label: option.insert }));
   if (marker === '@') options.push(...discoveryOptions(query, state, row?.id));
   return options;
 }
 
 function manualEditor(form, text, submit, category, error, context) {
-  const { state, increment, row, suggest, water } = context;
+  const { state, increment, row, suggest, water, key } = context;
   const unit = timeIncrementLabels(increment);
   const period = row ? row.week : (state.campaign.partyToken.weeks ?? 1);
   const header = node('header', 'cluster');
@@ -195,7 +210,7 @@ function manualEditor(form, text, submit, category, error, context) {
       const generate = button(
         'Generate',
         () => {
-          const result = suggest({ key: state.selected, type: category.value, text: text.value });
+          const result = suggest({ key, type: category.value, text: text.value });
           if (!result.ok) return report(result.error);
           editor.reset(result.text);
           report();
@@ -234,7 +249,8 @@ function manualEditor(form, text, submit, category, error, context) {
     error: report,
     onChange: update,
   });
-  editor.reset(text.value, row?.mentions);
+  const draft = row ? discoveryDraft(row, state) : { text: text.value };
+  editor.reset(draft.text, draft.mentions);
   update();
   return editor;
 }
@@ -269,7 +285,7 @@ export function openPrompt(command, initialText, run, onSaved, context) {
       destination = noteEditor(form, text, submit, context);
     } else if (command.action === 'add' || context?.row?.manual) {
       dialog.classList.add('hp-discovery-dialog');
-      editor = manualEditor(form, text, submit, category, error, context);
+      editor = manualEditor(form, text, submit, category, error, { ...context, key: command.key });
     } else form.append(text);
   }
   const footer = node('footer', 'dialog-actions cluster');

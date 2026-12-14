@@ -48,6 +48,7 @@ function fixture(t, party, touchMultiSelect = true) {
   map.add(mesh, neighbour);
   scene.add(map);
   const selections = [];
+  const deselect = t.mock.fn();
   const hovers = [];
   const size = new THREE.Vector2();
   const sizes = [];
@@ -80,6 +81,7 @@ function fixture(t, party, touchMultiSelect = true) {
         });
     },
     onSelect: (key, options) => selections.push({ key, ...options }),
+    onDeselect: deselect,
     onHover: (key) => hovers.push(key),
     party,
     touchMultiSelect,
@@ -98,6 +100,7 @@ function fixture(t, party, touchMultiSelect = true) {
   return {
     dataset,
     selections,
+    deselect,
     hovers,
     host,
     sizes,
@@ -230,6 +233,90 @@ test('Command and Control map clicks request additive selection; plain clicks re
     { key: '0,0', additive: true, fromMap: true },
     { key: '0,0', additive: false, fromMap: true },
   ]);
+});
+
+test('empty map clicks request a guarded deselection and clearing the ring keeps single taps immediate', (t) => {
+  const { pointer, controls, activeRing, deselect, selections } = fixture(t);
+  const blank = { clientX: 20, clientY: 20 };
+  pointer('pointerdown', blank);
+  pointer('pointerup', blank);
+  assert.equal(deselect.mock.callCount(), 0);
+  controls.select('1,0', { notify: false });
+  pointer('pointerdown', blank);
+  pointer('pointerup', blank);
+  assert.equal(deselect.mock.callCount(), 1);
+  assert.ok(activeRing.visible, 'the app can still reject deselection');
+  controls.select(null, { notify: false });
+  controls.setSelection(null);
+  controls.refreshPicking();
+  assert.equal(activeRing.visible, false);
+  pointer('pointerdown', { pointerType: 'touch', timeStamp: 0 });
+  pointer('pointerup', { pointerType: 'touch', timeStamp: 40 });
+  assert.ok(activeRing.visible);
+  assert.deepEqual(selections, [{ key: '0,0', additive: false, fromMap: true }]);
+});
+
+test('empty touch taps wait for a possible slide zoom and respect interaction cancellation', (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const { pointer, controls, deselect } = fixture(t);
+  controls.select('0,0');
+  const blank = { pointerType: 'touch', clientX: 20, clientY: 20 };
+  function tap(timeStamp) {
+    pointer('pointerdown', { ...blank, timeStamp });
+    pointer('pointerup', { ...blank, timeStamp: timeStamp + 40 });
+  }
+  tap(0);
+  pointer('pointerdown', { ...blank, timeStamp: 100 });
+  pointer('pointermove', { ...blank, clientY: 60, timeStamp: 150 });
+  pointer('pointerup', { ...blank, clientY: 60, timeStamp: 200 });
+  t.mock.timers.tick(300);
+  assert.ok(controls.camera.zoom > 1);
+  assert.equal(deselect.mock.callCount(), 0);
+  tap(1000);
+  controls.cancelInteraction();
+  t.mock.timers.tick(300);
+  assert.equal(deselect.mock.callCount(), 0);
+  tap(2000);
+  t.mock.timers.tick(299);
+  assert.equal(deselect.mock.callCount(), 0);
+  t.mock.timers.tick(1);
+  assert.equal(deselect.mock.callCount(), 1);
+});
+
+test('blank map navigation, cancelled presses and other selection modes never clear a hex', (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const { pointer, controls, deselect } = fixture(t);
+  controls.select('0,0');
+  const blank = { clientX: 2, clientY: 20 };
+  for (const modifier of [{ button: 2 }, { ctrlKey: true }, { metaKey: true }]) {
+    pointer('pointerdown', { ...blank, ...modifier });
+    pointer('pointerup', { ...blank, ...modifier });
+  }
+  pointer('pointerdown', blank);
+  pointer('pointerup', { ...blank, clientX: -1 });
+  pointer('pointerdown', blank);
+  pointer('pointercancel', blank);
+  pointer('pointerup', blank);
+  pointer('pointerdown', blank);
+  pointer('pointermove', { ...blank, clientX: 40 });
+  pointer('pointerup', blank);
+  pointer('pointerdown', blank);
+  pointer('wheel', { ...blank, deltaMode: 0, deltaY: 30 });
+  pointer('pointerup', blank);
+  const touch = { ...blank, pointerType: 'touch' };
+  pointer('pointerdown', { ...touch, timeStamp: 0 });
+  pointer('pointerup', { ...touch, timeStamp: 600 });
+  pointer('pointerdown', touch);
+  pointer('pointerdown', { ...touch, pointerId: 2 });
+  pointer('pointerup', { ...touch, pointerId: 2 });
+  pointer('pointerup', touch);
+  for (const mode of [[], ['1,0']]) {
+    controls.setSelection(mode);
+    pointer('pointerdown', blank);
+    pointer('pointerup', blank);
+  }
+  t.mock.timers.tick(600);
+  assert.equal(deselect.mock.callCount(), 0);
 });
 
 test('ordinary touch taps select on release without waiting for the double-tap window', (t) => {

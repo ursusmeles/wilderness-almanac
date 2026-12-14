@@ -6,6 +6,8 @@ import { fitPreviewCamera } from './preview-framing.js';
 import { createMapPicker } from './map-picking.js';
 
 const FOCUS_MS = 220;
+const DOUBLE_TAP_MS = 300;
+const LONG_PRESS_MS = 550;
 
 /** Match --ease-out-3: invert x = t²(0.9 + 0.1t), then evaluate y.
  * @param {number} progress
@@ -30,6 +32,7 @@ export function createMapControls({
   draw,
   requestHover = draw,
   onSelect,
+  onDeselect,
   onHover,
   party,
   touchMultiSelect = false,
@@ -95,18 +98,18 @@ export function createMapControls({
     setGeometry(activeRing, combineOutlines(batch));
     activeRing.position.set(0, 0, 0);
   }
-  /** @param {string} key @param {import('./map-renderer-types.js').SelectionOptions} [options] */
+  /** @param {string | null} key @param {import('./map-renderer-types.js').SelectionOptions} [options] */
   function choose(key, { notify = true, additive = false, fromMap = false } = {}) {
     cancelFocus();
     cancelTap();
     cancelHover();
     lastTap = null;
-    const cell = cells.find((cell) => cell.key === key);
-    if (!cell) return;
+    if (key !== null && !cells.some((cell) => cell.key === key)) return;
+    canDeselect = false;
     selected = key;
     hoverRing.visible = false;
     if (selectionKeys === null) showSelection();
-    if (notify) onSelect(key, { additive, ...(fromMap ? { fromMap } : {}) });
+    if (notify && key !== null) onSelect(key, { additive, ...(fromMap ? { fromMap } : {}) });
     draw();
   }
   activeRing.visible = false;
@@ -189,6 +192,7 @@ export function createMapControls({
    */
   function changeZoom(factor, from, to = from) {
     if (!navigation) return false;
+    canDeselect = false;
     cancelFocus();
     const next = Math.min(12, Math.max(0.7, zoom * factor));
     if (from && to) {
@@ -215,6 +219,7 @@ export function createMapControls({
   function pan(horizontal, vertical) {
     if (!navigation) return false;
     if (pointers.size || partyPointer !== null) return false;
+    canDeselect = false;
     cancelFocus();
     camera.updateMatrixWorld();
     const right = new THREE.Vector3().setFromMatrixColumn(camera.matrixWorld, 0);
@@ -263,6 +268,7 @@ export function createMapControls({
   /** @param {string} key @param {{hexesWide?: number, animate?: boolean}} [options] */
   function focus(key, { hexesWide, animate = false } = {}) {
     if (!navigation) return false;
+    canDeselect = false;
     cancelFocus();
     const cell = cells.find((cell) => cell.key === key);
     if (!cell) return false;
@@ -319,11 +325,16 @@ export function createMapControls({
   const raycaster = new THREE.Raycaster(),
     mouse = new THREE.Vector2();
   let pick = picker();
+  /** @param {number} x @param {number} y @param {DOMRect} rect */
+  function inside(x, y, rect) {
+    return (
+      x >= rect.left && y >= rect.top && x < rect.left + rect.width && y < rect.top + rect.height
+    );
+  }
   /** @param {number} x @param {number} y @returns {string | null} */
   function hit(x, y) {
     const rect = host.getBoundingClientRect();
-    if (x < rect.left || y < rect.top || x >= rect.left + rect.width || y >= rect.top + rect.height)
-      return null;
+    if (!inside(x, y, rect)) return null;
     mouse.set(((x - rect.left) / rect.width) * 2 - 1, (-(y - rect.top) / rect.height) * 2 + 1);
     camera.updateMatrixWorld();
     raycaster.setFromCamera(mouse, camera);
@@ -387,6 +398,7 @@ export function createMapControls({
   /** @type {ReturnType<typeof setTimeout> | undefined} */
   let longPressTimer;
   let longPressed = false,
+    canDeselect = false,
     gestureMoved = false;
   function cancelLongPress() {
     clearTimeout(longPressTimer);
@@ -425,7 +437,7 @@ export function createMapControls({
       pointers.size === 0 &&
       partyPointer === null &&
       lastTap &&
-      e.timeStamp - lastTap.time <= 300 &&
+      e.timeStamp - lastTap.time <= DOUBLE_TAP_MS &&
       Math.hypot(e.clientX - lastTap.x, e.clientY - lastTap.y) < 24;
     const secondTapSelected =
       secondTap && /** @type {import('./map-renderer-types.js').Tap} */ (lastTap).selected;
@@ -456,6 +468,13 @@ export function createMapControls({
       pinched = false;
       longPressed = false;
       gestureMoved = false;
+      canDeselect =
+        !!onDeselect &&
+        selected !== null &&
+        selectionKeys === null &&
+        !slideZoom &&
+        !e.ctrlKey &&
+        !e.metaKey;
       const key =
         touchMultiSelect && e.pointerType === 'touch' && !slideZoom
           ? hit(e.clientX, e.clientY)
@@ -465,7 +484,7 @@ export function createMapControls({
         longPressTimer = setTimeout(() => {
           longPressed = true;
           choose(key, { additive: true, fromMap: true });
-        }, 550);
+        }, LONG_PRESS_MS);
       }
     } else {
       pinched = true;
@@ -528,6 +547,7 @@ export function createMapControls({
   /** @param {PointerEvent} e */
   function release(e) {
     if (!navigation) return;
+    if (partyPointer !== e.pointerId && !pointers.has(e.pointerId)) return;
     cancelLongPress();
     if (partyPointer === e.pointerId) {
       partyPointer = null;
@@ -535,7 +555,7 @@ export function createMapControls({
         e.pointerType === 'touch' &&
         !gestureMoved &&
         start &&
-        e.timeStamp - start.time <= 300 &&
+        e.timeStamp - start.time <= DOUBLE_TAP_MS &&
         Math.hypot(e.clientX - start.x, e.clientY - start.y) < 3
       )
         lastTap = { x: e.clientX, y: e.clientY, time: e.timeStamp };
@@ -555,21 +575,36 @@ export function createMapControls({
     ) {
       const key = hit(e.clientX, e.clientY);
       const additive = e.ctrlKey || e.metaKey;
-      if (e.pointerType === 'touch' && !slideZoom && e.timeStamp - start.time <= 300) {
+      const duration = e.timeStamp - start.time;
+      const emptyTap =
+        !key &&
+        canDeselect &&
+        !additive &&
+        e.button === 0 &&
+        duration < LONG_PRESS_MS &&
+        inside(e.clientX, e.clientY, host.getBoundingClientRect());
+      if (e.pointerType === 'touch' && !slideZoom && duration <= DOUBLE_TAP_MS) {
         const tap = { x: e.clientX, y: e.clientY, time: e.timeStamp };
         if (selectionKeys === null && !additive) {
           // Single selection can happen now; the second press only controls zoom.
           const revision = interactionRevision;
           if (key) choose(key, { additive, fromMap: true });
+          else if (emptyTap) {
+            // A second press on empty space may still start a slide zoom.
+            tapAction = () => {
+              if (canDeselect) onDeselect?.();
+            };
+            tapTimer = setTimeout(flushTap, DOUBLE_TAP_MS);
+          }
           if (revision === interactionRevision && !listeners.signal.aborted)
             lastTap = { ...tap, selected: true };
         } else {
-          // Wait only for toggles and party destinations, which zoom must not trigger.
+          // Wait for toggles and party destinations, which zoom must not trigger.
           lastTap = tap;
           tapAction = () => {
             if (key) choose(key, { additive, fromMap: true });
           };
-          tapTimer = setTimeout(flushTap, 300);
+          tapTimer = setTimeout(flushTap, DOUBLE_TAP_MS);
         }
       } else if (key && !slideTapSelected) {
         const revision = interactionRevision;
@@ -580,7 +615,7 @@ export function createMapControls({
           hovered = key;
           hoverPoint = { x: e.clientX, y: e.clientY };
         }
-      }
+      } else if (emptyTap && e.pointerType !== 'touch') onDeselect?.();
     }
     last = null;
     start = null;
@@ -714,6 +749,7 @@ export function createMapControls({
     /** @param {Iterable<string> | null} keys */
     setSelection(keys) {
       cancelFocus();
+      if (keys !== null) canDeselect = false;
       selectionKeys = keys === null ? null : new Set(keys);
       showSelection();
       draw();

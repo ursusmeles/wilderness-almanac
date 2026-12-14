@@ -155,8 +155,10 @@ Inspector road exits edit reciprocal connections and reject impassable sides. Ad
 
 ## Interaction and rendering contracts
 
-Hex and party selections are exclusive. Hex selection shows Inspector and the
-persistent hex Journal panel; party selection shows one combined Party panel. Multiselect
+Hex and party selections are exclusive. An active hex shows its Inspector,
+Journal and eligible map action. Selecting the party opens the combined Party
+panel and hides the hex action. Clicking empty map or workspace space clears a
+single selection after the unsaved-edit check. Multiselect
 edits commit atomically with one Undo action. Party movement marks destinations
 visited without moving the camera. Find party pans and zooms together over
 220 ms on explicit request. Input interrupts it at the current pose. Entry
@@ -279,7 +281,8 @@ link to the party, periods, hexes and other discoveries. The map can show
 optional discovery and note markers.
 Each hex Journal holds the discoveries and notes. Party Journal events reference
 those discoveries. GM preparation elsewhere leaves movement and the travel log
-untouched. Fog controls visibility and editing. Discovery generation runs on
+untouched. With fog on, both Journals allow edits to visible discoveries on
+visited hexes. The party must be present for a first search. Discovery generation runs on
 the edited map with campaign-specific randomness independent of generator 10.
 
 Animals, monsters, people, locations and items share two or three results.

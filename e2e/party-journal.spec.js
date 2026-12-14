@@ -305,6 +305,62 @@ test('journal selection, week pages, commands, mentions and entry actions work o
   expect(errors).toEqual([]);
 });
 
+test('only an active hex owns the map action and empty clicks clear its selection', async ({
+  page,
+  isMobile,
+}, info) => {
+  const errors = [];
+  page.on('pageerror', (error) => errors.push(error.message));
+  await page.goto('/?seed=heliotest&generator=10');
+  const root = page.locator('#campaign-workspace');
+  const action = page.locator('#hp-explore-map');
+  const selection = page.locator('#hp-selection');
+  const canvas = page.locator('#hp-scene canvas');
+  const outside = page.locator('.hp-title');
+  const clear = async () => {
+    await expect(root).toHaveAttribute('data-selected', '');
+    await expect(root).toHaveAttribute('data-selection-count', '0');
+    await expect(selection).toHaveValue('');
+    await expect(action).toBeHidden();
+    await expect(page.locator('#hp-hex-name')).toBeHidden();
+    await expect(page.locator('#hp-tracker-body .hp-hex-toolbar')).toBeHidden();
+  };
+  await expect(action).toHaveAccessibleName('Explore');
+  await expect(canvas).toHaveAttribute('data-render-state', 'ready');
+  // The seven-hex fixture has empty canvas above and left of the island.
+  const position = { x: 24, y: 32 };
+  if (isMobile) await canvas.tap({ position });
+  else await canvas.click({ position });
+  await clear();
+  await page.screenshot({ path: info.outputPath('no-active-hex.png') });
+  await selection.selectOption('0,0');
+  await action.click();
+  await page.locator('#exploration-continue').click();
+  await expect(action).toHaveAccessibleName('View discoveries');
+  await page.locator('#hp-time-of-day').click();
+  await expect(action).toBeVisible();
+  await outside.click();
+  await clear();
+  await page.locator('#hp-find-party').click();
+  await expect(selection).toHaveValue('__party__');
+  await expect(action).toBeHidden();
+  await selection.selectOption('0,0');
+  await expect(action).toHaveAccessibleName('View discoveries');
+  await expect(action).toBeVisible();
+  if (!isMobile) {
+    await page.locator('#hp-hex-edit').click();
+    await page.locator('#hp-hex-terrain').selectOption('meadow');
+    await canvas.click({ position });
+    const guard = page.getByRole('dialog', { name: 'Unsaved edits' });
+    await guard.getByRole('button', { name: 'Keep editing' }).click();
+    await expect(selection).toHaveValue('0,0');
+    await outside.click();
+    await guard.getByRole('button', { name: 'Discard changes' }).click();
+    await clear();
+  }
+  expect(errors).toEqual([]);
+});
+
 test('map exploration regenerates the set, preserves notes and reloads the new results', async ({
   page,
   isMobile,
@@ -513,6 +569,86 @@ test('GM preparation stays out of the party log and fog hides unvisited discover
   expect(errors).toEqual([]);
 });
 
+test('visited discoveries stay editable, copyable and regenerable under fog in both Journals', async ({
+  page,
+  isMobile,
+}, info) => {
+  const errors = [];
+  page.on('pageerror', (error) => errors.push(error.message));
+  await page.goto('/?seed=heliotest&generator=10');
+  await page.locator('#hp-fog').click();
+  await expect(page.locator('#campaign-workspace')).toHaveAttribute('data-fog-of-war', 'true');
+  await page.locator('#hp-explore-map').click();
+  const result = page.locator('#exploration-window[open]');
+  const title = await result.locator('h2').innerText();
+  const regenerate = result.getByRole('button', { name: 'Regenerate' });
+  const proceed = result.getByRole('button', { name: 'Continue' });
+  const descriptions = result.locator('li > p');
+  const previous = await descriptions.allTextContents();
+  await expect(regenerate.locator('span')).toBeVisible();
+  await regenerate.click();
+  await expect(result.locator('li').first()).toBeVisible();
+  expect(await descriptions.allTextContents()).not.toEqual(previous);
+  await page.screenshot({ path: info.outputPath('fog-regenerate.png') });
+  await proceed.click();
+  await page.locator('#hp-find-party').click();
+  const log = page.locator('.hp-journal-explore');
+  const origin = log.locator('[data-mention-type="hex"]');
+  await expect(origin).toHaveText(title);
+  const prompt = page.locator('.hp-hex-dialog[open]');
+  await log.getByRole('button', { name: 'Add discovery' }).click();
+  await prompt.locator('textarea').fill('A sealed letter.');
+  await prompt.getByRole('button', { name: 'Add discovery' }).click();
+  await expect(result.locator('li')).toHaveCount(1);
+  await regenerate.click();
+  await prompt.getByRole('button', { name: 'Cancel' }).click();
+  await expect(descriptions).toHaveText('A sealed letter.');
+  await regenerate.click();
+  await prompt.getByRole('button', { name: 'Regenerate' }).click();
+  await expect(descriptions).toHaveCount(1);
+  await expect(descriptions).not.toHaveText('A sealed letter.');
+  await proceed.click();
+  const manual = log.locator('li').filter({ has: page.locator('.hp-hex-period') });
+  if (!isMobile) await manual.hover();
+  await expect(manual.locator('.hp-hex-actions')).toHaveCSS('opacity', '1');
+  await manual.getByRole('button', { name: 'Edit', exact: true }).click();
+  const text = prompt.locator('textarea');
+  await text.fill('Return to $');
+  const option = prompt.getByRole('option').filter({ hasText: title }).first();
+  await option.click();
+  await prompt.getByRole('button', { name: 'Save' }).click();
+  const expected = 'Return to ' + title;
+  await expect(manual.locator('p')).toHaveText(expected);
+  if (!isMobile) await manual.hover();
+  const copy = manual.getByRole('button', { name: 'Copy', exact: true });
+  await copy.click();
+  await expect(copy).toHaveAttribute('data-copy-confirmed', '');
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(expected);
+  await page.screenshot({ path: info.outputPath('party-actions.png'), scale: 'css' });
+  const copyEntry = log.getByRole('button', { name: 'Copy journal entry' });
+  await copyEntry.click();
+  await expect(copyEntry).toHaveAttribute('data-copy-confirmed', '');
+  const copied = await page.evaluate(() => navigator.clipboard.readText());
+  expect(copied).toContain(expected);
+  expect(copied).not.toContain('Add discovery');
+  await origin.click();
+  const hex = page.locator('#hp-tracker-body');
+  await expect(hex.getByRole('button', { name: 'Add discovery' })).toBeVisible();
+  const record = hex.locator('li').filter({ hasText: expected });
+  if (!isMobile) await record.hover();
+  await expect(record.locator('.hp-hex-actions')).toHaveCSS('opacity', '1');
+  await record.getByRole('button', { name: 'Copy', exact: true }).click();
+  await expect(record.locator('[data-copy-confirmed]')).toHaveCount(1);
+  await record.getByRole('button', { name: 'Remove' }).click();
+  await prompt.getByRole('button', { name: 'Remove' }).click();
+  await expect(record).toHaveCount(0);
+  await page.reload();
+  await page.locator('#hp-find-party').click();
+  await expect(origin).toHaveText(title);
+  await expect(manual).toHaveCount(0);
+  expect(errors).toEqual([]);
+});
+
 test('keyboard note actions keep focus and retain the hex Journal controls', async ({ page }) => {
   await page.goto('/?seed=heliotest&generator=10');
   await expect(page.locator('#hp-scene canvas')).toBeVisible();
@@ -617,6 +753,8 @@ test('manual discoveries can be drafted before exploring and reference the campa
   await expect(rows.locator('.hp-hex-period')).toHaveText(['Week 1', 'Week 2']);
   const refs = rows.last().locator('.hp-journal-mention');
   await expect(refs).toHaveCount(4);
+  await expect(refs.nth(1)).not.toHaveText(/Region #|-?\d+,\s*-?\d+/);
+  await expect(refs.last()).not.toHaveText(/Region #|-?\d+,\s*-?\d+/);
   await refs.last().click();
   await expect(rows.first()).toBeFocused();
   await refs.nth(2).click();
