@@ -195,8 +195,10 @@ workspace. For an oracle or abstract entry, `ui/journal-reveal.js` presents
 that result over the map, or over the viewport on mobile. Rerolling in the
 dialog replaces the same entry. Loading and paging never trigger a reveal.
 The map fan and card flip use the same gold-tinted `back.png` from the Major
-Arcana pack. The flip starts when both sides have decoded. Oracle rolls cycle
-the six bundled d6 sprites with pixel sparks, settling on the saved score.
+Arcana pack. Once both images decode, the back turns edge-on before the face
+appears. Both reveals use the same pixel burst. The workspace preloads and
+decodes the six d6 sprites. Rolls skip any intermediate faces still loading
+and settle on the saved score.
 The optional description below the title currently holds oracle questions.
 During the animation, the new Journal row stays hidden and preview jobs wait.
 Movement Off and reduced motion show the answer immediately.

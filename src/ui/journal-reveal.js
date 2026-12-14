@@ -9,25 +9,42 @@ function sprite(src) {
   return image;
 }
 
+async function decode(image) {
+  try {
+    await image.decode();
+    return true;
+  } catch {
+    image.hidden = true;
+    return false;
+  }
+}
+
 // Adjacent frames show neighbouring faces. The strip rolls back to frame zero,
 // the saved score, without drawing another random number.
 const faces = [1, 3, 2, 6, 4, 5];
 const particleCount = 24;
-function die(face, animate) {
+function die(images, face, animate) {
   const frame = document.createElement('div');
   frame.className = 'hp-reveal-die';
   const strip = document.createElement('div');
   strip.className = 'hp-die-strip';
   const start = faces.indexOf(Number(face));
-  for (let i = 0; i < (animate ? faces.length : 1); i++)
-    strip.append(sprite(oracleDieSrc(faces[(start + i) % faces.length])));
+  strip.append(images[start]);
+  // A slow or missing intermediate sprite must not hold up the first throw.
+  if (animate) {
+    for (let i = 1; i < images.length; i++) {
+      const image = images[(start + i) % images.length];
+      if (image.naturalWidth && !image.hidden) strip.append(image);
+    }
+    strip.style.setProperty('--frames', strip.childElementCount);
+  }
   frame.append(strip);
   return frame;
 }
 
 function burst() {
   const sparks = document.createElement('div');
-  sparks.className = 'hp-die-sparks';
+  sparks.className = 'hp-reveal-sparks';
   for (let i = 0; i < particleCount; i++) {
     const pixel = document.createElement('i');
     pixel.style.setProperty('--angle', i / particleCount + 'turn');
@@ -55,6 +72,10 @@ export function createJournalReveal(root, { onCommand, onReroll }) {
   const again = dialog.querySelector('#hp-reveal-again');
   const result = dialog.querySelector('#hp-reveal-result');
   const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+  // The workspace loads before the map is ready for input. Decode the six
+  // small sprites here and reuse the image nodes across rolls.
+  const dice = faces.map((face) => sprite(oracleDieSrc(face)));
+  for (const image of dice) void decode(image);
   const listeners = new AbortController();
   const listen = (target, type, fn) =>
     target.addEventListener(type, fn, { signal: listeners.signal });
@@ -93,7 +114,7 @@ export function createJournalReveal(root, { onCommand, onReroll }) {
     dialog.toggleAttribute('data-static', !animate);
     dialog.removeAttribute('data-instant-close');
     const oracle = entry.kind === 'oracle';
-    const art = oracle ? die(artwork.face, animate) : card(artwork.src);
+    const art = oracle ? die(dice, artwork.face, animate) : card(artwork.src);
     if (animate) {
       active = art;
       row = root.querySelector(`.hp-journal-entry[data-entry-id="${entry.id}"]`);
@@ -114,24 +135,14 @@ export function createJournalReveal(root, { onCommand, onReroll }) {
     dialog.querySelector('.hp-reveal-description').textContent = artwork.description ?? '';
     again.querySelector('span').textContent = oracle ? 'Roll again' : 'Draw again';
     figure.replaceChildren(art);
-    if (oracle && animate) figure.append(burst());
+    if (animate) figure.append(burst());
     if (!dialog.open) {
       align();
       resize.observe(stage);
       openDialog(dialog, closeButton);
     } else closeButton.focus({ preventScroll: true });
     dialog.scrollTop = 0;
-    const ready = Promise.all(
-      Array.from(art.querySelectorAll('img'), async (image) => {
-        try {
-          await image.decode();
-          return true;
-        } catch {
-          image.hidden = true;
-          return false;
-        }
-      }),
-    );
+    const cardReady = !oracle && Promise.all(Array.from(art.querySelectorAll('img'), decode));
     if (!animate) return;
     // Start in the exact centre even for wrapped questions and a stacked phone layout.
     const box = figure.getBoundingClientRect();
@@ -146,9 +157,11 @@ export function createJournalReveal(root, { onCommand, onReroll }) {
     );
     // Keep the card face down while it loads. Skipping, closing or rerolling
     // invalidates this particular set of sprites, including a late decode.
-    const decoded = await ready;
-    if (active !== art) return;
-    if (decoded.includes(false)) return finish();
+    if (cardReady) {
+      const decoded = await cardReady;
+      if (active !== art) return;
+      if (decoded.includes(false)) return finish();
+    }
     root.setAttribute('data-journal-reveal', '');
     const animation = figure
       .getAnimations()

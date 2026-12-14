@@ -20,6 +20,10 @@ test('map and Journal reveal the same Arcana and oracle results without duplicat
 }, info) => {
   const errors = [];
   page.on('pageerror', (error) => errors.push(error.message));
+  const diceRequests = new Set();
+  page.on('request', (request) => {
+    if (request.url().includes('/images/oracle-dice/')) diceRequests.add(request.url());
+  });
   await page.emulateMedia({ reducedMotion: 'no-preference' });
   await page.goto('/?seed=heliotest&generator=10');
   const root = page.locator('#campaign-workspace');
@@ -27,10 +31,12 @@ test('map and Journal reveal the same Arcana and oracle results without duplicat
   const journal = root.locator('.hp-journal');
   const dialog = root.locator('#hp-journal-reveal[open]');
   const title = dialog.locator('h2');
+  const sparks = dialog.locator('.hp-reveal-sparks i').first();
   const copy = dialog.locator('.hp-reveal-copy');
   const proceed = dialog.getByRole('button', { name: 'Continue' });
   const input = page.locator('#hp-journal-input');
   await expect(page.locator('#hp-scene canvas')).toHaveAttribute('data-render-state', 'ready');
+  await expect.poll(() => diceRequests.size).toBe(6);
   if (isMobile) {
     await expect(tools).toBeHidden();
     await page.locator('#hp-find-party').click();
@@ -55,17 +61,33 @@ test('map and Journal reveal the same Arcana and oracle results without duplicat
   await expect(root).toHaveAttribute('data-journal-reveal', 'preparing');
   await expect(title).toBeHidden();
   const back = dialog.locator('.hp-reveal-back');
+  const front = dialog.locator('.hp-reveal-front');
   await expect(back).toHaveAttribute('src', '/images/major-arcana/back.png');
   await back.evaluate((image) => image.decode());
-  await expect(dialog.locator('.hp-reveal-card')).toHaveCSS('animation-name', 'none');
+  await expect(back).toBeVisible();
+  await expect(front).toBeHidden();
   releaseFace();
   await expect(root).toHaveAttribute('data-journal-reveal', '');
+  await expect(sparks).toHaveCSS('animation-name', 'hp-reveal-burst');
+  const sides = await dialog.locator('.hp-reveal-card').evaluate((card) => {
+    const turns = card.getAnimations({ subtree: true });
+    const sideAt = (fraction) => {
+      for (const turn of turns) turn.currentTime = turn.effect.getTiming().duration * fraction;
+      return [...card.querySelectorAll('img')]
+        .filter((img) => getComputedStyle(img).visibility === 'visible')
+        .map((img) => img.className);
+    };
+    return [sideAt(0.1), sideAt(0.35), sideAt(0.37), sideAt(0.65)];
+  });
+  expect(sides).toEqual([
+    ['hp-reveal-back'],
+    ['hp-reveal-back'],
+    ['hp-reveal-front'],
+    ['hp-reveal-front'],
+  ]);
   await expect(title).toBeVisible();
   await expect(title).toHaveText('The Fool');
-  await expect(dialog.locator('.hp-reveal-front')).toHaveAttribute(
-    'src',
-    '/images/major-arcana/the-fool.png',
-  );
+  await expect(front).toHaveAttribute('src', '/images/major-arcana/the-fool.png');
   await expect(copy).toHaveCSS('opacity', '1');
   await page.screenshot({
     path: info.outputPath('arcana.png'),
@@ -82,10 +104,7 @@ test('map and Journal reveal the same Arcana and oracle results without duplicat
   await expect(title).toHaveText('6 Yes, and…');
   const die = dialog.locator('.hp-reveal-die img').first();
   await expect(die).toHaveAttribute('src', '/images/oracle-dice/d6-6.png');
-  await expect(dialog.locator('.hp-die-sparks i').first()).toHaveCSS(
-    'animation-name',
-    'hp-die-burst',
-  );
+  await expect(sparks).toHaveCSS('animation-name', 'hp-reveal-burst');
   await expect(title).toBeVisible();
   await expect(die).toBeInViewport();
   await expect(copy).toHaveCSS('opacity', '1');
@@ -110,7 +129,7 @@ test('map and Journal reveal the same Arcana and oracle results without duplicat
   await dialog.getByRole('button', { name: 'Roll again' }).click();
   await expect(root).not.toHaveAttribute('data-journal-reveal', '');
   await expect(die).toHaveAttribute('src', '/images/oracle-dice/d6-4.png');
-  await expect(dialog.locator('.hp-die-sparks')).toHaveCount(0);
+  await expect(sparks).toHaveCount(0);
   await proceed.click();
   await page.reload();
   await page.locator('#hp-find-party').click();

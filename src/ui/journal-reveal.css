@@ -140,7 +140,6 @@
       display: grid;
       place-items: center;
       position: relative;
-      perspective: 60rem;
       width: var(--art-width);
       isolation: isolate;
       &::before {
@@ -154,22 +153,6 @@
           transparent
         );
         pointer-events: none;
-      }
-      &::after {
-        content: '✦';
-        position: absolute;
-        pointer-events: none;
-        z-index: -1;
-        color: var(--brand-gold);
-        font: calc(var(--art-width) / 12)/1 var(--f-display);
-        text-shadow:
-          -7.5em -6em,
-          7.5em -3em,
-          -7.1em 2em,
-          7em 7em,
-          -3em 4em,
-          3em -5em,
-          1em 4em;
       }
     }
     & .hp-reveal-copy {
@@ -215,40 +198,38 @@
         display: none;
       }
     }
-    &[data-kind='oracle'] .hp-reveal-figure::after {
-      content: none;
-    }
     [data-journal-reveal] & .hp-reveal-copy,
     [data-journal-reveal='preparing'] & .hp-reveal-front,
-    [data-journal-reveal='preparing'] & .hp-reveal-die,
-    [data-journal-reveal='preparing'] & .hp-reveal-figure::after {
+    [data-journal-reveal='preparing'] & .hp-reveal-die {
       visibility: hidden;
     }
     [data-journal-reveal='preparing'] & .hp-reveal-figure {
       transform: translate(var(--start-x, 0), var(--start-y, 0));
     }
-    [data-journal-reveal='preparing'] & .hp-reveal-card {
-      transform: rotateY(-180deg) rotateZ(5deg);
+    [data-journal-reveal='preparing'] & .hp-reveal-back {
+      visibility: visible;
+      transform: rotateZ(-5deg);
     }
     [data-journal-reveal=''] & {
       & .hp-reveal-figure {
         animation: hp-reveal-arrival var(--reveal-duration) var(--ease-out-3) both;
       }
-      & .hp-reveal-card {
-        animation: hp-card-flip var(--reveal-duration) ease-in-out both;
+      & .hp-reveal-back {
+        animation: hp-turn-back var(--reveal-duration) ease-in both;
+      }
+      & .hp-reveal-front {
+        animation: hp-turn-front var(--reveal-duration) ease-out both;
       }
       & .hp-reveal-die {
         animation: hp-die-roll var(--reveal-duration) linear both;
       }
-      & .hp-die-strip {
-        animation: hp-die-faces calc(var(--reveal-duration) * 0.28) steps(6, jump-none) 2;
+      & .hp-die-strip:has(> img:nth-child(2)) {
+        animation: hp-die-faces calc(var(--reveal-duration) * 0.28) steps(var(--frames), jump-none)
+          2;
       }
-      & .hp-die-sparks i {
-        animation: hp-die-burst calc(var(--reveal-duration) * 0.6) steps(14)
+      & .hp-reveal-sparks i {
+        animation: hp-reveal-burst calc(var(--reveal-duration) * 0.6) steps(14)
           calc(var(--reveal-duration) * var(--impact)) both;
-      }
-      & .hp-reveal-figure::after {
-        animation: hp-reveal-spark var(--reveal-duration) ease-out both;
       }
     }
     @media (prefers-reduced-motion: no-preference) {
@@ -302,24 +283,23 @@
     width: 100%;
     aspect-ratio: 47 / 97;
     position: relative;
-    transform-style: preserve-3d;
+    perspective: 60rem;
     & img {
       position: absolute;
       inset: 0;
       width: 100%;
       height: 100%;
       image-rendering: pixelated;
-      backface-visibility: hidden;
     }
     & .hp-reveal-front {
       filter: sepia(0.35) drop-shadow(0 0.6rem 1rem rgb(0 0 0 / 60%));
     }
     & .hp-reveal-back {
       filter: var(--card-back-tint);
-      transform: rotateY(180deg);
+      visibility: hidden;
     }
     &:has(.hp-reveal-front[hidden]) .hp-reveal-back {
-      transform: none;
+      visibility: visible;
     }
   }
 
@@ -343,7 +323,12 @@
     }
   }
 
-  .hp-die-sparks {
+  .hp-reveal-card + .hp-reveal-sparks {
+    /* Start at the edge of the card and follow its 47 by 97 silhouette. */
+    --launch: calc(var(--art-width) / 2);
+    --stretch: calc(97 / 47);
+  }
+  .hp-reveal-sparks {
     position: absolute;
     z-index: -1;
     inset: 0;
@@ -393,23 +378,39 @@
       transform: translateY(0);
     }
   }
-  @keyframes hp-card-flip {
+  /* The planes meet edge-on at 36%. Neither side ever rotates past 90deg. */
+  @keyframes hp-turn-back {
     0%,
     19% {
-      transform: rotateY(-180deg) rotateZ(5deg);
+      visibility: visible;
+      transform: rotateY(0deg) rotateZ(-5deg);
+    }
+    36%,
+    100% {
+      visibility: hidden;
+      transform: rotateY(90deg) rotateZ(0deg);
+    }
+  }
+  @keyframes hp-turn-front {
+    0%,
+    36% {
+      visibility: hidden;
+      transform: rotateY(-90deg) rotateZ(0deg);
     }
     53% {
+      visibility: visible;
       transform: rotateY(8deg) rotateZ(-2deg);
     }
     64%,
     100% {
+      visibility: visible;
       transform: rotateY(0deg);
     }
   }
-  /* Two six-frame cycles end on the saved sprite before the last bounce. */
+  /* Two cycles end on the saved sprite before the last bounce. */
   @keyframes hp-die-faces {
     from {
-      transform: translateX(-500%);
+      transform: translateX(calc((1 - var(--frames)) * 100%));
     }
     to {
       transform: translateX(0);
@@ -442,12 +443,12 @@
       transform: none;
     }
   }
-  @keyframes hp-die-burst {
+  @keyframes hp-reveal-burst {
     from {
       opacity: 0;
       transform: translate(
-        calc(cos(var(--angle)) * var(--art-width) * 0.32),
-        calc(sin(var(--angle)) * var(--art-width) * 0.32)
+        calc(cos(var(--angle)) * var(--launch, var(--art-width) * 0.32)),
+        calc(sin(var(--angle)) * var(--launch, var(--art-width) * 0.32) * var(--stretch, 1))
       );
     }
     14%,
@@ -458,24 +459,9 @@
       opacity: 0;
       transform: translate(
           calc(cos(var(--angle)) * var(--reach)),
-          calc(sin(var(--angle)) * var(--reach) - var(--space-m))
+          calc(sin(var(--angle)) * min(var(--reach) * var(--stretch, 1), 42cqh) - var(--space-m))
         )
         scale(0.5);
-    }
-  }
-  @keyframes hp-reveal-spark {
-    0%,
-    36% {
-      opacity: 0;
-      transform: scale(0.5);
-    }
-    56% {
-      opacity: 1;
-      transform: scale(1.3);
-    }
-    to {
-      opacity: 0.8;
-      transform: scale(1);
     }
   }
 }
