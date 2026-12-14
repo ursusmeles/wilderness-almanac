@@ -8,8 +8,9 @@ function harness() {
   let serial = 0;
   let disconnected = false;
   let changed = () => {};
-  /** @type {Map<number, () => void>} */
+  /** @type {Map<number, (deadline?: IdleDeadline) => void>} */
   const callbacks = new Map();
+  let timeout = 0;
   const queue = createDeferredMapWork({
     ready: () => ready,
     observe(callback) {
@@ -18,7 +19,8 @@ function harness() {
         disconnected = true;
       };
     },
-    schedule(callback) {
+    schedule(callback, limit) {
+      timeout = limit;
       callbacks.set(++serial, callback);
       return serial;
     },
@@ -29,16 +31,18 @@ function harness() {
   return {
     queue,
     callbacks,
+    timeout: () => timeout,
     disconnected: () => disconnected,
     gate(value = true) {
       ready = value;
       changed();
     },
-    tick() {
+    /** @param {IdleDeadline} [deadline] */
+    tick(deadline) {
       const entry = callbacks.entries().next().value;
       assert.ok(entry);
       callbacks.delete(entry[0]);
-      entry[1]();
+      entry[1](deadline);
     },
   };
 }
@@ -57,6 +61,27 @@ test('blocked work has no polling; ready runs one job per opportunity', async ()
   await Promise.all([a, b]);
   assert.deepEqual(ran, ['a', 'b']);
   assert.equal(h.callbacks.size, 0);
+});
+
+test('a visible preview upgrades the idle timeout and can use a short frame ahead of background work', () => {
+  const h = harness();
+  const ran = /** @type {string[]} */ ([]);
+  const shortFrame = { didTimeout: false, timeRemaining: () => 1 };
+  h.gate();
+  void h.queue.enqueue('gallery-tile', () => ran.push('cover'));
+  const stale = [...h.callbacks.values()][0];
+  assert.equal(h.timeout(), 1000);
+  void h.queue.enqueue('hex-inspector', () => ran.push('hex'));
+  assert.equal(h.callbacks.size, 1);
+  assert.equal(h.timeout(), 50);
+  stale();
+  assert.deepEqual(ran, []);
+  h.tick(shortFrame);
+  assert.deepEqual(ran, ['hex']);
+  h.tick(shortFrame);
+  assert.deepEqual(ran, ['hex']);
+  h.tick();
+  assert.deepEqual(ran, ['hex', 'cover']);
 });
 
 test('replace, cancel, clear and dispose settle promises and invalidate stale callbacks', async () => {
@@ -136,7 +161,8 @@ test('a continuation can enqueue the next tile without a reentrant queue deadloc
   assert.deepEqual(await gallery, [1, 2]);
 });
 
-test('DOM gate requires a ready canvas, visible workspace and no loading shell', () => {
+test('DOM gate waits for a visible, ready map and pauses previews during the exploration reveal', (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
   /** @type {MutationCallback | undefined} */
   let changed;
   const original = globalThis.MutationObserver;
@@ -146,7 +172,10 @@ test('DOM gate requires a ready canvas, visible workspace and no loading shell',
     constructor(callback) {
       changed = callback;
     }
-    observe() {}
+    /** @param {EventTarget} target @param {MutationObserverInit} options */
+    observe(target, options) {
+      if (target === workspace) assert.ok(options.attributeFilter?.includes('data-exploring'));
+    }
     disconnect() {
       connected = false;
     }
@@ -162,10 +191,12 @@ test('DOM gate requires a ready canvas, visible workspace and no loading shell',
   );
   const workspace = Object.assign(new EventTarget(), {
     hidden: true,
-    hasAttribute: () => loading,
+    /** @param {string} name */
+    hasAttribute: (name) => (name === 'data-exploring' ? exploring : loading),
     ownerDocument: new EventTarget(),
   });
   let loading = true;
+  let exploring = false;
   let state = 'building';
   const scene = { querySelector: () => ({ getAttribute: () => state }) };
   let opened = 0;
@@ -192,6 +223,32 @@ test('DOM gate requires a ready canvas, visible workspace and no loading shell',
     state = 'ready';
     notify();
     assert.equal(opened, 2);
+    let previews = 0;
+    exploring = true;
+    void queue.enqueue('exploration-preview', () => previews++);
+    t.mock.timers.tick(500); // Past the gesture delay and first idle opportunity.
+    assert.equal(previews, 0);
+    exploring = false;
+    notify();
+    t.mock.timers.tick(50); // One idle opportunity, without another gesture delay.
+    assert.equal(previews, 1);
+    assert.equal(opened, 2);
+    workspace.dispatchEvent(new Event('pointerdown'));
+    const ran = /** @type {string[]} */ ([]);
+    for (const key of ['gallery-alternate', 'gallery-tile', 'hex-inspector'])
+      void queue.enqueue(key, () => ran.push(key));
+    t.mock.timers.tick(500);
+    assert.deepEqual(ran, []);
+    workspace.ownerDocument.dispatchEvent(new Event('pointerup'));
+    t.mock.timers.tick(50);
+    t.mock.timers.tick(50);
+    assert.deepEqual(ran, ['hex-inspector']);
+    t.mock.timers.tick(100);
+    t.mock.timers.tick(50);
+    assert.deepEqual(ran, ['hex-inspector', 'gallery-tile']);
+    t.mock.timers.tick(950);
+    t.mock.timers.tick(50);
+    assert.deepEqual(ran, ['hex-inspector', 'gallery-tile', 'gallery-alternate']);
     queue.dispose();
     assert.equal(connected, false);
   } finally {

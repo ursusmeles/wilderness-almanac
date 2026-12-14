@@ -1,5 +1,6 @@
 import { openDialog } from './dialog-focus.js';
 import { createInspectorPreview } from './inspector-preview.js';
+import { setBlankTile } from './blank-tile.js';
 import { revealUI, tintUI } from './motion.js';
 import { TERRAIN_OPTIONS, terrainValue, terrainPatch } from './terrain-options.js';
 import { SETTLEMENT_TYPES } from '../generation/hex-edits.js';
@@ -308,6 +309,8 @@ export function createHexInspector(
     if (!state) return;
     const { tile, colors, artStyle } = state;
     artwork.refresh([tile, colors.join(','), artStyle], () => preview(tile, colors));
+    const image = el('preview');
+    if (image.hidden && visible()) setBlankTile(image.parentElement, tile, colors);
   }
   function beforeLeave(action) {
     if (dirty) {

@@ -1,4 +1,5 @@
 import { hexAddress } from '../generation/hex.js';
+import { timeIncrementLabels } from '../application/campaign-time.js';
 import { discoveryReferences, visibleDiscoveries } from '../application/exploration-records.js';
 import { reconcileRows } from './journal-rows.js';
 
@@ -79,27 +80,83 @@ function mention(label, onClick) {
   return button;
 }
 
-function appendDescription(element, row, related, cells, onNavigate, targets) {
+// Suggestions and rendered sentences share the same public trail addresses.
+function descriptionParts(row, related, cells, period) {
+  const parts = [];
+  let start = 0;
+  const text = row.sentence;
+  const add = (from, to, ref) => {
+    parts.push({ label: text.slice(start, from) }, ref);
+    start = to;
+  };
+  if (row.trail) {
+    for (const match of text.matchAll(/\bhex (-?\d+,-?\d+)\b/g)) {
+      const key = match[1];
+      const cell = cells.find((other) => other.key === key);
+      const link = cell && related.some((other) => other.key === key);
+      add(
+        match.index,
+        match.index + match[0].length,
+        link ? { label: hexAddress(cell), key, type: 'trail' } : { label: 'another hex' },
+      );
+    }
+  }
+  for (const ref of row.mentions ?? []) {
+    const label = ref.type === 'week' ? period + ' ' + ref.key : text.slice(ref.start, ref.end);
+    add(ref.start, ref.end, { label, type: ref.type, key: ref.key });
+  }
+  parts.push({ label: text.slice(start) });
+  return parts;
+}
+
+// Match the number of suggestions in the Party Journal hex picker.
+const suggestionLimit = 8;
+export function discoveryOptions(query, state, excludeId) {
+  const { campaign } = state;
+  const period = timeIncrementLabels(state.timeIncrement).label;
+  const cells = (state.visibleWorld ?? state.world).cells;
+  const byKey = new Map(cells.map((cell) => [cell.key, cell]));
+  const visible = observations(campaign);
+  const needle = query.trim().toLocaleLowerCase();
+  const options = [];
+  for (const row of visible.rows.values()) {
+    if (row.id === excludeId) continue;
+    const type = row.mode === 'sign' ? 'Sign' : discoveryLabels[row.type];
+    const label = type + ' · ' + hexAddress(byKey.get(row.key));
+    const description = descriptionParts(
+      row,
+      row.trail ? relatedRows(row, visible) : [],
+      cells,
+      period,
+    )
+      .map((part) => part.label)
+      .join('');
+    if (!(label + ' ' + description).toLocaleLowerCase().includes(needle)) continue;
+    options.push({ type: 'discovery', key: row.id, label, description });
+    if (options.length === suggestionLimit) break;
+  }
+  return options;
+}
+
+function appendDescription(element, row, related, cells, onNavigate, targets, onMention, period) {
   const text = document.createElement('p');
   element.append(text);
-  let sentence = row.sentence;
   const inline = new Set();
-  // Generated trail sentences use axial keys. Convert them to campaign addresses.
-  if (row.trail) {
-    let start = 0;
-    for (const match of sentence.matchAll(/\bhex (-?\d+,-?\d+)\b/g)) {
-      const key = match[1];
-      text.append(sentence.slice(start, match.index));
-      const cell = cells.find((other) => other.key === key);
-      if (cell && related.some((other) => other.key === key)) {
-        text.append(mention(hexAddress(cell), () => onNavigate(key)));
-        inline.add(key);
-      } else text.append('another hex');
-      start = match.index + match[0].length;
+  for (const { label, type, key } of descriptionParts(row, related, cells, period)) {
+    if (!type) text.append(label);
+    else if (type === 'trail') {
+      inline.add(key);
+      text.append(mention(label, () => onNavigate(key)));
+    } else {
+      text.append(
+        mention(label, () => {
+          const local = type === 'discovery' && targets.get(key);
+          if (local) local.focus();
+          else onMention(type, key);
+        }),
+      );
     }
-    sentence = sentence.slice(start);
   }
-  text.append(sentence);
   const links = document.createElement('div');
   links.className = 'hp-discovery-links cluster';
   for (const other of related) {
@@ -119,8 +176,15 @@ function appendDescription(element, row, related, cells, onNavigate, targets) {
   return text.textContent;
 }
 
-export function renderDiscoveryList(host, state, key, onNavigate, { heading, previous } = {}) {
+export function renderDiscoveryList(
+  host,
+  state,
+  key,
+  onNavigate,
+  { heading, previous, onMention, onlyId } = {},
+) {
   const { campaign } = state;
+  const period = timeIncrementLabels(state.timeIncrement).label;
   const hexes = campaign.exploration?.hexes;
   const rows = hexes?.[key]?.discoveries;
   if (!rows?.length || !visibleHex(campaign, key)) return;
@@ -128,6 +192,7 @@ export function renderDiscoveryList(host, state, key, onNavigate, { heading, pre
   const visible = observations(campaign);
   const list = previous?.list ?? document.createElement('ul');
   list.className = 'hp-discovery-list';
+  list.dataset.key = key;
   // Local links in retained rows must resolve against the latest visible set.
   const targets = previous?.targets ?? new Map();
   targets.clear();
@@ -135,10 +200,12 @@ export function renderDiscoveryList(host, state, key, onNavigate, { heading, pre
   // Introduce each place before the people or items found there.
   const order = (row) => (row.type === 'location' ? 0 : row.type === 'item' ? 2 : 1);
   for (const row of rows.toSorted((a, b) => order(a) - order(b))) {
+    if (onlyId && row.id !== onlyId) continue;
     const related = visible.rows.has(row.id) ? relatedRows(row, visible) : null;
     const prior = previous?.items.get(row.id);
     if (
       prior?.row === row &&
+      previous.period === period &&
       previous.fog === campaign.fogOfWar &&
       (related === prior.related ||
         (related?.length === prior.related?.length &&
@@ -156,8 +223,25 @@ export function renderDiscoveryList(host, state, key, onNavigate, { heading, pre
     }
     item.tabIndex = -1;
     targets.set(row.id, item);
-    const label = category(row);
-    const description = appendDescription(item, row, related, cells, onNavigate, targets);
+    const label = document.createElement('span');
+    label.className = 'hp-discovery-label cluster';
+    label.append(category(row));
+    if (row.week && !onlyId) {
+      const date = document.createElement('span');
+      date.className = 'hp-hex-period';
+      date.textContent = period + ' ' + row.week;
+      label.append(date);
+    }
+    const description = appendDescription(
+      item,
+      row,
+      related,
+      cells,
+      onNavigate,
+      targets,
+      onMention,
+      period,
+    );
     item.prepend(heading ? heading(label, row, description) : label);
   }
   reconcileRows(
@@ -165,5 +249,5 @@ export function renderDiscoveryList(host, state, key, onNavigate, { heading, pre
     [...items.values()].map(({ item }) => item),
   );
   if (!list.parentNode) host.append(list);
-  return { list, targets, items, fog: campaign.fogOfWar };
+  return { list, targets, items, fog: campaign.fogOfWar, period };
 }

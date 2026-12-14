@@ -238,8 +238,11 @@ selection or party consumer needs it, with exact numeric results cached across
 source/fog copies. Other `prepareMap` callers remain eager. Pending chunks follow
 the current viewport each slice without culling offscreen dependencies. Optional
 party, Inspector and gallery previews wait for the visible map to settle and run
-one at a time. Visible previews and the selected cover take priority. Gestures
-delay new work, and alternate covers wait for a quiet interval. Back cancels
+one at a time. The Inspector and discovery window reuse matching previews
+immediately, otherwise showing a bare tile in the map palette at the visible
+elevation until the detailed image loads. Visible previews take priority.
+Gestures and exploration reveals delay new work. Alternate covers wait for a
+quiet interval. Back cancels
 pending previews and chunk builds and suspends map rendering until re-entry.
 Chunking favors early progress and localized visits, not minimum draw calls or
 the shortest full-map reveal. See the
@@ -269,8 +272,11 @@ the preview renderer and its unfinished work.
 ## Hex exploration
 
 **Explore** on the map, **Explore hex** and `/explore` share a results window
-with the actual hex preview, linked discoveries and notes. View and Replay
-reuse the saved results. The map can show optional discovery and note markers.
+with the actual hex preview, linked discoveries and notes. View reads the saved
+results. Regenerate and Re-explore replace the generated set while retaining
+manual entries and notes. Added discoveries record the current period and can
+link to the party, periods, hexes and other discoveries. The map can show
+optional discovery and note markers.
 Each hex Journal holds the discoveries and notes. Party Journal events reference
 those discoveries. GM preparation elsewhere leaves movement and the travel log
 untouched. Fog controls visibility and editing. Discovery generation runs on

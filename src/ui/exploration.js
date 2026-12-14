@@ -2,7 +2,8 @@ import { hexName } from '../application/hex-description.js';
 import { timeIncrementLabels } from '../application/campaign-time.js';
 import { createExplorationOverlay } from './exploration-overlay.js';
 import { createExplorationWindow } from './exploration-window.js';
-import { openDiscoveryNote } from './hex-journal.js';
+import { openPrompt } from './hex-prompt.js';
+import { hexAddress } from '../generation/hex.js';
 
 export function createExploration({
   root,
@@ -11,7 +12,9 @@ export function createExploration({
   getTimeIncrement,
   isBusy,
   onNavigate,
+  onMention,
   onAction,
+  showMap,
   onError,
 }) {
   let state, pending, noteDialog;
@@ -28,48 +31,62 @@ export function createExploration({
   const resultWindow = createExplorationWindow({
     root,
     onNavigate,
-    onReplay: (key) => present(key, true),
+    onMention,
+    onRegenerate: (key) => onAction({ action: 'reexplore', key }),
+    onPrompt: edit,
     onClose() {
       noteDialog?.close();
       noteDialog = undefined;
       deferredMapWork.cancel('exploration-preview');
     },
-    onAddNote(key, choices) {
-      const cell = state.visibleWorld.cells.find((tile) => tile.key === key);
-      if (!cell || !known(key)) return;
-      const id = state.campaign.id;
-      const dialog = openDiscoveryNote(key, cell, choices, (request) =>
+  });
+
+  function edit(key, command, { choices, discovery, text = '', onSaved } = {}) {
+    const cell = state?.visibleWorld.cells.find((tile) => tile.key === key);
+    if (!cell || !known(key) || isBusy()) return;
+    const id = state.campaign.id;
+    const dialog = openPrompt(
+      { ...command, key },
+      text,
+      (request) =>
         state?.campaign.id === id && known(key) && !isBusy()
           ? onAction(request)
           : { ok: false, error: 'This hex is no longer available.' },
-      );
-      noteDialog = dialog;
-      dialog.addEventListener(
-        'close',
-        () => {
-          if (noteDialog === dialog) noteDialog = undefined;
-        },
-        { once: true },
-      );
-    },
-  });
+      onSaved,
+      { address: hexAddress(cell), discovery, choices },
+    );
+    noteDialog = dialog;
+    dialog.addEventListener(
+      'close',
+      () => {
+        if (noteDialog === dialog) noteDialog = undefined;
+      },
+      { once: true },
+    );
+  }
 
   function known(key) {
     const campaign = state?.campaign;
+    const hex = campaign?.exploration?.hexes[key];
     return (
-      campaign?.exploration?.hexes[key]?.week &&
+      (hex?.week || hex?.discoveries.length) &&
       (!campaign.fogOfWar || campaign.hexEdits?.cells[key]?.visited)
     );
   }
 
   function cancel() {
-    pending = undefined;
-    delete root.dataset.exploring;
+    clearReveal();
     overlay.cancel();
     deferredMapWork.cancel('exploration-preview');
   }
 
-  function present(key, fresh = false) {
+  function clearReveal() {
+    for (const list of pending?.lists ?? []) list.removeAttribute('data-revealing');
+    pending = undefined;
+    delete root.dataset.exploring;
+  }
+
+  function present(key, fresh = false, onlyId) {
     if (!known(key) || isBusy()) return;
     cancel();
     const tile = state.visibleLayout.find((cell) => cell.key === key);
@@ -83,7 +100,11 @@ export function createExploration({
       selected: state.selected,
       partySelected: state.partySelected,
     });
-    // Start the existing tile renderer during the map reveal, without holding up the dialog.
+    if (root.dataset.exploring) {
+      request.lists = root.querySelectorAll(`.hp-discovery-list[data-key="${key}"]`);
+      for (const list of request.lists) list.setAttribute('data-revealing', '');
+    }
+    // Reuse a ready preview. Cold renders stay queued until the map reveal finishes.
     const mapView = getMapView();
     const cached = mapView.cachedTilePreview(tile, colors, artStyle);
     const image = cached
@@ -102,15 +123,18 @@ export function createExploration({
           .catch(() => undefined);
     function show() {
       if (pending !== request) return;
-      pending = undefined;
-      delete root.dataset.exploring;
+      clearReveal();
       if (isBusy() || !known(key) || root.hidden || document.querySelector('dialog:modal')) {
         deferredMapWork.cancel('exploration-preview');
         return;
       }
-      resultWindow.show(state, key, {
+      const hex = exploration.hexes[key];
+      const week = onlyId ? hex.discoveries.find((row) => row.id === onlyId)?.week : hex.week;
+      if (!week) return;
+      resultWindow.show(state, tile, {
+        onlyId,
         title: hexName(tile),
-        period: timeIncrementLabels(getTimeIncrement()).label + ' ' + exploration.hexes[key].week,
+        period: timeIncrementLabels(getTimeIncrement()).label + ' ' + week,
         movement: state.movement,
         fresh,
         preview: (ready) => image.then(ready),
@@ -119,8 +143,10 @@ export function createExploration({
     // Let the submitting journal or confirmation dialog finish handling the action first.
     requestAnimationFrame(() => {
       if (request !== pending) return;
-      if (fresh) overlay.reveal(key, show);
-      else show();
+      if (fresh) {
+        if (root.dataset.exploring) showMap(key, !overlay.inView(key));
+        overlay.reveal(key, show);
+      } else show();
     });
   }
   function toggleMarkers() {
@@ -140,6 +166,8 @@ export function createExploration({
 
   return {
     render: overlay.render,
+    close: resultWindow.close,
+    edit,
     present,
     highlight(key) {
       cancel();
@@ -161,6 +189,7 @@ export function createExploration({
     suspend() {
       cancel();
       state = undefined;
+      noteDialog?.close();
       resultWindow.close();
       overlay.suspend();
     },
@@ -168,6 +197,7 @@ export function createExploration({
       window.removeEventListener('keydown', cancelReveal, true);
       markers.removeEventListener('click', toggleMarkers);
       cancel();
+      noteDialog?.close();
       resultWindow.dispose();
       overlay.dispose();
     },

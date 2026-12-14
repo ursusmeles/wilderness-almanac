@@ -14,6 +14,7 @@ export function makeProfile(name, random = Math.random) {
 // The library keeps saved profiles alive even when their campaign is closed.
 // Tie the larger derived vocabulary and habitat caches to the live world.
 const profiles = new WeakMap();
+const redrawAttempts = 4;
 function encounterPools(world, profile) {
   const { name, entropy } = profile;
   const cached = profiles.get(world);
@@ -79,6 +80,7 @@ export function rollHex({
   exploredKeys = [],
   random = Math.random,
   replace,
+  previous = replace ? [replace] : [],
 }) {
   const campaign = encounterPools(world, profile);
   const map = withCrops(world, dressing);
@@ -89,11 +91,16 @@ export function rollHex({
       random,
       redrawType: replace?.type,
     });
-  if (!replace) return draw();
+  if (!previous.length) return draw();
   // Avoid a visibly unchanged reroll even in small, highly constrained pools.
-  for (let attempt = 0; attempt < 4; attempt++) {
+  const sentences = previous.map((row) => row.sentence);
+  for (let attempt = 0; attempt < redrawAttempts; attempt++) {
     const results = draw();
-    if (results[0]?.sentence !== replace.sentence) return results;
+    if (
+      results.length !== previous.length ||
+      results.some((row) => !sentences.includes(row.sentence))
+    )
+      return results;
   }
   throw new RangeError('No different discovery was drawn. Try again or edit the description.');
 }

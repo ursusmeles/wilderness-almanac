@@ -173,6 +173,120 @@ test('GM changes preserve notes, protect dependencies and leave unrelated discov
   assert.equal(visit(key).notes.length, 0);
 });
 
+test('drafts never save a search, and re-exploring redraws generated discoveries only', () => {
+  const { session, writes, change, visit, current, random } = fixture();
+  const key = '0,0';
+  const before = current();
+  const count = writes.length;
+  const draft = session.suggestDiscovery({ key, type: 'people' }, random);
+  assert.ok(draft.ok && draft.text);
+  assert.equal(session.suggestDiscovery({ key: '0,1', type: 'item' }).ok, false);
+  assert.equal(current(), before);
+  assert.equal(writes.length, count);
+  assert.equal(session.snapshot().canUndo, false);
+  assert.ok(change(key, 'add', { type: 'people', text: draft.text }).ok);
+  assert.equal(visit(key).week, undefined);
+  assert.equal(session.snapshot().explorationUndoKey, undefined);
+  assert.equal(session.undo().scope, 'journal');
+  assert.equal(current().exploration, undefined);
+
+  const fixed = () => 0.3;
+  assert.ok(session.hexJournal({ action: 'explore', key }, fixed).ok);
+  const first = visit(key).discoveries;
+  const suggestion = session.suggestDiscovery(
+    { key, type: 'people', text: first[0].sentence },
+    random,
+  );
+  assert.ok(suggestion.ok && suggestion.text !== first[0].sentence);
+  assert.ok(
+    change(key, 'add', {
+      type: 'people',
+      text: 'Clue: ' + suggestion.text,
+      mentions: [{ type: 'discovery', key: first[0].id, start: 0, end: 4 }],
+    }).ok,
+  );
+  const manual = visit(key).discoveries.at(-1);
+  assert.ok(change(key, 'note', { text: 'Follow up', discoveryId: first[0].id }).ok);
+  const saved = current();
+  assert.match(session.hexJournal({ action: 'reexplore', key }, fixed).error, /different/);
+  assert.equal(current(), saved);
+  assert.ok(change(key, 'reexplore').ok);
+  assert.equal(visit(key).discoveries.at(-1).sentence, manual.sentence);
+  assert.equal(visit(key).discoveries.at(-1).mentions, undefined);
+  assert.equal(manual.mentions[0].key, first[0].id);
+  assert.ok(
+    visit(key).discoveries.some(
+      (row) => !row.manual && !first.some((old) => old.sentence === row.sentence),
+    ),
+  );
+  assert.equal(visit(key).notes[0].discoveryId, undefined);
+  assert.equal(current().journal.length, 1);
+  session.fogOfWar(true);
+  assert.equal(session.suggestDiscovery({ key, type: 'item' }).ok, false);
+});
+
+test('manual periods and links survive edits and transfer, respect fog and detach on removal', () => {
+  const { session, current, change, visit } = fixture();
+  const key = '0,0';
+  assert.ok(change('1,0', 'add', { type: 'item', text: 'A compass.' }).ok);
+  const target = visit('1,0').discoveries[0];
+  session.nextWeek();
+  const text = 'Party found compass at town in Week 1.';
+  const mentions = [
+    { type: 'party', key: 'party', start: 0, end: 5 },
+    { type: 'discovery', key: target.id, start: 12, end: 19 },
+    { type: 'hex', key, start: 23, end: 27 },
+    { type: 'week', key: '1', start: 31, end: 37 },
+  ];
+  assert.ok(change(key, 'add', { type: 'people', text, mentions }).ok);
+  const row = () => visit(key).discoveries[0];
+  const id = row().id;
+  session.nextWeek();
+  assert.ok(
+    change(key, 'edit', {
+      id,
+      text: ' ' + text + ' Now missing.',
+      mentions: mentions.map((ref) => ({ ...ref, start: ref.start + 1, end: ref.end + 1 })),
+    }).ok,
+  );
+  assert.equal(row().week, 2);
+  assert.deepEqual(row().mentions, mentions);
+  assert.deepEqual(importCampaign(exportCampaign(current())).exploration, current().exploration);
+  for (const corrupt of [
+    (item) => {
+      item.week = 4;
+    },
+    (item) => {
+      item.mentions[0].end = 15;
+    },
+    (item) => {
+      item.mentions[1].key = 'missing';
+    },
+    (item) => {
+      item.mentions[2].key = '2,0';
+    },
+    (item) => {
+      item.mentions[3].key = '4';
+    },
+  ]) {
+    const invalid = structuredClone(current());
+    corrupt(invalid.exploration.hexes[key].discoveries[0]);
+    assert.throws(() => validateCampaign(invalid), /invalid/);
+  }
+  session.fogOfWar(true);
+  assert.ok(!visibleDiscoveries(current()).has(id));
+  session.fogOfWar(false);
+  assert.ok(change('1,0', 'remove', { id: target.id }).ok);
+  assert.equal(row().sentence, text + ' Now missing.');
+  assert.deepEqual(
+    row().mentions,
+    mentions.filter((ref) => ref.type !== 'discovery'),
+  );
+  assert.deepEqual(validateCampaign(current()).exploration, current().exploration);
+  assert.ok(session.undo().ok);
+  assert.deepEqual(row().mentions, mentions);
+});
+
 test('imports reject bad discovery coordinates, orphaned links, duplicate IDs and invalid future paths', () => {
   const { change, current } = fixture(41);
   for (const key of ['-1,0', '-1,1', '0,-1', '0,0']) assert.ok(change(key, 'explore').ok);

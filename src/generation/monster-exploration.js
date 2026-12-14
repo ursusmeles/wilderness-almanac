@@ -19,6 +19,12 @@ const settings = snapshot.settings;
 const adjectives = new Map(snapshot.adjectives.map((row) => [row.id, row]));
 const names = new Map(snapshot.names.map((row) => [row.id, row]));
 const numbers = new Map(snapshot.numbers.map((row) => [row.id, row]));
+// Geography is checked later for each hex. Prepare the anatomy checks once
+// instead of cloning an activity for every pair and group size.
+const anatomyRules = snapshot.activities.map((row) => ({
+  ...row,
+  required: row.required.filter((tag) => !['road', 'inhabited', 'cliff'].includes(tag)),
+}));
 const formsByPair = new Map();
 const campaignContexts = new WeakMap();
 // A single terrain/site combination can have thousands of compatible forms.
@@ -26,10 +32,13 @@ const campaignContexts = new WeakMap();
 const contextCacheLimit = 12;
 const pools = Object.keys(settings.quotas);
 const permits = (allowed, id) => !allowed || allowed.includes(id);
-const fits = (row, tags) =>
-  (row.required ?? []).every((tag) => tags.has(tag)) &&
-  !(row.forbidden ?? []).some((tag) => tags.has(tag)) &&
-  (!(row.any ?? []).length || row.any.some((tag) => tags.has(tag)));
+function fits(row, tags) {
+  if (row.required) for (const tag of row.required) if (!tags.has(tag)) return false;
+  if (row.forbidden) for (const tag of row.forbidden) if (tags.has(tag)) return false;
+  if (!row.any?.length) return true;
+  for (const tag of row.any) if (tags.has(tag)) return true;
+  return false;
+}
 const pairKey = (ids) => [...ids].sort().join('|');
 
 export function monsterPick(rows, score, random) {
@@ -337,6 +346,17 @@ export function compatibleMonsterTraits(a, b) {
   );
 }
 
+function anatomy(pair, grouped) {
+  const tags = tagsFor(pair, grouped);
+  return {
+    tags,
+    names: snapshot.names.filter(
+      (name) => fits(name, tags) && pair.every((row) => permits(row.names, name.id)),
+    ),
+    activities: snapshot.activities.filter((_, index) => fits(anatomyRules[index], tags)),
+  };
+}
+
 function pairTemplate(a, b) {
   const id = pairKey([a.id, b.id]);
   // Compatibility is symmetric. Anchor order and copied parent traits must
@@ -344,41 +364,29 @@ function pairTemplate(a, b) {
   const pair = Object.freeze([a, b]);
   if (formsByPair.has(id)) return { id, pair, forms: formsByPair.get(id) };
   const forms = [];
-  if (compatibleMonsterTraits(a, b))
+  if (compatibleMonsterTraits(a, b)) {
+    // All group sizes share anatomy. Only the quantity restrictions differ.
+    const single = anatomy(pair, false);
+    const group = anatomy(pair, true);
     for (const number of snapshot.numbers) {
-      const tags = tagsFor(pair, number.id !== 'single');
+      const { tags, names, activities } = number.id === 'single' ? single : group;
       if (
         !pair.every((row) => fits(row, tags) && permits(row.numbers, number.id)) ||
         !fits(number, tags)
       )
         continue;
-      const validNames = snapshot.names.filter(
-        (name) =>
-          fits(name, tags) &&
-          permits(number.names, name.id) &&
-          pair.every((row) => permits(row.names, name.id)),
-      );
-      // These are real context tags, checked after static anatomy.
-      const activities = snapshot.activities.filter(
-        (row) =>
-          permits(row.numbers, number.id) &&
-          fits(
-            {
-              ...row,
-              required: row.required.filter((tag) => !['road', 'inhabited', 'cliff'].includes(tag)),
-            },
-            tags,
-          ),
-      );
-      if (validNames.length && activities.length)
+      const validNames = names.filter((name) => permits(number.names, name.id));
+      const validActivities = activities.filter((row) => permits(row.numbers, number.id));
+      if (validNames.length && validActivities.length)
         forms.push({
           number,
           names: Object.freeze(validNames),
-          activities,
+          activities: validActivities,
           tags: Object.freeze([...tags]),
           weight: monsterWeight(pair, number),
         });
     }
+  }
   formsByPair.set(id, forms);
   return { id, pair, forms };
 }
@@ -424,7 +432,7 @@ function contextualTemplate(template, context) {
   };
 }
 
-function campaignPairs(campaign, context) {
+function* campaignPairs(campaign, context) {
   // JSON round-trips and caller-supplied profiles can still be mutable.
   // Only ordered membership affects cached forms. Chances are read per roll.
   const rows = campaign.pool.map((row) => adjectives.get(row.id));
@@ -443,19 +451,25 @@ function campaignPairs(campaign, context) {
     [...context.waterKinds].sort(),
   ]);
   let pairs = cache.contexts.get(contextKey);
-  if (pairs) cache.contexts.delete(contextKey);
-  else {
-    pairs = [];
-    for (let i = 0; i < rows.length; i++)
-      for (let j = i + 1; j < rows.length; j++) {
-        const template = contextualTemplate(pairTemplate(rows[i], rows[j]), context);
-        if (template.forms.length) pairs.push(template);
-      }
-    if (cache.contexts.size >= contextCacheLimit)
-      cache.contexts.delete(cache.contexts.keys().next().value);
+  if (pairs) {
+    cache.contexts.delete(contextKey);
+    cache.contexts.set(contextKey, pairs);
+    yield* pairs;
+    return;
   }
+  // A visit only needs the first viable pair to roll presence. Cache complete
+  // contexts only when a monster draw or the inspector consumes every pair.
+  pairs = [];
+  for (let i = 0; i < rows.length; i++)
+    for (let j = i + 1; j < rows.length; j++) {
+      const template = contextualTemplate(pairTemplate(rows[i], rows[j]), context);
+      if (!template.forms.length) continue;
+      pairs.push(template);
+      yield template;
+    }
+  if (!cache.contexts.has(contextKey) && cache.contexts.size >= contextCacheLimit)
+    cache.contexts.delete(cache.contexts.keys().next().value);
   cache.contexts.set(contextKey, pairs);
-  return pairs;
 }
 
 const monsterEntries = (discoveries) => discoveries.filter((entry) => entry.type === 'monster');
@@ -569,11 +583,21 @@ export function monsterChoicesForContext(context, budget, campaign, discoveries)
     }),
   );
   const nearbyActivities = nearbyActivityFactors(context, discoveries);
-  const pairs = campaignPairs(campaign, context)
-    .filter((entry) => entry.pair.every((row) => !used.has(row.id)))
-    .map((entry) => unusedActivities(entry, usedActivities))
-    .filter((entry) => entry.forms.length)
-    .map((entry) => scorePair(entry, budget));
+  function* viablePairs() {
+    // The returned context and budget are public. Keep delayed pairs and
+    // cached habitat choices independent of edits to that inspection data.
+    const habitat = { ...context, sites: [...context.sites], waterKinds: [...context.waterKinds] };
+    const weightBudget = { ...budget };
+    for (const template of campaignPairs(campaign, habitat)) {
+      if (template.pair.some((row) => used.has(row.id))) continue;
+      const entry = unusedActivities(template, usedActivities);
+      if (entry.forms.length) yield scorePair(entry, weightBudget);
+    }
+  }
+  const candidates = viablePairs();
+  const first = candidates.next().value;
+  let pairs;
+  const allPairs = () => (pairs ??= first ? [first, ...candidates] : []);
   let anchors;
   let activityGroups;
   const connections = [];
@@ -620,22 +644,24 @@ export function monsterChoicesForContext(context, budget, campaign, discoveries)
     const activity = form?.activities.find((row) => row.id === 'bark');
     if (activity) guardian = { pair, form, activity };
   }
-  const available = !!(pairs.length || connections.length || guardian);
+  const available = !!(first || connections.length || guardian);
   return {
     context,
     budget,
     traitScores,
-    pairs,
+    get pairs() {
+      return allPairs();
+    },
     get anchors() {
-      return (anchors ??= scoreAnchors(pairs, traitScores, campaign));
+      return (anchors ??= scoreAnchors(allPairs(), traitScores, campaign));
     },
     get activityGroups() {
-      return (activityGroups ??= ordinaryActivityGroups(pairs, context, nearbyActivities));
+      return (activityGroups ??= ordinaryActivityGroups(allPairs(), context, nearbyActivities));
     },
     connections,
     guardian,
     nearbyActivities,
-    usedActivities,
+    usedActivities: new Set(usedActivities),
     available,
     exhausted: !available,
     reason: available

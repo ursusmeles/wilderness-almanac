@@ -30,8 +30,63 @@ function description(text) {
   return text.trim();
 }
 
-// Only outgoing links disappear with a row. Never silently rewrite other
-// scenes or leave behind a trail whose creature has been replaced.
+// Drafts use the campaign's setting without reserving any encounters or
+// creating trail promises that a plain-text manual row cannot fulfil.
+export function suggestDiscovery({ campaign, world, dressing }, { key, type, text }, random) {
+  if (campaign.fogOfWar) throw new Error('Turn off fog of war to manage discoveries.');
+  if (!discoveryTypes.includes(type)) throw new Error('Choose a discovery category.');
+  const [draft] = rollHex({
+    world,
+    dressing,
+    key,
+    profile: campaign.exploration?.profile ?? makeProfile(campaign.name, random),
+    exploredKeys:
+      type === 'animal' || type === 'monster' ? world.cells.map((cell) => cell.key) : [],
+    random,
+    replace: { type, sentence: text?.trim() },
+  });
+  return draft.sentence;
+}
+
+function manualDiscovery(campaign, row, { text, mentions = [] }) {
+  const sentence = description(text);
+  const offset = text.indexOf(sentence);
+  const record = discoveryRecord(
+    {
+      ...row,
+      sentence,
+      mentions: offset
+        ? mentions.map((ref) => ({ ...ref, start: ref.start - offset, end: ref.end - offset }))
+        : mentions,
+    },
+    row.key,
+    campaign,
+  );
+  for (const ref of record.mentions ?? [])
+    if (ref.type === 'discovery' && !visibleDiscoveries(campaign).has(ref.key))
+      throw new Error('This discovery no longer exists.');
+  return record;
+}
+
+// Manual mentions are soft links. Removing their target keeps the user's prose
+// and all other links, including on a different hex, in the same Undo snapshot.
+function detachMentions(hexes, removed) {
+  const lost = (ref) => ref.type === 'discovery' && removed.has(ref.key);
+  for (const [key, hex] of Object.entries(hexes)) {
+    if (!hex.discoveries.some((row) => row.mentions?.some(lost))) continue;
+    const discoveries = hex.discoveries.map((row) => {
+      if (!row.mentions?.some(lost)) return row;
+      const { mentions, ...next } = row;
+      const kept = mentions.filter((ref) => !lost(ref));
+      if (kept.length) next.mentions = kept;
+      return next;
+    });
+    hexes[key] = { ...hex, discoveries };
+  }
+}
+
+// Generated dependencies must survive. Never rewrite another scene or leave
+// behind a trail whose creature has been replaced.
 function protectLinks(world, history, removed) {
   if (!removed.size) return;
   const dependent = history.find(
@@ -74,19 +129,22 @@ function changeDiscoveries({ campaign, world, dressing }, exploration, hex, requ
     if (!discoveryTypes.includes(type)) throw new Error('Choose a discovery category.');
     if (hex.discoveries.filter((row) => row.manual).length >= manualDiscoveryLimit)
       throw new Error(`This hex already has ${manualDiscoveryLimit} manual discoveries.`);
-    hex.discoveries.push({
+    const row = {
       id: freshDiscoveryId(),
       type,
       key,
       manual: true,
-      sentence: description(text),
-    });
+      week: campaign.partyToken.weeks ?? 1,
+    };
+    hex.discoveries.push(manualDiscovery(campaign, row, request));
     return;
   }
   if (['remove', 'edit', 'regenerate'].includes(action) && !target)
     throw new Error('This discovery no longer exists.');
   if (action === 'edit') {
-    hex.discoveries[index] = { ...target, sentence: description(text) };
+    hex.discoveries[index] = target.manual
+      ? manualDiscovery(campaign, target, request)
+      : { ...target, sentence: description(text) };
     return;
   }
   if (action === 'regenerate' && target.manual)
@@ -117,7 +175,8 @@ function changeDiscoveries({ campaign, world, dressing }, exploration, hex, requ
       exploredKeys,
       random,
       replace: target,
-    }).map((row) => discoveryRecord(row, key, campaign.seed === 'heliotest' ? 1 : 12));
+      previous: action === 'reexplore' ? hex.discoveries.filter((row) => !row.manual) : undefined,
+    }).map((row) => discoveryRecord(row, key, campaign));
     if (!batch.length) throw new Error('No compatible discoveries remain here.');
     if (target) {
       [replacement] = batch;
@@ -135,6 +194,7 @@ function changeDiscoveries({ campaign, world, dressing }, exploration, hex, requ
       ? { id: note.id, text: note.text, ...(replacement ? { discoveryId: replacement.id } : {}) }
       : note,
   );
+  return removed;
 }
 
 // Prepare a complete change before the session records Undo or touches storage.
@@ -176,12 +236,14 @@ export function changeHexJournal(state, request, random = Math.random) {
     notes: [...(existing?.notes ?? [])],
   };
   const log = action === 'explore' && here;
+  let removed;
   if (action === 'explore' && hex.week) {
     const entry = campaign.journal?.find((row) => row.kind === 'explore' && row.key === key);
     if (!log || entry) return { existing: true, explorationEntryId: entry?.id };
   } else if (note) updateNote(hex, request);
-  else changeDiscoveries(state, exploration, hex, request, random);
+  else removed = changeDiscoveries(state, exploration, hex, request, random);
   exploration.hexes[key] = hex;
+  if (removed?.size) detachMentions(exploration.hexes, removed);
   let next = { ...campaign, exploration };
   if (log) next = appendJournal(next, exploreEvent(cell));
   return {

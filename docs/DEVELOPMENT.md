@@ -230,12 +230,15 @@ campaign's motion preference and a fresh map scope. The WebGL context survives.
 `ui/deferred-map-work.js` starts optional previews only when the workspace is
 visible, the shell has closed and the main canvas is ready. A single queue
 serializes access to the shared still renderer, prioritizing the discovery
-window, visible inspectors and the chosen cover. Held pointers block new jobs, even when pressing the
-canvas moves focus away from a form. Allow 180 ms after map readiness or
-wheel, key and pointer activity before starting work. Alternate covers wait
-for 1.2 seconds of quiet.
-Matching tile objects can share results across the discovery window, Inspector
-and gallery. The window can use a cached tile directly during the reveal.
+window, visible inspectors and the chosen cover. Held pointers and the golden
+reveal block new jobs. After map readiness or input, visible previews wait
+32 ms for selection changes to settle and use a 50 ms idle timeout. Background
+work waits 180 ms and alternate covers wait for 1.2 seconds of quiet.
+
+The discovery window and Inspector check the shared tile cache before queuing
+a render. While loading, `ui/blank-tile.js` projects a bare tile with the map's
+camera and palette. Cache these projections by visible height and surface for
+the current palette only. Always use the tile from the visible layout.
 Fog projections have separate identities. Back and replacement requests
 cancel stale results, including unfinished readbacks.
 

@@ -167,8 +167,9 @@ test('journal selection, week pages, commands, mentions and entry actions work o
   await page.screenshot({ path: testInfo.outputPath('journal-help.png'), fullPage: true });
   await write('<img src=x onerror=alert(1)>');
   await expect(entries.locator('.hp-journal-help')).toHaveCount(0);
-  await expect(entries.locator('img')).toHaveCount(0);
   const note = entries.locator('.hp-journal-note').first();
+  await expect(note.locator('img')).toHaveCount(0);
+  await expect(note).toContainText('<img src=x onerror=alert(1)>');
   const noteId = await note.getAttribute('data-entry-id');
   await note.focus();
   await expect(note.getByRole('button', { name: 'Reroll journal entry' })).toBeHidden();
@@ -304,10 +305,10 @@ test('journal selection, week pages, commands, mentions and entry actions work o
   expect(errors).toEqual([]);
 });
 
-test('map exploration keeps an attached note and the same discoveries through replay and reload', async ({
+test('map exploration regenerates the set, preserves notes and reloads the new results', async ({
   page,
   isMobile,
-}) => {
+}, info) => {
   await page.emulateMedia({ reducedMotion: 'no-preference' });
   await page.goto('/?seed=heliotest&generator=10');
   const action = page.locator('#hp-explore-map');
@@ -317,27 +318,47 @@ test('map exploration keeps an attached note and the same discoveries through re
   const text = 'Meet here before leaving town.';
   await expect(action).toHaveAccessibleName('Explore');
   await expect(action).toBeInViewport();
+  const position = await action.boundingBox();
   if (isMobile) await action.tap();
   else await action.click();
+  const trace = page.locator('.hp-hex-trace');
+  await expect(trace).toBeVisible();
+  const bounds = await trace.boundingBox();
+  expect(position.y - (bounds.y + bounds.height)).toBeCloseTo(12, 0);
+  await expect(result).toHaveCount(0);
   await expect(descriptions.first()).toHaveText(/.+/);
   const original = await descriptions.allTextContents();
   await result.getByRole('button', { name: 'Add note' }).click();
-  const note = page.locator('.hp-note-dialog');
+  const note = page.locator('.hp-note-dialog[open]');
   await note.getByRole('combobox', { name: 'Attach to' }).selectOption({ index: 1 });
   await expect(note.locator('.hp-note-source')).toContainText(original[0]);
   await note.locator('textarea').fill(text);
   await note.getByRole('button', { name: 'Add note' }).click();
   await expect(attached).toHaveText(text);
-  await result.getByRole('button', { name: 'Replay reveal' }).click();
-  await expect(descriptions).toHaveText(original);
-  await expect(attached).toHaveText(text);
+  const controls = attached.locator('..');
+  if (!isMobile) await controls.hover();
+  await controls.getByRole('button', { name: 'Edit' }).click();
+  await note.locator('textarea').fill('Return at sunset.');
+  await note.getByRole('button', { name: 'Save' }).click();
+  await expect(attached).toHaveText('Return at sunset.');
+  await result.getByRole('button', { name: 'Regenerate' }).click();
+  await expect(trace).toBeVisible();
+  await expect(descriptions.first()).toBeVisible();
+  const regenerated = await descriptions.allTextContents();
+  expect(regenerated).not.toEqual(original);
+  const saved = result.locator('section > .hp-hex-note');
+  await expect(saved).toContainText('Return at sunset.');
+  await page.screenshot({ path: info.outputPath('regenerated.png') });
   await result.getByRole('button', { name: 'Continue' }).click();
   await expect(action).toHaveAccessibleName('View discoveries');
   await page.reload();
   await expect(action).toHaveAccessibleName('View discoveries');
   await action.click();
-  await expect(descriptions).toHaveText(original);
-  await expect(attached).toHaveText(text);
+  await expect(descriptions).toHaveText(regenerated);
+  await expect(saved).toContainText('Return at sunset.');
+  await saved.getByRole('button', { name: 'Remove' }).click();
+  await page.locator('.hp-hex-dialog[open]').getByRole('button', { name: 'Remove' }).click();
+  await expect(saved).toHaveCount(0);
   await page.keyboard.press('Escape');
   await expect(result).toHaveCount(0);
   await page.locator('#hp-find-party').click();
@@ -366,7 +387,7 @@ test('exploration links both Journals, protects drafts and saves edits with Undo
   await expect(first).toHaveText(/.+/);
   const original = await first.innerText();
   await expect(result).toContainText(original);
-  await expect(result.locator('#exploration-replay')).toBeHidden();
+  await expect(result.getByRole('button', { name: 'Regenerate' })).toBeVisible();
   await result.getByRole('button', { name: 'Continue' }).click();
   await input.fill('/explore');
   await page.locator('#hp-journal-add').click();
@@ -379,7 +400,7 @@ test('exploration links both Journals, protects drafts and saves edits with Undo
   await expect(hex).toBeVisible();
   await expect(hex).toContainText(original);
   const discovery = hex.locator('.hp-discovery-list > li').first();
-  await discovery.locator('summary').click();
+  await discovery.focus();
   await discovery.getByRole('button', { name: 'Edit', exact: true }).click();
   await modal.locator('textarea').fill('A secret society meets at the old town gate.');
   await modal.getByRole('button', { name: 'Save' }).click();
@@ -392,7 +413,11 @@ test('exploration links both Journals, protects drafts and saves edits with Undo
   await modal.getByRole('button', { name: 'Add discovery' }).click();
   const manual = hex.locator('.hp-discovery-list > li').last();
   await expect(manual).toContainText('A brass key');
-  await manual.locator('summary').click();
+  await expect(result.locator('li')).toHaveCount(1);
+  await expect(result).toContainText('A brass key');
+  await result.getByRole('button', { name: 'Continue' }).click();
+  await expect(hex.getByRole('button', { name: 'Undo added discovery' })).toHaveCount(0);
+  await manual.focus();
   await manual.getByRole('button', { name: 'Add note' }).click();
   await expect(modal.locator('.hp-note-source')).toContainText('A brass key with three teeth.');
   await modal.locator('textarea').fill('The lock is still missing.');
@@ -404,7 +429,7 @@ test('exploration links both Journals, protects drafts and saves edits with Undo
   await expect(modal.locator('textarea')).toHaveValue('The lock is still missing.');
   await modal.locator('textarea').press('Control+Enter');
   await expect(manual).toContainText('The lock is still missing.');
-  await expect(manual.locator('.hp-hex-note summary')).toBeFocused();
+  await expect(manual.locator('.hp-hex-note').getByRole('button', { name: 'Edit' })).toBeFocused();
   await page.screenshot({ path: info.outputPath('hex-journal.png'), fullPage: true });
   expect(await hex.evaluate((node) => node.scrollWidth - node.clientWidth)).toBeLessThanOrEqual(1);
   await party.click();
@@ -414,8 +439,23 @@ test('exploration links both Journals, protects drafts and saves edits with Undo
   await expect(log).toHaveCount(1);
   await expect(log).toContainText('A brass key');
   await expect(first).toHaveText(original);
+  const loggedKey = log.locator('.hp-discovery-list > li').filter({ hasText: 'A brass key' });
+  await loggedKey.focus();
+  await loggedKey.getByRole('button', { name: 'Add note' }).click();
+  await expect(modal.locator('.hp-note-source')).toContainText('A brass key');
+  await modal.locator('textarea').fill('Look in the tower.');
+  await modal.getByRole('button', { name: 'Add note' }).click();
   await log.locator('[data-mention-type="hex"]').click();
   await expect(manual).toContainText('The lock is still missing.');
+  await expect(manual).toContainText('Look in the tower.');
+  await party.click();
+  await loggedKey.focus();
+  await loggedKey.getByRole('button', { name: 'Remove' }).click();
+  await modal.getByRole('button', { name: 'Remove' }).click();
+  await expect(loggedKey).toHaveCount(0);
+  await log.locator('[data-mention-type="hex"]').click();
+  await expect(hex).not.toContainText('A brass key');
+  await expect(hex.locator(':scope > .hp-hex-note')).toHaveCount(2);
   expect(errors).toEqual([]);
 });
 
@@ -440,8 +480,10 @@ test('GM preparation stays out of the party log and fog hides unvisited discover
   const results = hex.locator('.hp-discovery-list li > p');
   await expect(results.first()).toHaveText(/.+/);
   const original = await results.allInnerTexts();
-  await hex.locator('.hp-hex-toolbar summary').click();
   await hex.getByRole('button', { name: 'Re-explore hex' }).click();
+  const confirm = page.locator('.hp-hex-dialog[open]');
+  const surface = (node) => getComputedStyle(node).getPropertyValue('--c-surface');
+  expect(await confirm.evaluate(surface)).toBe(await hex.evaluate(surface));
   await page
     .locator('dialog.hp-hex-dialog')
     .getByRole('button', { name: 'Re-explore', exact: true })
@@ -502,8 +544,8 @@ test('keyboard note actions keep focus and retain the hex Journal controls', asy
   await expect(add).toBeFocused();
   await expect(hex.getByRole('button', { name: 'Explore hex' })).toBeVisible();
   await expect(note).toContainText('Watch the gate.');
-  await note.locator('summary').press('Enter');
-  await page.keyboard.press('Tab');
+  await page.keyboard.press('Shift+Tab');
+  await page.keyboard.press('Shift+Tab');
   await expect(edit).toBeFocused();
   await page.keyboard.press('Enter');
   await save('Watch the bridge.');
@@ -518,4 +560,65 @@ test('keyboard note actions keep focus and retain the hex Journal controls', asy
   await expect(add).toBeFocused();
   await expect(add).toBeInViewport();
   expect(await toolbar.evaluate((node) => node.isConnected)).toBe(true);
+});
+
+test('manual discoveries can be drafted before exploring and reference the campaign after reload', async ({
+  page,
+  isMobile,
+}, info) => {
+  await page.goto('/?seed=heliotest&generator=10');
+  const hex = page.locator('#hp-tracker-body');
+  const add = hex.getByRole('button', { name: 'Add discovery' });
+  const dialog = page.locator('.hp-discovery-dialog[open]');
+  const text = dialog.locator('textarea');
+  const result = page.locator('#exploration-window[open]');
+  const submit = dialog.getByRole('button', { name: 'Add discovery' });
+  const rows = hex.locator('.hp-discovery-list > li');
+  async function openJournal() {
+    await expect(page.locator('#hp-scene canvas')).toBeVisible();
+    if (!(await hex.isVisible()))
+      await page.locator('[data-collapse][aria-controls="hp-tracker-body"]').click();
+    await expect(add).toBeVisible();
+  }
+  await openJournal();
+  await page.screenshot({ path: info.outputPath('unexplored.png'), fullPage: true });
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  await add.click();
+  await dialog.getByRole('button', { name: 'Generate' }).click();
+  await expect(text).toHaveValue(/.+/);
+  const draft = await text.inputValue();
+  await submit.click();
+  await expect(page.locator('.hp-hex-trace')).toBeVisible();
+  await expect(result).toContainText(draft);
+  await expect(result.locator('#exploration-caption')).toContainText('Week 1');
+  await result.getByRole('button', { name: 'Continue' }).click();
+  await expect(hex.getByRole('button', { name: 'Explore hex' })).toBeVisible();
+  await page.locator('#hp-find-party').click();
+  await page.locator('[data-week-page="last"]').click();
+  await page.locator('#hp-journal-start').click();
+  await page.locator('#hp-selection').selectOption('0,0');
+  await openJournal();
+  await add.click();
+  for (const query of ['@party', '$1,0', '#1', '@item']) {
+    await text.pressSequentially(query);
+    const option = dialog.getByRole('listbox').getByRole('option').first();
+    await expect(option).toBeVisible();
+    if (isMobile) await option.tap();
+    else await text.press('Tab');
+  }
+  await text.pressSequentially('connected.');
+  await submit.click();
+  await expect(result.locator('li')).toHaveCount(1);
+  await expect(result.locator('li .hp-journal-mention')).toHaveCount(4);
+  await expect(result.locator('#exploration-caption')).toContainText('Week 2');
+  await result.getByRole('button', { name: 'Continue' }).click();
+  await page.reload();
+  await openJournal();
+  await expect(rows.locator('.hp-hex-period')).toHaveText(['Week 1', 'Week 2']);
+  const refs = rows.last().locator('.hp-journal-mention');
+  await expect(refs).toHaveCount(4);
+  await refs.last().click();
+  await expect(rows.first()).toBeFocused();
+  await refs.nth(2).click();
+  await expect(page.locator('#hp-journal-week')).toHaveText('Week 1');
 });

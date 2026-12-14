@@ -1,6 +1,8 @@
 import { visibleDiscoveries } from '../application/exploration-records.js';
-import { neighbours } from '../generation/hex.js';
 import './exploration-overlay.css';
+
+const tipGap = 12;
+const controlClearance = 8;
 
 const corners = Array.from({ length: 6 }, (_, index) => {
   const angle = (index * Math.PI) / 3;
@@ -29,8 +31,8 @@ function mapAction({ campaign, world, multiEdit, partySelected, selected }) {
     explored &&
     (water || key !== here || campaign.journal?.some((e) => e.kind === 'explore' && e.key === key))
   )
-    return { key, tile, view: true };
-  return water || (campaign.fogOfWar && key !== here) ? null : { key, tile, view: false };
+    return { key, view: true };
+  return water || (campaign.fogOfWar && key !== here) ? null : { key, view: false };
 }
 
 function markerNodes(campaign) {
@@ -46,19 +48,6 @@ function markerNodes(campaign) {
     nodes.push(node);
   }
   return nodes;
-}
-
-function buttonPosition(box, h, height, obstacles) {
-  let y = box.bottom + 12;
-  for (const r of obstacles.sort((a, b) => a.top - b.top)) {
-    if (y + h + 8 > r.top && y < r.bottom + 8) y = r.bottom + 8;
-  }
-  if (y + h + 8 <= height) return { above: false, y, gap: y - box.bottom };
-  y = box.top - h - 16;
-  for (const r of obstacles.reverse()) {
-    if (y + h + 8 > r.top && y < r.bottom + 8) y = r.top - h - 8;
-  }
-  if (y >= 8) return { above: true, y, gap: box.top - y - h };
 }
 
 export function createExplorationOverlay({ root, onExplore, onView }) {
@@ -120,7 +109,9 @@ export function createExplorationOverlay({ root, onExplore, onView }) {
     const box = bounds(cell);
     const w = button.offsetWidth;
     const h = button.offsetHeight;
-    const x = Math.round(Math.max(9, Math.min(center.x - w / 2, width - w - 9)));
+    const x = Math.round(
+      Math.max(controlClearance, Math.min(center.x - w / 2, width - w - controlClearance)),
+    );
     const avoid = stage.querySelectorAll(
       ':scope > .hp-view-controls, .hp-zooms, .hp-mobile-map-controls > *, .hp-status, .hp-mobile-notice, .hp-party-key-hints kbd',
     );
@@ -128,27 +119,30 @@ export function createExplorationOverlay({ root, onExplore, onView }) {
     const controls = [];
     for (const node of avoid) {
       const r = node.getBoundingClientRect();
-      if (r.width && r.right - origin.left > x - 6 && r.left - origin.left < x + w + 6)
+      if (
+        r.width &&
+        r.right - origin.left > x - controlClearance &&
+        r.left - origin.left < x + w + controlClearance
+      )
         controls.push({ top: r.top - origin.top, bottom: r.bottom - origin.top });
     }
-    // Keep neighboring centers tappable when possible. On short screens,
-    // prioritize the controls and keyboard shortcuts over the extra clearance.
-    const obstacles = [...controls];
-    for (const neighbour of neighbours(action.tile, cells)) {
-      const p = point(neighbour);
-      if (p.visible && p.x > x - 8 && p.x < x + w + 8) obstacles.push({ top: p.y, bottom: p.y });
-    }
-    const position =
-      buttonPosition(box, h, height, obstacles) ?? buttonPosition(box, h, height, controls);
-    if (!position || w + 18 > width) {
+    // Stay attached to the hex. Flip only if the viewport or a control blocks its base.
+    const fits = (y) =>
+      y >= controlClearance &&
+      y + h + controlClearance <= height &&
+      controls.every((r) => y + h + controlClearance <= r.top || y >= r.bottom + controlClearance);
+    const below = box.bottom + tipGap;
+    const above = !fits(below);
+    const y = above ? box.top - h - tipGap : below;
+    if ((above && !fits(y)) || w + 2 * controlClearance > width) {
       button.hidden = true;
       return;
     }
-    const { above, y, gap } = position;
     button.toggleAttribute('data-above', above);
-    button.toggleAttribute('data-stem', gap > 20 && (!hints || hints.hidden));
-    button.style.setProperty('--stem', Math.round(gap - 10) + 'px');
-    button.style.setProperty('--tip-x', Math.max(12, Math.min(w - 12, center.x - x)) + 'px');
+    button.style.setProperty(
+      '--tip-x',
+      Math.max(tipGap, Math.min(w - tipGap, center.x - x)) + 'px',
+    );
     button.style.transform = 'translate(' + x + 'px,' + Math.round(y) + 'px)';
   }
 
@@ -263,7 +257,6 @@ export function createExplorationOverlay({ root, onExplore, onView }) {
 
   function cancel() {
     if (!effect) return;
-    clearTimeout(effect.timer);
     effect.node.remove();
     effect = null;
     placeButton();
@@ -299,9 +292,16 @@ export function createExplorationOverlay({ root, onExplore, onView }) {
       }
     }
     const restoreFocus = document.activeElement === button;
-    effect = { key, node, done, restoreFocus, timer: setTimeout(finish, highlight ? 780 : 400) };
+    effect = { key, node, done, restoreFocus };
     layer.append(node);
     sync();
+    // Follow the painted fade, including its first frame, even on a cold map.
+    const fade = node.getAnimations()[0];
+    const complete = () => {
+      if (effect?.node === node) finish();
+    };
+    if (fade) fade.finished.then(complete, complete);
+    else complete();
   }
 
   function navigate() {
@@ -376,6 +376,12 @@ export function createExplorationOverlay({ root, onExplore, onView }) {
   return {
     update,
     render,
+    inView(key) {
+      const cell = cells.get(key);
+      if (!cell || !project) return false;
+      const box = bounds(cell);
+      return box.left >= 0 && box.right <= width && box.top >= 0 && box.bottom <= height;
+    },
     reveal: (key, done) => trace(key, done, false),
     highlight: (key) => trace(key, undefined, true),
     cancel,

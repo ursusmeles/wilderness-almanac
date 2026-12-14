@@ -20,17 +20,21 @@ Exploration never moves the party, marks visits, changes sight or advances time.
 
 The campaign workspace routes the map action, the hex Journal and the Party
 Journal command through the same session operations. `ui/exploration.js`
-coordinates the map reveal and the results window. View and Replay read
-the saved record without submitting a session action. The window uses the
-Journals' discovery list and note editor. It accepts a preview only for its
+coordinates the map reveal and the results window. View reads saved results.
+Regenerate submits the same action as the hex Journal's confirmed Re-explore.
+Saving a manual discovery reveals just that row, even before a first search.
+The window uses the Journals' discovery list and note editor. It accepts a preview only for its
 current opening. Leaving a campaign cancels the reveal and closes both dialogs.
 
 `ui/exploration-overlay.js` projects the action, outline and optional markers
 using the live camera and mesh cells. Unchanged ambient frames skip placement.
-Reduced motion and Movement Off skip the reveal and hide Replay. The window
-stays usable while the shared tile renderer prepares the selected hex.
+The button sits 12 CSS pixels below the projected edge and flips above it
+when the viewport or map controls block that position. The 720 ms golden
+reveal waits for CSS animation completion. Optional preview jobs pause during
+the effect. Reduced motion and Movement Off skip the effect while retaining
+the actions. The window stays usable while its preview loads.
 
-The hex Journal shows a map pin and introduction only before the first
+The hex Journal shows the wilderness illustration and introduction only before the first
 search and while both discoveries and notes are empty. Adding a note
 keeps exploration available. Under fog, an unvisited hex shows only the
 locked state. The note editor uses region-local addresses and quotes only
@@ -54,11 +58,18 @@ hex still closes a trail route. Trail steps reference their preceding sign.
 Public links navigate only to existing observations, never a future path.
 
 Manual descriptions and notes allow 1,000 characters, up to 100 manual entries
-and 200 notes per hex. Manual text does not enter the procedural pools.
+and 200 notes per hex. Generate offers an editable draft for the selected
+category without committing a visit. Manual text does not enter the procedural pools.
+New manual rows carry their own `week`, independent of the search period.
+Older undated rows stay undated. The shared journal editor records plain-text
+offsets for party, period, hex and discovery mentions. Fog hides rows that
+depend on unseen targets. Removing a mentioned discovery drops its link and
+keeps the original words. The journals omit the shortcut for undoing a manual
+addition. Session Undo still restores the full snapshot.
 Editing prose preserves generated metadata. Single regeneration keeps the
 category, checks retained tiers and reattaches notes. Removal and re-exploration
 keep orphaned notes on the hex. Re-exploration replaces only generated rows.
-Incoming dependencies block destructive edits. `exploration-records.js`
+Incoming generated dependencies block destructive edits. `exploration-records.js`
 validates records and links on local, JSON and account transfers.
 
 ## Combined exploration demo
@@ -112,6 +123,11 @@ order without consuming encounter randomness.
 `generateExplorationEncounters` returns two or three discoveries by default.
 The explicit test limits of one and two return exactly that many when available.
 A redraw replaces just one discovery. Saved visits retain their existing results.
+
+Monster presence checks stop at the first viable trait pair. Weighted draws
+and full inspections consume the rest in the original order. Only complete
+habitat results enter the cache. Static anatomy checks are shared across
+group sizes, with quantity restrictions still applied to each form.
 Reserve settlement minimums, resolve a trail if it fits, then roll people.
 `exploration-probabilities.js` combines the location, item and monster chances
 for the remaining space. At most one of each can appear. A successful trail

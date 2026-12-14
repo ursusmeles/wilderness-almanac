@@ -143,7 +143,8 @@ async function instrument(page) {
     await page.route(new RegExp(`/src/${module}\\.js(?:\\?.*)?$`), async (route) => {
       const response = await route.fetch();
       expect(response.ok(), module).toBe(true);
-      let body = await response.text();
+      // Vite preserves the checkout's line endings in multiline re-exports.
+      let body = (await response.text()).replaceAll('\r\n', '\n');
       for (const [before, after] of edits) {
         expect(body.split(before).length, `${module}: unique instrumentation anchor`).toBe(2);
         body = body.replace(before, after);
@@ -189,11 +190,19 @@ async function selectPending(page, key) {
     )
     .toBe(true);
   await expect(page.locator('#hp-hex-preview')).toBeHidden();
+  await expect(page.locator('.hp-hex-preview-frame:has(#hp-hex-preview)')).toHaveCSS(
+    'background-image',
+    /data:image\/svg\+xml/,
+  );
 }
 /** @param {Page} page @param {string} key */
 async function expectInspectorImage(page, key) {
   const image = page.locator('#hp-hex-preview');
   await expect(image).toBeVisible();
+  await expect(page.locator('.hp-hex-preview-frame:has(#hp-hex-preview)')).toHaveCSS(
+    'background-image',
+    'none',
+  );
   await expect
     .poll(async () => image.evaluate((node) => /** @type {HTMLImageElement} */ (node).naturalWidth))
     .toBeGreaterThan(0);
@@ -278,6 +287,14 @@ test('optional previews wait for actual main-map readiness, then populate party 
   ).toBe(true);
   await party.scrollIntoViewIfNeeded();
   await screenshot(page, info, 'party-ready');
+
+  const before = (await state(page)).jobs.length;
+  await page.getByRole('combobox', { name: 'Select hex or party' }).selectOption('0,0');
+  await revealInspector(page);
+  await expectInspectorImage(page, '0,0');
+  expect((await state(page)).jobs.slice(before).some((job) => job.key === 'hex-inspector')).toBe(
+    false,
+  );
 });
 
 test('selection and Back/reopen churn cancel obsolete preview jobs and display only the latest hex', async ({

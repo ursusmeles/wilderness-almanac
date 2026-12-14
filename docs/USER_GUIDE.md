@@ -34,7 +34,9 @@ period. Each new search reveals two or three discoveries. Movement alone never
 rolls discoveries or advances time. Explore open water from a shore.
 
 Choose **Add note** in the results window or **Continue** to return to the map.
-**Replay** repeats the reveal with the same discoveries when motion is enabled.
+With fog off, **Regenerate** draws a fresh set and plays the reveal again.
+Manual discoveries and notes stay in the Journal. Notes on replaced discoveries
+move to the hex.
 Open the results again with **View discoveries** on the map (**View** on small
 screens), in either Journal or by repeating the command. The pin button by the
 zoom controls shows discoveries and notes on the map.
@@ -50,13 +52,21 @@ hex away from the party leaves the travel log alone. When the party gets there,
 
 Choose **Add note** at the bottom of the hex Journal, even before exploring.
 If you have discoveries, use **Attach to** to choose one while you write.
-You can also start from a discovery's **•••** menu to select it in advance.
+Use the **+** beside a discovery to attach a note directly. Hover over a row
+or move keyboard focus to it to see its actions. On touchscreens the icons stay
+visible. Use the pencil or trash icon on a note to edit or remove it.
 The editor shows the hex address and quotes the discovery if you selected one.
 Press Enter for a new line or Ctrl+Enter (⌘+Enter on Mac) to save.
 
-With fog off, you can also add your own discoveries, edit descriptions,
-remove discoveries or regenerate one in the same category. **Re-explore hex**
-in the period menu replaces generated results and keeps manual entries and notes.
+With fog off, choose **Add discovery** in the hex Journal, even before exploring.
+Write a description or choose a category and use **Generate** for an editable
+draft. Type `@` to find the party or a discovery, `$` for a hex, or `#` for a
+week, day or session. Select a suggestion or accept it with Tab. Saving shows
+the new discovery and records the current period.
+
+You can edit or remove a discovery, or regenerate one in its original category.
+**Re-explore hex** at the top of the Journal asks before replacing the generated
+set. It keeps manual entries and notes.
 Both Journals show the same discoveries. If another discovery depends on one
 you want to replace, remove the dependent one first or edit the description.
 Use **Undo** to reverse the latest change.

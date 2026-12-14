@@ -14,8 +14,10 @@ import { periodEvent, timeIncrementLabels } from '../application/campaign-time.j
 import { copyText } from './map-link.js';
 import { confirmCopy } from './copy-feedback.js';
 import { renderDiscoveryList } from './discovery-list.js';
+import { discoveryHeading } from './hex-prompt.js';
 import { journalWindow, reconcileRows } from './journal-rows.js';
-import { animateUI, revealUI, tintUI } from './motion.js';
+import { createJournalEditor } from './journal-editor.js';
+import { revealUI, tintUI } from './motion.js';
 
 // Span offsets refer to saved plain text. Kbd nodes are derived, never stored HTML.
 function diceSpans(entry) {
@@ -111,6 +113,7 @@ export function createPartyJournal(
     onNextWeek,
     onMention,
     onView,
+    onDiscoveryPrompt,
     onEntryAction,
     onEdit,
     isBusy,
@@ -156,12 +159,6 @@ export function createPartyJournal(
     beforeEdit = null,
     inactiveEntryId,
     inactivePointer;
-  let mentions = [],
-    previousText = '',
-    options = [],
-    active = 0,
-    closingSuggestions,
-    match;
   const showing = () => state && state.partySelected !== false && visible();
   const future = () => viewedWeek > currentWeek;
   const time = () => timeIncrementLabels(getTimeIncrement());
@@ -194,201 +191,54 @@ export function createPartyJournal(
         (button.dataset.journalCommand === '/explore' && viewedWeek !== currentWeek);
     input.setCustomValidity(length > JOURNAL_LIMIT ? 'Use up to 300 characters.' : '');
   }
-  function closeSuggestions(immediate = false) {
-    options = [];
-    match = undefined;
-    input.setAttribute('aria-expanded', 'false');
-    input.removeAttribute('aria-activedescendant');
-    if (suggestions.hidden) return;
-    if (immediate || !showing()) {
-      closingSuggestions?.cancel();
-      closingSuggestions = undefined;
-      suggestions.hidden = true;
-      return;
-    }
-    if (closingSuggestions) return;
-    const exit = animateUI(
-      suggestions,
-      [{ opacity: getComputedStyle(suggestions).opacity }, { opacity: 0 }],
-      '--d-press',
-      'linear',
-    );
-    if (!exit) {
-      suggestions.hidden = true;
-      return;
-    }
-    // Dismiss immediately for keyboard and pointer input. A quick new query
-    // can reuse this list without a stale exit hiding it a moment later.
-    suggestions.inert = true;
-    closingSuggestions = exit;
-    const finish = () => {
-      if (closingSuggestions !== exit) return;
-      closingSuggestions = undefined;
-      suggestions.hidden = true;
-    };
-    exit.finished.then(finish, finish);
-  }
+  const editor = createJournalEditor(input, suggestions, {
+    signal: listeners.signal,
+    showing: () => showing() && !future(),
+    commands: (prefix) =>
+      editingId === null
+        ? JOURNAL_COMMANDS.filter(
+            (option) =>
+              option.label.startsWith(prefix) &&
+              (option.label !== '/explore' || viewedWeek === currentWeek),
+          ).map((option) => ({ ...option, type: 'command' }))
+        : [],
+    getOptions: (marker, query) =>
+      mentionOptions(
+        marker,
+        query,
+        state.campaign,
+        { ...state.world, cells: visibleCells() },
+        getTimeIncrement(),
+      ),
+    tooLong: (value) => characterCount(value) > JOURNAL_LIMIT,
+    error,
+    onChange: count,
+  });
   function saveDraft() {
-    if (campaignId) drafts.set(draftKey(), { text: input.value, mentions, editingId, beforeEdit });
+    if (campaignId)
+      drafts.set(draftKey(), {
+        text: input.value,
+        mentions: editor.mentions,
+        editingId,
+        beforeEdit,
+      });
   }
   function restoreDraft() {
     const draft = drafts.get(draftKey());
-    input.value = previousText = draft?.text ?? '';
-    mentions = draft?.mentions ?? [];
+    editor.reset(draft?.text, draft?.mentions);
     editingId = draft?.editingId ?? null;
     beforeEdit = draft?.beforeEdit ?? null;
-    closeSuggestions(true);
     error();
     count();
   }
-  function showSuggestions() {
-    if (!state || future() || input.selectionStart !== input.selectionEnd)
-      return closeSuggestions();
-    const before = input.value.slice(0, input.selectionStart);
-    if (editingId === null && /^\/[a-z\d]*$/i.test(before)) {
-      options = JOURNAL_COMMANDS.filter(
-        (option) =>
-          option.label.startsWith(before.toLowerCase()) &&
-          (option.label !== '/explore' || viewedWeek === currentWeek),
-      ).map((option) => ({ ...option, type: 'command' }));
-      if (!options.length) return closeSuggestions();
-      match = { start: 0, end: input.selectionStart };
-      active = 0;
-      renderSuggestions();
-      return;
-    }
-    const found = before.match(/(?:^|\s)([@#$])([^@#$\n]*)$/);
-    if (!found) return closeSuggestions();
-    const start = before.length - found[1].length - found[2].length;
-    if (mentions.some((ref) => start >= ref.start && start < ref.end)) return closeSuggestions();
-    options = mentionOptions(
-      found[1],
-      found[2],
-      state.campaign,
-      { ...state.world, cells: visibleCells() },
-      getTimeIncrement(),
-    );
-    if (!options.length) return closeSuggestions();
-    match = { start, end: input.selectionStart };
-    active = 0;
-    renderSuggestions();
-  }
-  function renderSuggestions() {
-    closingSuggestions?.cancel();
-    closingSuggestions = undefined;
-    suggestions.inert = false;
-    while (suggestions.childElementCount > options.length) suggestions.lastElementChild.remove();
-    options.forEach((option, index) => {
-      let node = suggestions.children[index];
-      if (!node) {
-        node = document.createElement('div');
-        node.id = `hp-journal-option-${index}`;
-        node.setAttribute('role', 'option');
-        node.dataset.index = index;
-        suggestions.append(node);
-      }
-      const selected = String(index === active);
-      if (node.getAttribute('aria-selected') !== selected)
-        node.setAttribute('aria-selected', selected);
-      const text = `${option.label}${option.description ? ` · ${option.description}` : ''}${option.visited ? ' · visited' : ''}${index === active ? ' · Tab ↹' : ''}`;
-      if (node.textContent !== text) node.textContent = text;
-    });
-    if (suggestions.hidden) {
-      suggestions.hidden = false;
-      animateUI(suggestions, [
-        { opacity: 0, transform: 'translateY(4px)' },
-        { opacity: 1, transform: 'none' },
-      ]);
-    }
-    input.setAttribute('aria-expanded', 'true');
-    input.setAttribute('aria-activedescendant', `hp-journal-option-${active}`);
-    suggestions.children[active]?.scrollIntoView({ block: 'nearest', behavior: 'instant' });
-  }
-  function accept(index = active) {
-    const option = options[index];
-    if (!option || !match) return;
-    const { start, end } = match,
-      label = option.insert ?? option.label;
-    const value = input.value.slice(0, start) + label + ' ' + input.value.slice(end);
-    if (characterCount(value) > JOURNAL_LIMIT) {
-      error('This suggestion would exceed 300 characters.');
-      return;
-    }
-    const change = label.length + 1 - (end - start);
-    mentions = mentions
-      .filter((ref) => ref.end <= start || ref.start >= end)
-      .map((ref) =>
-        ref.start >= end ? { ...ref, start: ref.start + change, end: ref.end + change } : ref,
-      );
-    if (option.type !== 'command')
-      mentions.push({ type: option.type, key: option.key, start, end: start + label.length });
-    mentions.sort((a, b) => a.start - b.start);
-    input.value = previousText = value;
-    input.focus();
-    input.setSelectionRange(start + label.length + 1, start + label.length + 1);
-    error();
-    count();
-    closeSuggestions();
-  }
-  listen(input, 'input', () => {
-    const text = input.value;
-    let start = 0,
-      tail = 0;
-    while (
-      start < previousText.length &&
-      start < text.length &&
-      previousText[start] === text[start]
-    )
-      start++;
-    while (
-      tail < previousText.length - start &&
-      tail < text.length - start &&
-      previousText.at(-1 - tail) === text.at(-1 - tail)
-    )
-      tail++;
-    const oldEnd = previousText.length - tail,
-      delta = text.length - previousText.length;
-    mentions = mentions
-      .filter((ref) => ref.end <= start || ref.start >= oldEnd)
-      .map((ref) =>
-        ref.start >= oldEnd ? { ...ref, start: ref.start + delta, end: ref.end + delta } : ref,
-      );
-    previousText = text;
-    error();
-    count();
-    showSuggestions();
-  });
-  listen(input, 'click', showSuggestions);
   listen(input, 'keydown', (event) => {
-    if (event.isComposing) return;
-    if (
-      options.length &&
-      ['Tab', 'Enter', 'ArrowDown', 'ArrowUp', 'Escape'].includes(event.key) &&
-      !event.shiftKey
-    ) {
-      event.preventDefault();
-      if (event.key === 'Escape') {
-        event.stopPropagation();
-        closeSuggestions();
-      } else if (event.key === 'Tab' || event.key === 'Enter') accept();
-      else {
-        active = (active + (event.key === 'ArrowDown' ? 1 : -1) + options.length) % options.length;
-        renderSuggestions();
-      }
-    } else if (event.key === 'Escape' && editingId !== null) {
+    if (event.defaultPrevented || event.isComposing) return;
+    if (event.key === 'Escape' && editingId !== null) {
       event.preventDefault();
       cancelEdit();
     } else if (event.key === 'Enter' && !event.shiftKey) {
       event.preventDefault();
-      submit(input.value, mentions, true);
-    }
-  });
-  listen(input, 'blur', () => closeSuggestions());
-  listen(suggestions, 'pointerdown', (event) => {
-    const option = event.target.closest('[data-index]');
-    if (option) {
-      event.preventDefault();
-      accept(Number(option.dataset.index));
+      submit(input.value, editor.mentions, true);
     }
   });
 
@@ -498,9 +348,28 @@ export function createPartyJournal(
         view.setAttribute('aria-haspopup', 'dialog');
         view.textContent = 'View discoveries';
         text.append(view);
-        renderDiscoveryList(text, state, entry.key, (key) => {
-          if (!isBusy()) onMention('hex', key, true);
-        });
+        const prompt = (action, data) => (event) => {
+          if (!showing() || isBusy()) return;
+          onDiscoveryPrompt(
+            entry.key,
+            { action, ...data },
+            {
+              discovery: event.currentTarget.closest('li'),
+              choices: discoveries.targets,
+              onSaved: () => view.focus({ preventScroll: true }),
+            },
+          );
+        };
+        const discoveries = renderDiscoveryList(
+          text,
+          state,
+          entry.key,
+          (key) => onMention('hex', key, true),
+          {
+            onMention,
+            heading: (label, row) => discoveryHeading(label, row, prompt, state.campaign.fogOfWar),
+          },
+        );
         if (state.canUndo && state.explorationUndoKey === entry.key) {
           const undo = node.querySelector('[data-entry-action="undo"]');
           undo.hidden = false;
@@ -702,11 +571,9 @@ export function createPartyJournal(
     return { text: text + entry.text.slice(end), mentions: refs };
   }
   function cancelEdit() {
-    input.value = previousText = beforeEdit?.text ?? '';
-    mentions = beforeEdit?.mentions ?? [];
+    editor.reset(beforeEdit?.text, beforeEdit?.mentions);
     editingId = null;
     beforeEdit = null;
-    closeSuggestions();
     error();
     count();
     input.focus();
@@ -758,12 +625,10 @@ export function createPartyJournal(
         return;
       }
       if (action === 'edit') {
-        if (editingId === null) beforeEdit = { text: input.value, mentions };
+        if (editingId === null) beforeEdit = { text: input.value, mentions: editor.mentions };
         const draft = editableEntry(entry);
         editingId = entry.id;
-        input.value = previousText = draft.text;
-        mentions = draft.mentions;
-        closeSuggestions();
+        editor.reset(draft.text, draft.mentions);
         error();
         count();
         deactivate(id, event, input);
@@ -839,10 +704,8 @@ export function createPartyJournal(
     }
     if (edited) cancelEdit();
     else if (clear) {
-      input.value = previousText = '';
-      mentions = [];
+      editor.reset();
       count();
-      closeSuggestions();
     }
     if (outcome.explorationEntryId !== undefined) {
       const entry = journal.find((row) => row.id === outcome.explorationEntryId);
@@ -861,7 +724,7 @@ export function createPartyJournal(
   listen(el('form'), 'submit', (event) => {
     event.preventDefault();
     const keyboardSubmit = event.submitter?.matches(':focus-visible');
-    submit(input.value, mentions, true);
+    submit(input.value, editor.mentions, true);
     if (keyboardSubmit && event.submitter.disabled) input.focus();
   });
   listen(el('start'), 'click', () => {
@@ -875,11 +738,11 @@ export function createPartyJournal(
       if (future() || editingId !== null) return;
       const command = button.dataset.journalCommand;
       if (command === '/oracle' && input.value.trim()) {
-        if (input.value.trim().startsWith('/oracle')) submit(input.value, mentions, true);
+        if (input.value.trim().startsWith('/oracle')) submit(input.value, editor.mentions, true);
         else if (!input.value.trim().startsWith('/'))
           submit(
             `/oracle ${input.value}`,
-            mentions.map((ref) => ({ ...ref, start: ref.start + 8, end: ref.end + 8 })),
+            editor.mentions.map((ref) => ({ ...ref, start: ref.start + 8, end: ref.end + 8 })),
             true,
           );
         else submit(command);
@@ -996,7 +859,7 @@ export function createPartyJournal(
       log.scrollIntoView({ block: 'nearest' });
     },
     dispose() {
-      closeSuggestions(true);
+      editor.close();
       listeners.abort();
       resize.disconnect();
     },

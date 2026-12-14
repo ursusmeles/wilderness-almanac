@@ -107,6 +107,24 @@ test('cached compatibility preserves each campaign’s trait order and handles m
   assert.throws(() => (profile.animals.pool[0].chance = 0), TypeError);
 });
 
+test('checking monster presence leaves full choices and cached habitats intact', () => {
+  const world = bare();
+  const profile = {
+    version: rules.version,
+    pool: ['moonlit', 'mycelium-veined', 'winged'].map((id) => ({ id, chance: 1 })),
+  };
+  const choices = () => monsterChoices(world, '0,0', profile);
+  const first = choices();
+  assert.ok(first.available);
+  first.context.terrain = 'denseforest';
+  first.context.sites.push('abbey');
+  first.budget.used = 10;
+  const expected = monsterChoices(world, '0,0', { ...profile }).pairs;
+  assert.equal(expected.length, 3);
+  assert.deepEqual(first.pairs, expected);
+  assert.deepEqual(choices().pairs, expected);
+});
+
 test('mixed draws use the inspected forest budget and one ID per discovery', () => {
   const world = createExplorationDemoWorld();
   const profile = createExplorationCampaign('Quiet realm', { random: randomFor(14, 'pool') });

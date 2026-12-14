@@ -3,6 +3,7 @@ import { prepareMap } from './generation/presentation.js';
 import { createMapConsole } from './ui/map-console.js';
 import { createFogViewer } from './application/fog-view.js';
 import { createCampaignSession } from './application/campaign-session.js';
+import { visibleDiscoveries } from './application/exploration-records.js';
 import { timeOfDay, nextTimeOfDay } from './application/time-of-day.js';
 import { createHexInspector } from './ui/hex-inspector.js';
 import { createPartyInspector } from './ui/party-inspector.js';
@@ -476,6 +477,7 @@ export function createCampaignWorkspace({
     const view = {
       ...state,
       movement,
+      timeIncrement: campaignTimeIncrement,
       visibleWorld: displayView.world,
       visibleLayout: displayView.layout,
     };
@@ -563,7 +565,7 @@ export function createCampaignWorkspace({
   partyInspectorHost.className = 'hp-party-metadata';
   partyJournalHost.className = 'hp-party-journal';
   panels.party.append(partyInspectorHost, partyJournalHost);
-  function showJournalHex(key, reveal = true) {
+  function showJournalHex(key, reveal = true, discoveryId) {
     if (!cellsByKey.has(key) || mapAction.isBusy()) return;
     renderer.select(key);
     const state = session.snapshot();
@@ -571,7 +573,20 @@ export function createCampaignWorkspace({
       renderer.focus(key);
       exploration.highlight(key);
       if (reveal) panels.openJournal();
+      if (discoveryId) hexJournal.focusDiscovery(discoveryId);
     }
+  }
+  function followReference(type, key, reveal = true) {
+    if (mapAction.isBusy()) return;
+    if (type === 'party' || type === 'week') {
+      mapSelection.selectParty(() => {
+        if (type === 'week') partyJournal.showWeek(key);
+        else if (workspaceControls.isMobile()) panels.party.scrollIntoView({ block: 'start' });
+      });
+    } else if (type === 'discovery') {
+      const row = visibleDiscoveries(session.snapshot().campaign).get(key);
+      if (row) showJournalHex(row.key, true, key);
+    } else showJournalHex(key, reveal);
   }
   const exploration = createExploration({
     root,
@@ -579,6 +594,12 @@ export function createCampaignWorkspace({
     getMapView: () => mapView,
     getTimeIncrement: () => campaignTimeIncrement,
     isBusy: () => mapAction.isBusy() || root.hasAttribute('data-loading'),
+    onMention: followReference,
+    showMap(key, offscreen) {
+      if (offscreen) renderer.focus(key);
+      if (workspaceControls.isMobile())
+        element('scene').scrollIntoView({ block: 'center', behavior: 'instant' });
+    },
     onNavigate(key) {
       showJournalHex(key, false);
       if (workspaceControls.isMobile())
@@ -593,9 +614,13 @@ export function createCampaignWorkspace({
       action === 'explore' && session.snapshot().campaign.exploration?.hexes[key]?.week;
     const result = action === 'undo' ? session.undo() : session.hexJournal(request);
     if (result.ok) {
+      if (action === 'reexplore') exploration.close();
       handleAction(result);
       if (action === 'explore' || action === 'reexplore') {
         exploration.present(key, action === 'reexplore' || !wasExplored);
+      } else if (action === 'add') {
+        const hex = result.state.campaign.exploration.hexes[key];
+        exploration.present(key, true, hex.discoveries.at(-1).id);
       }
     }
     return result;
@@ -604,6 +629,8 @@ export function createCampaignWorkspace({
     visible: panels.journalVisible,
     getTimeIncrement: () => campaignTimeIncrement,
     isBusy: mapAction.isBusy,
+    onSuggest: session.suggestDiscovery,
+    onMention: followReference,
     onNavigate: showJournalHex,
     onView: exploration.present,
     onAction: editHex,
@@ -613,6 +640,7 @@ export function createCampaignWorkspace({
     getTimeIncrement: () => campaignTimeIncrement,
     isBusy: mapAction.isBusy,
     onView: exploration.present,
+    onDiscoveryPrompt: exploration.edit,
     onSubmit(text, mentions, week) {
       const { campaign } = session.snapshot();
       const result = session.addJournal(text, mentions, undefined, { week });
@@ -645,10 +673,7 @@ export function createCampaignWorkspace({
       if (result.ok) handleAction(result);
       return result;
     },
-    onMention(type, key, reveal) {
-      if (type === 'party') mapSelection.selectParty();
-      else showJournalHex(key, reveal);
-    },
+    onMention: followReference,
   });
   partyInspectorHost.hidden = true;
   batchInspectorHost.hidden = true;
@@ -700,6 +725,8 @@ export function createCampaignWorkspace({
     visible: () => !singleInspectorHost.hidden && panels.inspectorVisible(),
     preview: (tile, colors) => {
       const artStyle = session.snapshot()?.campaign.artStyle;
+      const cached = mapView.cachedTilePreview(tile, colors, artStyle);
+      if (cached) return cached;
       const identity = [tile, colors.join(','), artStyle];
       return deferredMapWork.preview(
         'hex-inspector',

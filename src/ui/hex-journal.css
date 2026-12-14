@@ -21,8 +21,12 @@
 
   .hp-hex-toolbar {
     justify-content: space-between;
-    & details {
+    & > .hp-hex-period {
+      flex-basis: 100%;
+    }
+    & button {
       flex: 1 1 auto;
+      gap: var(--space-3xs);
     }
     &.is-unexplored {
       flex: 1 0 auto;
@@ -31,6 +35,7 @@
       gap: var(--space-s);
       padding-block: var(--space-xs);
       & .primary-button {
+        flex: none;
         min-height: var(--control-size);
         padding-inline: var(--space-s);
       }
@@ -71,12 +76,16 @@
       container: hex-journal / size;
     }
     @container hex-journal (height < 25rem) {
+      .hp-journal-landscape::before {
+        width: min(9rem, 100%);
+      }
       .hp-hex-toolbar.is-unexplored {
         gap: var(--space-2xs);
         padding-block: 0;
       }
     }
     @container hex-journal (height < 21rem) {
+      .hp-journal-landscape::before,
       .hp-hex-intro > svg {
         display: none;
       }
@@ -91,38 +100,31 @@
     color: var(--c-text-muted);
   }
 
+  .hp-hex-heading {
+    justify-content: space-between;
+    --cluster-gap: var(--space-3xs);
+  }
   .hp-hex-actions {
-    & summary {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: var(--space-2xs);
-      min-height: var(--control-compact-size);
-      cursor: pointer;
-      list-style: none;
+    display: flex;
+    margin-inline-start: auto;
+    & .icon-button {
+      --icon-size: var(--icon-small);
+      --icon-button-size: var(--control-compact-size);
+      background: transparent;
+      border-color: transparent;
       color: var(--c-text-muted);
-      font-size: var(--text-control);
-      &::-webkit-details-marker {
-        display: none;
-      }
-      &:focus-visible {
-        outline: var(--focus-width) solid var(--c-color-focus);
-        outline-offset: var(--focus-offset);
+      &:is(:hover, :focus-visible) {
+        background: var(--c-surface-hover);
+        color: var(--c-text);
       }
     }
-    & .hp-hex-more {
-      letter-spacing: 0.1em;
-      min-width: var(--control-compact-size);
-      text-align: center;
-    }
-    &[open],
-    & summary:hover {
-      & .hp-hex-more {
-        color: var(--c-accent);
-      }
-    }
-    & .cluster {
-      margin-block: var(--space-3xs) var(--space-2xs);
+  }
+
+  @media (hover: hover) and (pointer: fine) {
+    :is(.hp-discovery-list > li, .hp-hex-note):not(:hover, :focus-within)
+      > .hp-hex-heading
+      > .hp-hex-actions {
+      opacity: 0;
     }
   }
 
@@ -187,7 +189,10 @@
   }
 
   .hp-hex-note {
-    margin-top: var(--space-xs);
+    margin-top: var(--space-m);
+    & + .hp-hex-note {
+      margin-top: var(--space-xs);
+    }
     padding: var(--space-3xs) var(--space-xs) var(--space-xs);
     border-inline-start: var(--b-thick) var(--c-accent);
     background: color-mix(in oklab, var(--c-accent) 6%, transparent);
@@ -265,6 +270,29 @@
     }
   }
 
+  .hp-discovery-dialog {
+    & .hp-discovery-tools {
+      & select {
+        flex: 1;
+        min-width: 0;
+      }
+    }
+    & .hp-reference-help {
+      font: var(--metadata-font);
+      text-wrap: balance;
+    }
+    & .hp-journal-suggestions {
+      position: static;
+      max-height: min(12rem, 24dvh);
+      & [role='option'] {
+        white-space: nowrap;
+        text-overflow: ellipsis;
+        overflow: hidden;
+      }
+    }
+  }
+
+  .hp-discovery-dialog,
   .hp-note-dialog {
     --dialog-width: 30rem;
     --icon-size: var(--icon-small);
@@ -342,6 +370,7 @@
     .hp-note-shortcut {
       display: none;
     }
+    .hp-discovery-dialog textarea,
     .hp-note-dialog textarea {
       font-size: var(--text-subtitle);
     }

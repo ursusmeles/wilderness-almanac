@@ -12,7 +12,7 @@
   }
 
   /* Keep the answer in the window until the map has finished its sweep. */
-  [data-exploring] :is(.hp-hex-journal, .hp-journal-explore:last-child) .hp-discovery-list {
+  .hp-discovery-list[data-revealing] {
     visibility: hidden;
   }
 
@@ -77,22 +77,6 @@
       transform: translate(-50%, -50%) rotate(225deg);
       box-shadow: -2px -2px var(--edge);
     }
-    &[data-stem]::after {
-      content: '';
-      position: absolute;
-      pointer-events: none;
-      left: var(--tip-x);
-      bottom: calc(100% + 7px);
-      transform: translateX(-50%);
-      width: 2px;
-      height: var(--stem);
-      background: var(--brand-gold);
-      box-shadow: 0 0 0 1px var(--edge);
-    }
-    &[data-above]::after {
-      bottom: auto;
-      top: calc(100% + 7px);
-    }
     &:focus-visible {
       outline-color: var(--brand-bone);
       outline-offset: 4px;
@@ -114,7 +98,7 @@
 
   .hp-hex-trace {
     --light: color-mix(in oklab, var(--brand-gold) 55%, white);
-    --duration: 400ms;
+    --duration: 720ms;
     position: absolute;
     animation: hp-trace-fade var(--duration) linear both;
     &[data-highlight] {
@@ -135,7 +119,7 @@
       inset: -50% -20%;
       background: linear-gradient(110deg, transparent 30%, var(--light) 50%, transparent 62%);
       opacity: 0.6;
-      animation: hp-sweep 320ms ease-in-out both;
+      animation: hp-sweep calc(var(--duration) * 0.8) ease-in-out both;
     }
     & polygon {
       fill: none;
@@ -152,7 +136,7 @@
       height: 3px;
       background: var(--light);
       box-shadow: 0 0 4px var(--brand-gold);
-      animation: hp-rise 245ms steps(9) both;
+      animation: hp-rise calc(var(--duration) * 2 / 3) steps(16) both;
       &:nth-child(odd) {
         width: 2px;
         height: 2px;

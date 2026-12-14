@@ -10,7 +10,7 @@ import {
 } from '../generation/campaign-world.js';
 import { validateHexEdits, variantsFor } from '../generation/hex-edits.js';
 import { chooseCampaignIcon, replaceCampaignMap } from './campaigns.js';
-import { changeHexJournal } from './hex-journal.js';
+import { changeHexJournal, suggestDiscovery } from './hex-journal.js';
 import { TIMES_OF_DAY } from './time-of-day.js';
 import { MAP_ART_STYLES } from './map-art-style.js';
 import { timeIncrementLabels } from './campaign-time.js';
@@ -104,9 +104,13 @@ export function createCampaignSession({ persist }) {
     return finish(result);
   }
   const result = (scope, notification) => ({ ok: true, scope, notification, state: snapshot() });
-  function remember(fogSafe, action, journalEventId, explorationKey) {
+  function remember(fogSafe, action, journalEventId, journalRequest) {
     history.push({
-      ...(explorationKey ? { explorationKey, exploration: state.campaign.exploration } : {}),
+      ...(journalRequest && {
+        exploration: state.campaign.exploration,
+        // Additions keep global Undo without a shortcut in either journal.
+        explorationKey: journalRequest.action === 'add' ? undefined : journalRequest.key,
+      }),
       variant: state.campaign.variant,
       hexEdits: state.campaign.hexEdits,
       partyKey: state.campaign.partyToken.key,
@@ -120,7 +124,7 @@ export function createCampaignSession({ persist }) {
     try {
       const change = changeHexJournal(state, request, random);
       if (!change.existing) {
-        remember(change.fogSafe, change.action, change.explorationEntryId, request.key);
+        remember(change.fogSafe, change.action, change.explorationEntryId, request);
         state = { ...state, campaign: change.next };
         save();
       }
@@ -222,6 +226,13 @@ export function createCampaignSession({ persist }) {
   return {
     snapshot,
     hexJournal,
+    suggestDiscovery(request, random) {
+      try {
+        return { ok: true, text: suggestDiscovery(state, request, random) };
+      } catch (error) {
+        return { ok: false, error: error.message };
+      }
+    },
     save,
     open,
     openPrepared,
@@ -682,15 +693,16 @@ export function createCampaignSession({ persist }) {
             }
           : {}),
       };
-      if (explorationKey && !campaign.exploration) delete campaign.exploration;
+      const journalChange = Object.hasOwn(previous, 'exploration');
+      if (journalChange && !campaign.exploration) delete campaign.exploration;
       const world =
-        fogSafe || explorationKey ? state.world : campaignWorld(campaign, state.baseWorld);
+        fogSafe || journalChange ? state.world : campaignWorld(campaign, state.baseWorld);
       const dressing =
-        fogSafe || explorationKey ? state.dressing : campaignDressing(campaign, world);
+        fogSafe || journalChange ? state.dressing : campaignDressing(campaign, world);
       history.pop();
       state = { ...state, campaign, world, dressing };
       save();
-      return result(explorationKey ? 'journal' : fogSafe ? 'tracking' : 'world', `Undid ${action}`);
+      return result(journalChange ? 'journal' : fogSafe ? 'tracking' : 'world', `Undid ${action}`);
     },
   };
 }

@@ -4,21 +4,19 @@
  * @typedef {object} DeferredOptions
  * @property {() => boolean} ready
  * @property {(changed: () => void) => (() => void)} observe
- * @property {(run: (deadline?: IdleDeadline) => void) => number} [schedule]
+ * @property {(run: (deadline?: IdleDeadline) => void, timeout: number) => number} [schedule]
  * @property {(handle: number) => void} [cancel]
  * @property {() => void} [onReady]
  * @property {(key: string) => boolean} [allowed]
  * @typedef {{run: () => void | Promise<void>, cancel: () => void}} Job
  */
 
-const priorities = [
-  'exploration-preview',
-  'hex-inspector',
-  'party-inspector',
-  'gallery-start',
-  'gallery-tile',
-  'party-button',
-];
+const visiblePreviews = new Set(['exploration-preview', 'hex-inspector', 'party-inspector']);
+const priorities = [...visiblePreviews, 'gallery-start', 'gallery-tile', 'party-button'];
+// Let selection paint and coalesce rapid navigation over roughly two frames.
+const selectionDelay = 32;
+const visibleIdleTimeout = 50;
+const backgroundIdleTimeout = 1000;
 
 /**
  * The offscreen WebGL context belongs to one job until its readback finishes.
@@ -30,9 +28,9 @@ export function createDeferredMapWork({
   ready,
   observe,
   allowed = () => true,
-  schedule = (run) =>
+  schedule = (run, timeout) =>
     typeof requestIdleCallback === 'function'
-      ? requestIdleCallback(run, { timeout: 1000 })
+      ? requestIdleCallback(run, { timeout })
       : window.setTimeout(run, 32),
   cancel = (handle) =>
     typeof cancelIdleCallback === 'function'
@@ -48,6 +46,7 @@ export function createDeferredMapWork({
   let active;
   /** @type {number | undefined} */
   let handle;
+  let scheduledVisible = false;
   let disposed = false;
   let open = false;
   let ticket = 0;
@@ -74,38 +73,51 @@ export function createDeferredMapWork({
       return;
     }
     if (opened) onReady();
-    if (active || handle !== undefined || !nextKey()) return;
+    if (active) return;
+    const key = nextKey();
+    if (!key) return;
+    const visible = visiblePreviews.has(key);
+    if (handle !== undefined) {
+      // Upgrade a pending background callback without interrupting an active readback.
+      if (!visible || scheduledVisible) return;
+      stop();
+    }
+    scheduledVisible = visible;
     const current = ++ticket;
     waitingSince ||= performance.now();
-    handle = schedule(async (deadline) => {
-      if (disposed || current !== ticket) return;
-      handle = undefined;
-      if (!ready()) {
-        open = false;
-        return;
-      }
-      const key = nextKey();
-      if (!key) return;
-      // High-refresh displays can offer less than 8 ms indefinitely. Allow
-      // progress after a second, still subject to the gesture and visibility gates.
-      if (
-        deadline &&
-        !deadline.didTimeout &&
-        deadline.timeRemaining() < 8 &&
-        performance.now() - waitingSince < 1000
-      ) {
+    handle = schedule(
+      async (deadline) => {
+        if (disposed || current !== ticket) return;
+        handle = undefined;
+        if (!ready()) {
+          open = false;
+          return;
+        }
+        const key = nextKey();
+        if (!key) return;
+        // High-refresh displays can offer less than 8 ms indefinitely. Visible
+        // selections take the first opportunity after the interaction settles.
+        if (
+          !visiblePreviews.has(key) &&
+          deadline &&
+          !deadline.didTimeout &&
+          deadline.timeRemaining() < 8 &&
+          performance.now() - waitingSince < backgroundIdleTimeout
+        ) {
+          wake();
+          return;
+        }
+        waitingSince = 0;
+        const job = /** @type {Job} */ (jobs.get(key));
+        jobs.delete(key);
+        active = { key, job };
+        const pending = job.run();
+        if (pending) await pending;
+        active = undefined;
         wake();
-        return;
-      }
-      waitingSince = 0;
-      const job = /** @type {Job} */ (jobs.get(key));
-      jobs.delete(key);
-      active = { key, job };
-      const pending = job.run();
-      if (pending) await pending;
-      active = undefined;
-      wake();
-    });
+      },
+      visible ? visibleIdleTimeout : backgroundIdleTimeout,
+    );
   }
   const disconnect = observe(wake);
 
@@ -202,8 +214,10 @@ export function createDeferredMapWork({
 export function observeDeferredMapWork(workspace, scene, onReady) {
   const page = workspace.ownerDocument;
   const pointers = new Set();
+  let selectionQuiet = true;
   let quiet = true;
   let alternatives = false;
+  let selectionTimer = 0;
   let idleTimer = 0;
   let galleryTimer = 0;
   let notify = () => {};
@@ -217,10 +231,16 @@ export function observeDeferredMapWork(workspace, scene, onReady) {
   }
 
   function interact() {
+    selectionQuiet = false;
     quiet = false;
+    clearTimeout(selectionTimer);
     clearTimeout(idleTimer);
     if (pointers.size) return;
     postponeGallery();
+    selectionTimer = window.setTimeout(() => {
+      selectionQuiet = true;
+      notify();
+    }, selectionDelay);
     idleTimer = window.setTimeout(() => {
       quiet = true;
       notify();
@@ -233,7 +253,12 @@ export function observeDeferredMapWork(workspace, scene, onReady) {
       !workspace.hidden &&
       !workspace.hasAttribute('data-loading') &&
       scene.querySelector('canvas')?.getAttribute('data-render-state') === 'ready',
-    allowed: (key) => quiet && (key !== 'gallery-alternate' || alternatives),
+    // A cold tile preview can occupy the main thread through most of the golden sweep.
+    allowed: (key) =>
+      !workspace.hasAttribute('data-exploring') &&
+      (visiblePreviews.has(key)
+        ? selectionQuiet
+        : quiet && (key !== 'gallery-alternate' || alternatives)),
     observe(changed) {
       const listeners = new AbortController();
       const options = { signal: listeners.signal, capture: true, passive: true };
@@ -266,7 +291,7 @@ export function observeDeferredMapWork(workspace, scene, onReady) {
       const observer = new MutationObserver(changed);
       observer.observe(workspace, {
         attributes: true,
-        attributeFilter: ['hidden', 'data-loading'],
+        attributeFilter: ['hidden', 'data-loading', 'data-exploring'],
       });
       observer.observe(scene, {
         childList: true,
@@ -277,6 +302,7 @@ export function observeDeferredMapWork(workspace, scene, onReady) {
       return () => {
         observer.disconnect();
         listeners.abort();
+        clearTimeout(selectionTimer);
         clearTimeout(idleTimer);
         clearTimeout(galleryTimer);
       };
