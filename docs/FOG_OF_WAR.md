@@ -21,7 +21,7 @@ The additional inland view reveals only water. It does not uncover the skipped l
 ## Presentation and editing
 
 - **Undiscovered:** a complete blank elevation-1 hex in the palette's UI-background family, retaining borders and shadows. Its Inspector and dropdown expose only “Undiscovered hex” and coordinates, plus the action to mark it visited. Proximity rows and terrain/feature fields are hidden.
-- **Unvisited:** real terrain, elevation, natural props and settlements in grayscale. Only watchtowers/lighthouses, abbeys, ruins, strongholds and crossings are visible. Other POI models, foundations and labels are omitted.
+- **Unvisited:** visible lakes and oceans retain their full palette colours without granting sight or counting as visits. Land and river hexes show real terrain, elevation, natural props and settlements in grayscale. Only watchtowers/lighthouses, abbeys, ruins, strongholds and crossings are visible. Other POI models, foundations and labels are omitted.
 - **Visited:** ordinary full-colour geometry and information.
 
 While fog is on, Hex and Party Inspector proximity calculations consider only discovered features. Switching fog off immediately restores proximity to all actual features; switching it on filters them again. Hidden POIs on unvisited tiles do not qualify; empty results say “None discovered”. Joined settlements retain their existing identity and distance rules, using only discovered footprint hexes as targets. Party visited-land totals use the actual world, including river-bank hexes and excluding open water.

@@ -204,7 +204,8 @@ export function createMapMeshes(
           mesh.castShadow = false;
         }
       }
-      if (data.fogState)
+      const seenWater = data.fogState === 'unvisited' && data.type === 'Open water';
+      if (data.fogState && !seenWater)
         g.traverse((object) => {
           if (object.isMesh) object.material = fogMaterial(object.material, data.fogState);
         });
