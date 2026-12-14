@@ -38,6 +38,16 @@ function geography(world, context, history) {
   const cell = world.cells.find((row) => row.key === context.key);
   const local = world.cells.filter((row) => distance(cell, row) <= 1);
   const features = new Set([context.terrain, ...context.sites]);
+  // Neighbours can influence the odds of lost gear without supplying a
+  // landmark, a placement or a reference to a potentially hidden site.
+  if (
+    local.some(
+      (row) =>
+        row !== cell &&
+        row.pointsOfInterest?.some((poi) => ['battlefield', 'stronghold'].includes(poi.kind)),
+    )
+  )
+    features.add('nearMilitarySite');
   if (context.settlementType) features.add('settlement');
   if (context.woodland) features.add('woodland');
   if (context.woodland || ['meadow', 'farmlands', 'wetlands'].includes(context.terrain))

@@ -427,6 +427,13 @@ and 1.03% for monsters.
   finds at 7× within their permitted sources. Prefixes use 6× for thematic
   matches and emblems use 7×. The generator prefers unused local objects,
   then reduces weights for items and details seen within two hexes to 15%.
+- When a source and tier offer both adventurers’ gear and other finds, gear
+  gets 30% of ordinary draws at a battlefield or stronghold. This falls to
+  12% one hex away, at watchtowers, encampments, ruins or dungeons, and 3%
+  elsewhere. Links and unique curiosities resolve first. Themes and recent
+  finds affect the choice within each group. A nearby landmark changes only
+  the odds. A sword in lake shallows still requires a lakeshore, and an axe
+  lodged in a trunk requires a forest.
 - `item-settings.js` chooses the most specific setting and supplies physical
   placement for every find. Sealed, submerged, floating and inaccessible
   rooms cannot supply interior finds. A laboratory has its own table even

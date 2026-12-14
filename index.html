@@ -1052,6 +1052,69 @@
               <span class="sr-only">Loading campaign map…</span>
             </div>
           </div>
+          <div class="hp-journal-tools" role="group" aria-label="Party Journal shortcuts">
+            <button
+              type="button"
+              data-command="/oracle"
+              aria-label="Ask oracle"
+              data-tooltip="Ask oracle"
+              aria-haspopup="dialog"
+            >
+              <img
+                src="/images/oracle-dice/d6-5.png"
+                width="32"
+                height="32"
+                alt=""
+                loading="lazy"
+              />
+              <img
+                src="/images/oracle-dice/d6-2.png"
+                width="32"
+                height="32"
+                alt=""
+                loading="lazy"
+              />
+            </button>
+            <button
+              type="button"
+              data-command="/abstract"
+              aria-label="Draw an abstract"
+              data-tooltip="Draw an abstract"
+              aria-haspopup="dialog"
+            >
+              <span class="hp-card-fan" aria-hidden="true"></span>
+            </button>
+          </div>
+          <dialog
+            id="hp-journal-reveal"
+            aria-labelledby="hp-reveal-kind"
+            aria-describedby="hp-reveal-result"
+          >
+            <button type="button" class="icon-button" aria-label="Close" autofocus>
+              <svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true">
+                <use href="/icons/pixelarticons.svg#close"></use>
+              </svg>
+            </button>
+            <div class="hp-reveal-layout">
+              <div class="hp-reveal-figure" aria-hidden="true"></div>
+              <div class="hp-reveal-copy">
+                <span id="hp-reveal-kind"></span>
+                <div aria-live="polite" aria-atomic="true">
+                  <h2 id="hp-reveal-result"></h2>
+                  <p class="hp-reveal-description"></p>
+                </div>
+                <div class="cluster">
+                  <button type="button" id="hp-reveal-again">
+                    <svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true">
+                      <use href="/icons/pixelarticons.svg#refresh"></use>
+                    </svg>
+                    <span></span>
+                  </button>
+                  <button type="button" class="primary-button"><span>Continue</span></button>
+                </div>
+              </div>
+            </div>
+          </dialog>
           <span class="hp-zooms" role="group" aria-label="Map controls">
             <button
               class="icon-button hp-zoom"
@@ -1291,8 +1354,12 @@
           </div>
         </div>
         <div class="hp-journal-actions">
-          <button type="button" data-journal-command="/oracle">Ask oracle</button>
-          <button type="button" data-journal-command="/abstract">Draw an abstract</button>
+          <button type="button" data-journal-command="/oracle" aria-haspopup="dialog">
+            Ask oracle
+          </button>
+          <button type="button" data-journal-command="/abstract" aria-haspopup="dialog">
+            Draw an abstract
+          </button>
           <button
             type="button"
             data-journal-command="/explore"

@@ -1424,6 +1424,10 @@
   [data-theme-changing] .campaign-card {
     transition: none;
   }
+  /* The campaign module positions these tools after the initial shell paints. */
+  #campaign-workspace[data-loading] .hp-journal-tools {
+    display: none;
+  }
   #campaign-workspace[data-loading]
     :is(
       .hp-scene canvas,

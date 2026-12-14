@@ -113,7 +113,7 @@ export function createExplorationOverlay({ root, onExplore, onView }) {
       Math.max(controlClearance, Math.min(center.x - w / 2, width - w - controlClearance)),
     );
     const avoid = stage.querySelectorAll(
-      ':scope > .hp-view-controls, .hp-zooms, .hp-mobile-map-controls > *, .hp-status, .hp-mobile-notice, .hp-party-key-hints kbd',
+      ':scope > .hp-view-controls, .hp-zooms, .hp-journal-tools, .hp-mobile-map-controls > *, .hp-status, .hp-mobile-notice, .hp-party-key-hints kbd',
     );
     const origin = layer.getBoundingClientRect();
     const controls = [];

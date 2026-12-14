@@ -188,7 +188,18 @@ Keyboard and button zoom stay centred. Hover is recalculated when the camera
 changes. Both desktop dividers follow the display frame rate and commit the
 last position on release. Canvas resizing and drawing share a frame.
 
-Party Journal artwork derives from saved result text, including older entries
+The desktop dice and card fan run the current period's Journal commands without
+changing map selection or consuming drafts. Journal actions use the displayed
+period. Successful submissions and rerolls return the saved entry to the
+workspace. For an oracle or abstract entry, `ui/journal-reveal.js` presents
+that result over the map, or over the viewport on mobile. Rerolling in the
+dialog replaces the same entry. Loading and paging never trigger a reveal.
+The card back stays visible until the face loads. The optional description
+below the title currently holds oracle questions. During the animation, the
+new Journal row stays hidden and preview jobs wait. Movement Off and reduced
+motion show the answer immediately.
+
+Party Journal artwork derives from saved result text in `ui/journal-artwork.js`, including older entries
 without command metadata. The newest abstract and newest oracle entry across the
 campaign show artwork by default; older entries start as compact text. Clicking
 an entry, or using its keyboard disclosure, toggles artwork. Manual choices last

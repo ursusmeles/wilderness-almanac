@@ -20,6 +20,16 @@ Fog of war limits what players can see. Turn it off to edit the map.
 
 Use the Party Journal for notes, dice rolls and prompts.
 
+On desktop, click the dice or fan of cards in the upper left of the map to
+roll the oracle or draw a Major Arcana card. Each shortcut records the result
+in the current period and keeps your map selection. In the Party Journal,
+use **Ask oracle** or **Draw an abstract** for the period you are viewing.
+Type a question before choosing **Ask oracle** to include it in the entry.
+
+Click or tap the animation to skip to the answer. **Roll again** and
+**Draw again** replace that one result. **Continue** or Escape returns you
+to the map or Journal. Movement Off and reduced motion skip the animation.
+
 The latest abstract draw and oracle roll show their artwork. Older results are
 text-only until clicked; click again to collapse the artwork.
 
@@ -34,6 +44,10 @@ background to clear a hex selection. You can also use
 **Explore hex** in the Journal or type `/explore` in the current Party Journal
 period. Each new search reveals two or three discoveries. Movement alone never
 rolls discoveries or advances time. Explore open water from a shore.
+
+Adventurers’ gear turns up most often on battlefields and in strongholds.
+Occasionally you may spot a sword in the shallows or an axe in a tree trunk.
+Everyday items remain the most common finds.
 
 Choose **Add note** in the results window or **Continue** to return to the map.
 **Regenerate** in the top left draws a fresh set and plays the reveal again.

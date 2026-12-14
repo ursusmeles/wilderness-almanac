@@ -8,6 +8,7 @@ import { timeOfDay, nextTimeOfDay } from './application/time-of-day.js';
 import { createHexInspector } from './ui/hex-inspector.js';
 import { createPartyInspector } from './ui/party-inspector.js';
 import { createPartyJournal } from './ui/party-journal.js';
+import { createJournalReveal } from './ui/journal-reveal.js';
 import { createExploration } from './ui/exploration.js';
 import { createHexJournal } from './ui/hex-journal.js';
 import { createBatchInspector } from './ui/batch-inspector.js';
@@ -74,6 +75,10 @@ export function createCampaignWorkspace({
     refreshPanels();
   });
   const session = createCampaignSession({ persist: persistCampaign });
+  const journalReveal = createJournalReveal(root, {
+    onCommand: (command) => handleAction(session.addJournal(command)),
+    onReroll: (id) => handleAction(session.regenerateJournal(id)),
+  });
   const selection = element('selection');
   const preset = element('preset');
   const message = element('message');
@@ -150,6 +155,7 @@ export function createCampaignWorkspace({
   }
 
   function suspend() {
+    journalReveal.close();
     exploration.suspend();
     deferredMapWork.clear();
     partyButtonSource = undefined;
@@ -268,6 +274,9 @@ export function createCampaignWorkspace({
     if (result.scope === 'journal') {
       syncJournals(session.snapshot());
       updateInspector();
+      // Let the Journal restore its input or row focus before the dialog saves its invoker.
+      if (result.journalEntry)
+        queueMicrotask(() => journalReveal.show(result.journalEntry, movement));
     } else if (result.scope === 'appearance') {
       syncTimeOfDay();
       applyPalette();
@@ -900,6 +909,7 @@ export function createCampaignWorkspace({
 
     dispose() {
       disposed = true;
+      journalReveal.dispose();
       exploration.dispose();
       deferredMapWork.dispose();
       iconCacheRevision++;

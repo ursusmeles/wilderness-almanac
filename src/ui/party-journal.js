@@ -4,7 +4,6 @@ import {
   JOURNAL_LIMIT,
   journalHelp,
   JOURNAL_COMMANDS,
-  MAJOR_ARCANA,
   mentionOptions,
   hexName,
   isAutomatedJournalEntry,
@@ -17,24 +16,15 @@ import { renderDiscoveryList } from './discovery-list.js';
 import { discoveryHeading } from './hex-prompt.js';
 import { journalWindow, reconcileRows } from './journal-rows.js';
 import { createJournalEditor } from './journal-editor.js';
+import { journalArtwork, oracleSpan } from './journal-artwork.js';
 import { revealUI, tintUI } from './motion.js';
 
 // Span offsets refer to saved plain text. Kbd nodes are derived, never stored HTML.
 function diceSpans(entry) {
   const spans = [];
   if (entry.kind === 'oracle') {
-    const start = entry.text.lastIndexOf('Oracle:');
-    const match = entry.text
-      .slice(start)
-      .match(/\(d6: \d+(?: [−+-] \d+)? = (-?\d+)(?: → (\d+))?\)$/);
-    if (match)
-      spans.push({
-        type: 'die',
-        start: start + 'Oracle: '.length,
-        end: start + match.index + match[0].length,
-        label: match[2] ?? match[1],
-        suffix: entry.text.slice(start + 'Oracle: '.length, start + match.index).trimEnd(),
-      });
+    const span = oracleSpan(entry);
+    if (span) spans.push(span);
   }
   if (entry.kind === 'roll') {
     let offset = 0;
@@ -79,31 +69,6 @@ function appendJournalArtwork(node, { src, className, width, height }) {
   image.addEventListener('error', () => frame.remove(), { once: true });
   frame.append(image);
   node.prepend(frame);
-}
-
-function appendAbstractCard(node, entry) {
-  if (entry.kind !== 'abstract') return;
-  const title = entry.text.trim().split('\n')[0].replace(/\.$/, '');
-  const card = MAJOR_ARCANA.find((name) => title === `Abstract: ${name}`);
-  if (card)
-    appendJournalArtwork(node, {
-      src: `/images/major-arcana/${card.toLowerCase().replaceAll(' ', '-')}.png`,
-      className: 'hp-journal-card',
-      width: 94,
-      height: 194,
-    });
-}
-
-function appendOracleDie(node, entry) {
-  if (entry.kind !== 'oracle') return;
-  const face = diceSpans(entry)[0]?.label;
-  if (/^[1-6]$/.test(face ?? ''))
-    appendJournalArtwork(node, {
-      src: `/images/oracle-dice/d6-${face}.png`,
-      className: 'hp-journal-die',
-      width: 64,
-      height: 64,
-    });
 }
 
 export function createPartyJournal(
@@ -391,8 +356,8 @@ export function createPartyJournal(
         }
       }
     } else {
-      appendAbstractCard(node, entry);
-      appendOracleDie(node, entry);
+      const artwork = journalArtwork(entry);
+      if (artwork) appendJournalArtwork(node, artwork);
       appendText(text, entry);
     }
     node.querySelector('[data-entry-action="regenerate"]').hidden = ![

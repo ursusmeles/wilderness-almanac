@@ -18,6 +18,17 @@ for (const item of [...items, ...oddities])
 
 export const itemChance = (context) => (context.dryGround ? 0.18 : 0);
 
+function gearChance(features) {
+  if (features.has('battlefield') || features.has('stronghold')) return 0.3;
+  if (
+    ['nearMilitarySite', 'watchtower', 'encampment', 'ruins', 'dungeon'].some((key) =>
+      features.has(key),
+    )
+  )
+    return 0.12;
+  return 0.03;
+}
+
 function sources(context, features) {
   const local = [...context.sites];
   if (context.settlementType) {
@@ -44,8 +55,8 @@ function nestFits(item, owner) {
 }
 
 // Select the source before its contents, so long common terrain lists never
-// overwhelm a small landmark. Reuse an ordinary item only once the local
-// tier runs dry. Unique curiosities stay unique across the entire campaign.
+// overwhelm a small landmark. Track freshness within each group so a long
+// visit can't exhaust the everyday pool and force a run of gear.
 export function itemPool(source, tier, context, history, profile) {
   const active = new Set(profile.themes.map((theme) => theme.name));
   const owner = source === 'nest' ? visibleNestOwner(context, history) : null;
@@ -60,17 +71,27 @@ export function itemPool(source, tier, context, history, profile) {
     );
   const nearby = history.filter((row) => row.type === 'item' && distance(row, context) <= 2);
   const local = new Set(nearby.filter((row) => row.key === context.key).map((row) => row.itemName));
-  const unique = rows.filter((item) => item.effect);
-  const regular = rows.filter((item) => !item.effect);
-  const fresh = regular.filter((item) => !local.has(item.noun));
-  const choices = (fresh.length ? fresh : regular).map((item) => {
-    const affinity = profile.themes.some((theme) =>
-      affinities[theme.name].split(' ').some((tag) => item.tags.includes(tag)),
-    );
-    const repeat = nearby.some((row) => row.itemName === item.noun);
-    return { item, weight: (item.theme ? 7 : affinity ? 3 : 1) * (repeat ? 0.15 : 1) };
-  });
-  return { choices, unique };
+  function weighted(pool) {
+    const fresh = pool.filter((item) => !local.has(item.noun));
+    return (fresh.length ? fresh : pool).map((item) => {
+      const affinity = profile.themes.some((theme) =>
+        affinities[theme.name].split(' ').some((tag) => item.tags.includes(tag)),
+      );
+      const repeat = nearby.some((row) => row.itemName === item.noun);
+      return { item, weight: (item.theme ? 7 : affinity ? 3 : 1) * (repeat ? 0.15 : 1) };
+    });
+  }
+  return {
+    choices: weighted(rows.filter((item) => !item.effect && !item.tags.includes('gear'))),
+    gear: weighted(rows.filter((item) => item.tags.includes('gear'))),
+    unique: rows.filter((item) => item.effect),
+  };
+}
+
+function pickItem({ choices, gear, unique }, features, random) {
+  if (unique.length && random() < 0.25) return monsterPick(unique, () => 1, random);
+  const pool = gear.length && random() < gearChance(features) ? gear : choices;
+  return monsterPick(pool, (row) => row.weight, random).item;
 }
 
 function selectSource(context, features, history, newPlace, random) {
@@ -104,14 +125,8 @@ export function drawItem(
 ) {
   const { source, place } = selectSource(context, features, history, newPlace, random);
   const link = linkedItem(context, history, source, itemTier, random);
-  let item = link?.item;
-  if (!item) {
-    const { choices, unique } = itemPool(source, itemTier, context, history, profile);
-    item =
-      unique.length && random() < 0.25
-        ? monsterPick(unique, () => 1, random)
-        : monsterPick(choices, (row) => row.weight, random).item;
-  }
+  const item =
+    link?.item ?? pickItem(itemPool(source, itemTier, context, history, profile), features, random);
   const used = new Set(
     history
       .filter((row) => row.type === 'item' && distance(row, context) <= 2)

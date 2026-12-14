@@ -253,9 +253,10 @@ export function observeDeferredMapWork(workspace, scene, onReady) {
       !workspace.hidden &&
       !workspace.hasAttribute('data-loading') &&
       scene.querySelector('canvas')?.getAttribute('data-render-state') === 'ready',
-    // A cold tile preview can occupy the main thread through most of the golden sweep.
+    // Keep cold preview work off the main thread during map and Journal reveals.
     allowed: (key) =>
       !workspace.hasAttribute('data-exploring') &&
+      !workspace.hasAttribute('data-journal-reveal') &&
       (visiblePreviews.has(key)
         ? selectionQuiet
         : quiet && (key !== 'gallery-alternate' || alternatives)),
@@ -291,7 +292,7 @@ export function observeDeferredMapWork(workspace, scene, onReady) {
       const observer = new MutationObserver(changed);
       observer.observe(workspace, {
         attributes: true,
-        attributeFilter: ['hidden', 'data-loading', 'data-exploring'],
+        attributeFilter: ['hidden', 'data-loading', 'data-exploring', 'data-journal-reveal'],
       });
       observer.observe(scene, {
         childList: true,

@@ -908,6 +908,49 @@ add(
   },
 );
 
+// Adventurers' gear shares a single chance within the chosen source and tier.
+// Adding another design to a garrison shouldn't crowd out its letters or maps.
+add(
+  'battlefield stronghold watchtower encampment',
+  {
+    'iron gauntlet': 'gear iron guard',
+    'leather bracer': 'gear leather',
+    'padded arming cap': 'gear cloth guard',
+  },
+  {
+    sword: 'gear iron long guard',
+    halberd: 'gear iron long guard',
+    glaive: 'gear iron long guard',
+    'shield painted with a white stag': 'gear wood bulky guard inset',
+    'breastplate with a sunrise worked in copper': 'gear metal bulky guard inset',
+    'pair of greaves stamped with different crests': 'gear metal pair guard inset',
+    'coat of mail with a single golden ring': 'gear iron bulky guard inset',
+  },
+  {
+    'sword that casts the shadow of a crowned figure': 'gear iron royal magic long inset',
+    'shield painted with a battle that changes each morning': 'gear wood magic bulky inset',
+  },
+);
+add(
+  'battlefield stronghold dungeon ruins encampment road meadow farmlands mountains wetlands river bridge @ford @grave @underground',
+  { 'empty leather quiver': 'gear leather empty' },
+  {
+    spear: 'gear iron long',
+    'round shield': 'gear wood bulky',
+    'short sword': 'gear iron guard sized',
+  },
+  {},
+);
+add(
+  'battlefield stronghold watchtower encampment lightforest denseforest wilderness @clearing',
+  { 'archer’s glove': 'gear leather' },
+  {
+    'hunting bow': 'gear wood long',
+    'longbow inlaid with silver leaves': 'gear wood long inset',
+  },
+  {},
+);
+
 // The position is part of the clue. Keep the noun free of extra suffixes.
 function placed(sources, tier, placement, noun, properties) {
   items.push({
@@ -959,6 +1002,27 @@ placed(
   'On a shelf of rock you see',
   'clay figurine facing the cave entrance',
   'pottery figure',
+);
+placed(
+  'lake',
+  'distinctive',
+  'In the shallows of the lake you see',
+  'sword wrapped in long strands of pondweed',
+  'gear iron long waterOnly aged',
+);
+placed(
+  'lightforest denseforest',
+  'distinctive',
+  'Lodged in the trunk of a tree is',
+  'axe with a red ribbon tied around it',
+  'gear iron',
+);
+placed(
+  'battlefield ruins dungeon cave mountains wilderness',
+  'distinctive',
+  'An old skeleton still wears',
+  'dented helmet with a faded blue plume',
+  'gear iron guard damaged aged',
 );
 
 // @ pools belong to a real, accessible discovery, never to the hex at large.

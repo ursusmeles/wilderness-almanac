@@ -377,7 +377,10 @@ export function createCampaignSession({ persist }) {
         }
         state = { ...state, campaign: appendJournal(state.campaign, entry, { week }) };
         save();
-        return result('journal', 'Added to Party Journal');
+        return {
+          ...result('journal', 'Added to Party Journal'),
+          journalEntry: state.campaign.journal.at(-1),
+        };
       } catch (error) {
         return { ok: false, error: error.message };
       }
@@ -420,7 +423,7 @@ export function createCampaignSession({ persist }) {
           },
         };
         save();
-        return result('journal', 'Journal entry regenerated');
+        return { ...result('journal', 'Journal entry regenerated'), journalEntry: replacement };
       } catch (error) {
         return { ok: false, error: error.message };
       }

@@ -16,6 +16,7 @@ import { describeItem } from '../src/generation/item-descriptions.js';
 import { drawItem, itemPool } from '../src/generation/item-exploration.js';
 import { itemLinks } from '../src/generation/item-links.js';
 import { itemSetting, itemPlacement } from '../src/generation/item-settings.js';
+import { locationRules } from '../src/generation/location-exploration.js';
 
 const world = createExplorationDemoWorld();
 const campaign = createExplorationCampaign('The Shattered Marches', {
@@ -288,6 +289,61 @@ test('item themes, fresh choices and campaign-unique curiosities retain their ge
     assert.equal(desc.effect, row.effect);
     assert.deepEqual([...desc.prefixes, ...desc.suffixes], []);
   }
+});
+
+function distinctiveFind(...cells) {
+  const map = {
+    cells: cells.map((cell, q) => ({
+      q,
+      r: 0,
+      key: q + ',0',
+      terrain: 'meadow',
+      elevation: 0,
+      ...cell,
+    })),
+  };
+  const here = monsterContext(map, '0,0');
+  const { features } = locationRules(map, here, campaign.people);
+  return (...rolls) =>
+    drawItem(here, features, campaign.people, [], undefined, rng(...rolls), 'distinctive');
+}
+
+test('gear is more likely on and around military sites but everyday finds stay in the majority', () => {
+  const gear = (item) => item.itemTags.includes('gear');
+  for (const kind of ['battlefield', 'stronghold']) {
+    const site = { pointsOfInterest: [{ kind }] };
+    const at = distinctiveFind(site);
+    const near = distinctiveFind({}, site);
+    const far = distinctiveFind({}, {}, site);
+    // Choose the landmark or terrain first, then probe both sides of the gear roll.
+    assert.ok(gear(at(0, 0, 0.299)));
+    assert.ok(!gear(at(0, 0, 0.3)));
+    assert.ok(gear(near(0, 0.119)));
+    assert.ok(!gear(near(0, 0.12)));
+    assert.equal(near(0, 0).source, 'meadow');
+    assert.ok(gear(far(0, 0.029)));
+    assert.ok(!gear(far(0, 0.03)));
+    const pool = (history) => itemPool(kind, 'distinctive', context, history, campaign.people);
+    const seen = pool([]).choices.map(({ item }) => ({
+      ...context,
+      type: 'item',
+      itemName: item.noun,
+    }));
+    assert.ok(pool(seen).choices.some((row) => !row.item.tags.includes('gear')));
+  }
+});
+
+test('special gear placements require their own terrain and keep the story together', () => {
+  const shore = distinctiveFind({}, { terrain: 'open water', water: 'lake' });
+  assert.match(shore(0.99, 0).sentence, /shallows of the lake.*sword/);
+  for (const terrain of ['light forest', 'dense forest']) {
+    const forest = distinctiveFind({ terrain });
+    assert.match(forest(0, 0, 0.999).sentence, /trunk of a tree.*axe/);
+  }
+  const field = distinctiveFind({ pointsOfInterest: [{ kind: 'battlefield' }] });
+  assert.match(field(0, 0, 0, 0.999).sentence, /old skeleton.*helmet/);
+  const meadow = itemPool('meadow', 'distinctive', context, [], plain);
+  assert.ok(!meadow.gear.some(({ item }) => /skeleton|trunk|shallows/.test(item.placement)));
 });
 
 test('tier and descriptor rolls allow plain, layered and uncanny finds without conflicting materials or effects', () => {

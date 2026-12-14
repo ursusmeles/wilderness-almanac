@@ -14,6 +14,86 @@ const commands = [
   '/d20',
 ];
 
+test('map and Journal reveal the same Arcana and oracle results without duplicate entries', async ({
+  page,
+  isMobile,
+}, info) => {
+  const errors = [];
+  page.on('pageerror', (error) => errors.push(error.message));
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  await page.goto('/?seed=heliotest&generator=10');
+  const root = page.locator('#campaign-workspace');
+  const tools = root.locator('.hp-journal-tools');
+  const journal = root.locator('.hp-journal');
+  const dialog = root.locator('#hp-journal-reveal[open]');
+  const title = dialog.locator('h2');
+  const copy = dialog.locator('.hp-reveal-copy');
+  const proceed = dialog.getByRole('button', { name: 'Continue' });
+  const input = page.locator('#hp-journal-input');
+  await expect(page.locator('#hp-scene canvas')).toHaveAttribute('data-render-state', 'ready');
+  if (isMobile) {
+    await expect(tools).toBeHidden();
+    await page.locator('#hp-find-party').click();
+  } else {
+    await expect(tools).toBeVisible();
+    await page.screenshot({ path: info.outputPath('map-shortcuts.png') });
+  }
+  const source = isMobile ? journal : tools;
+  await page.evaluate(() => {
+    Math.random = () => 0;
+  });
+  await source.getByRole('button', { name: 'Draw an abstract' }).click();
+  await expect(root).toHaveAttribute('data-journal-reveal', '');
+  await expect(title).toBeVisible();
+  await expect(title).toHaveText('The Fool');
+  await expect(dialog.locator('img')).toHaveAttribute('src', '/images/major-arcana/the-fool.png');
+  await expect(dialog.locator('.hp-reveal-card')).not.toHaveClass(/is-covered/);
+  await expect(copy).toHaveCSS('opacity', '1');
+  await page.screenshot({
+    path: info.outputPath('arcana.png'),
+    scale: 'css',
+    animations: 'disabled',
+  });
+  await page.evaluate(() => {
+    Math.random = () => 0.999;
+  });
+  await dialog.getByRole('button', { name: 'Draw again' }).click();
+  await expect(title).toHaveText('The World');
+  await proceed.click();
+  await source.getByRole('button', { name: 'Ask oracle' }).click();
+  await expect(title).toHaveText('6 Yes, and…');
+  await expect(dialog.locator('.hp-reveal-die span').first()).toHaveAttribute('data-pips', '6');
+  await expect(title).toBeVisible();
+  await expect(copy).toHaveCSS('opacity', '1');
+  await page.screenshot({
+    path: info.outputPath('oracle.png'),
+    scale: 'css',
+    animations: 'disabled',
+  });
+  await page.keyboard.press('Escape');
+  if (!isMobile) {
+    await expect(page.locator('#hp-selection')).toHaveValue('0,0');
+    await page.locator('#hp-find-party').click();
+  }
+  await expect(journal.locator('.hp-journal-abstract')).toHaveCount(1);
+  await expect(journal.locator('.hp-journal-abstract')).toContainText('The World');
+  await expect(journal.locator('.hp-journal-oracle')).toHaveCount(1);
+  await input.fill('/oracle -2 Is the pass clear?');
+  await input.press('Enter');
+  await expect(dialog.locator('.hp-reveal-description')).toHaveText('Is the pass clear?');
+  await expect(title).toHaveText('4 Yes, but…');
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await dialog.getByRole('button', { name: 'Roll again' }).click();
+  await expect(root).not.toHaveAttribute('data-journal-reveal', '');
+  await proceed.click();
+  await page.reload();
+  await page.locator('#hp-find-party').click();
+  await expect(dialog).toHaveCount(0);
+  await expect(journal.locator('.hp-journal-abstract')).toContainText('The World');
+  await expect(journal.locator('.hp-journal-oracle kbd')).toHaveText(['6', '4']);
+  expect(errors).toEqual([]);
+});
+
 test('oracle entries show a single result badge with modifiers, copy and reroll preserved', async ({
   page,
 }, info) => {
@@ -30,6 +110,7 @@ test('oracle entries show a single result badge with modifiers, copy and reroll 
   for (const command of ['/oracle', '/oracle -1 Is it safe?', '/oracle -100']) {
     await input.fill(command);
     await page.locator('#hp-journal-add').click();
+    await page.locator('#hp-journal-reveal .primary-button').click();
   }
   await expect(entries.locator('kbd')).toHaveText(['6', '5', '1']);
   await expect(entries.first().locator('.hp-journal-entry-text')).toHaveText('Oracle: 6 Yes, and…');
@@ -37,14 +118,14 @@ test('oracle entries show a single result badge with modifiers, copy and reroll 
   await expect(entries.nth(1)).toContainText('Is it safe?');
   await entries.nth(1).focus();
   await entries.nth(1).getByRole('button', { name: 'Copy journal entry' }).click();
-  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(
-    'Is it safe?\nOracle: 5 Yes.',
-  );
+  const copied = await page.evaluate(() => navigator.clipboard.readText());
+  expect(copied.replaceAll('\r\n', '\n')).toBe('Is it safe?\nOracle: 5 Yes.');
   await page.evaluate(() => {
     Math.random = () => 0;
   });
   await entries.nth(1).focus();
   await entries.nth(1).getByRole('button', { name: 'Reroll journal entry' }).click();
+  await page.locator('#hp-journal-reveal .primary-button').click();
   await expect(entries.nth(1).locator('kbd')).toHaveText('1');
   await expect(entries.nth(1)).toContainText('Is it safe?');
   await page.evaluate(() => {
@@ -74,6 +155,8 @@ test('journal selection, week pages, commands, mentions and entry actions work o
   async function write(text) {
     await input.fill(text);
     await add.click();
+    if (text.startsWith('/oracle'))
+      await page.locator('#hp-journal-reveal .primary-button').click();
   }
   await expect(workspace).toHaveAttribute('data-hex-count', '7');
   await expect(title).toHaveText('Journal');
@@ -136,6 +219,7 @@ test('journal selection, week pages, commands, mentions and entry actions work o
   await input.press('Tab');
   await expect(input).toHaveValue('/abstract ');
   await add.click();
+  await page.locator('#hp-journal-reveal .primary-button').click();
   const abstract = entries.locator('.hp-journal-abstract');
   await expect(abstract).toContainText('Abstract:');
   await expect(abstract.locator('.hp-journal-entry-text')).toHaveText(/\.$/);
@@ -151,6 +235,7 @@ test('journal selection, week pages, commands, mentions and entry actions work o
   );
   await abstract.focus();
   await reroll.click();
+  await page.locator('#hp-journal-reveal .primary-button').click();
   await expect(abstract.locator('.hp-journal-entry-controls')).toHaveCSS('opacity', '0');
   await expect(abstract).not.toBeFocused();
 
@@ -328,7 +413,7 @@ test('the map action follows hex and party selection and clears on empty clicks'
   await expect(action).toHaveAccessibleName('Explore');
   await expect(canvas).toHaveAttribute('data-render-state', 'ready');
   // The seven-hex fixture has empty canvas above and left of the island.
-  const position = { x: 24, y: 32 };
+  const position = { x: 24, y: 100 };
   if (isMobile) await canvas.tap({ position });
   else await canvas.click({ position });
   await clear();
