@@ -646,6 +646,43 @@ test('exploration links both Journals, protects drafts and saves edits with Undo
   expect(errors).toEqual([]);
 });
 
+test('discovery pins outline only exposed visited edges in fog and brighten revisits', async ({
+  page,
+}, info) => {
+  await page.goto('/?seed=heliotest&generator=10');
+  const pins = page.locator('#hp-discovery-pins');
+  const fog = page.locator('#hp-fog');
+  const paths = page.locator('.hp-visit-trail path');
+  const origin = page.locator('.hp-visit-trail path[data-key="0,0"]');
+  const next = page.locator('.hp-visit-trail path[data-key="1,0"]');
+  const edges = (path) => path.evaluate((node) => node.getAttribute('d').split('M').length - 1);
+  const brightness = (path) => path.evaluate((node) => Number(getComputedStyle(node).opacity));
+
+  await pins.click();
+  await expect(paths).toHaveCount(0);
+  await fog.click();
+  await expect(paths).toHaveCount(1);
+  expect(await edges(origin)).toBe(6);
+  await page.locator('#hp-find-party').click();
+  await page.keyboard.press('d');
+  await expect(paths).toHaveCount(2);
+  expect(await edges(origin)).toBe(5);
+  expect(await edges(next)).toBe(5);
+  expect(await brightness(next)).toBeGreaterThan(await brightness(origin));
+  await page.keyboard.press('q');
+  await expect.poll(async () => (await brightness(origin)) > (await brightness(next))).toBe(true);
+  await page.keyboard.press('q');
+  await expect(paths).toHaveCount(3);
+  await expect(page.locator('#hp-scene canvas')).toHaveAttribute('data-render-state', 'ready');
+  await page.locator('.hp-map-stage').screenshot({ path: info.outputPath('trail.png') });
+  await pins.click();
+  await expect(paths).toHaveCount(0);
+  await pins.click();
+  await expect(paths).toHaveCount(3);
+  await fog.click();
+  await expect(paths).toHaveCount(0);
+});
+
 test('GM preparation stays out of the party log and fog hides unvisited discoveries', async ({
   page,
 }) => {

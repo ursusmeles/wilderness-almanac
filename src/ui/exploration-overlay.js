@@ -1,4 +1,5 @@
 import { visibleDiscoveries } from '../application/exploration-records.js';
+import { visitPaths } from './visit-trail.js';
 import './exploration-overlay.css';
 
 const tipGap = 12;
@@ -56,6 +57,7 @@ export function createExplorationOverlay({ root, onExplore, onView }) {
   const layer = document.createElement('div');
   layer.id = 'hp-exploration-overlay';
   layer.innerHTML =
+    '<svg class="hp-visit-trail" width="100%" height="100%" aria-hidden="true"><g></g></svg>' +
     '<div class="hp-hex-markers" aria-hidden="true"></div>' +
     '<button id="hp-explore-map" class="primary-button" type="button" aria-haspopup="dialog" hidden>' +
     icon('compass') +
@@ -63,7 +65,8 @@ export function createExplorationOverlay({ root, onExplore, onView }) {
   scene.after(layer);
   const button = layer.querySelector('button');
   const label = button.querySelector('span');
-  const markers = layer.firstElementChild;
+  const trail = layer.querySelector('.hp-visit-trail g');
+  const markers = layer.querySelector('.hp-hex-markers');
   const listeners = new AbortController();
   const options = { signal: listeners.signal, capture: true, passive: true };
   const reduce = matchMedia('(prefers-reduced-motion: reduce)');
@@ -75,15 +78,20 @@ export function createExplorationOverlay({ root, onExplore, onView }) {
   let height = 0;
   let navigating = false;
   let showMarkers = false;
+  let trailDirty = false;
 
-  function point(cell, dx = 0, dz = 0) {
-    const { x, z } = cell.g.position;
-    const p = project(x + dx, cell.top + 0.02, z + dz);
+  function screenPoint(x, y, z) {
+    const p = project(x, y, z);
     return {
       x: ((p.x + 1) * width) / 2,
       y: ((1 - p.y) * height) / 2,
       visible: Math.abs(p.x) < 1 && Math.abs(p.y) < 1 && Math.abs(p.z) < 1,
     };
+  }
+
+  function point(cell, dx = 0, dz = 0) {
+    const { x, z } = cell.g.position;
+    return screenPoint(x + dx, cell.top + 0.02, z + dz);
   }
 
   function bounds(cell) {
@@ -146,6 +154,21 @@ export function createExplorationOverlay({ root, onExplore, onView }) {
     button.style.transform = 'translate(' + x + 'px,' + Math.round(y) + 'px)';
   }
 
+  function placeTrail() {
+    if (!markerFog) return;
+    // The orthographic axes stay fixed. Pan and zoom move the entire outline.
+    const origin = screenPoint(0, 0, 0);
+    const scale = (width * pose.zoom) / (pose.right - pose.left);
+    trail.setAttribute('transform', `translate(${origin.x} ${origin.y}) scale(${scale})`);
+    if (!trailDirty) return;
+    const paths = visitPaths(state, corners, (x, y, z) => {
+      const p = screenPoint(x, y, z);
+      return [(p.x - origin.x) / scale, (p.y - origin.y) / scale];
+    });
+    trail.replaceChildren(...paths);
+    trailDirty = false;
+  }
+
   function placeMarkers() {
     if (!markers.childElementCount) return;
     for (const node of markers.children) {
@@ -182,6 +205,7 @@ export function createExplorationOverlay({ root, onExplore, onView }) {
       return;
     }
     placeButton();
+    placeTrail();
     placeMarkers();
     placeEffect();
   }
@@ -221,8 +245,12 @@ export function createExplorationOverlay({ root, onExplore, onView }) {
 
   function updateMarkers() {
     const source = showMarkers && state?.campaign.exploration;
-    const fog = source && state.campaign.fogOfWar && state.campaign.hexEdits?.cells;
+    const fog = showMarkers && state?.campaign.fogOfWar && state.campaign.hexEdits?.cells;
     if (source === markerSource && fog === markerFog) return;
+    if (fog !== markerFog) {
+      trailDirty = Boolean(fog);
+      if (!fog) trail.replaceChildren();
+    }
     markerSource = source;
     markerFog = fog;
     markers.replaceChildren(...(source ? markerNodes(state.campaign) : []));

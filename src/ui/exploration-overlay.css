@@ -83,6 +83,20 @@
     }
   }
 
+  .hp-visit-trail {
+    position: absolute;
+    inset: 0;
+    fill: none;
+    stroke: var(--brand-gold);
+    stroke-width: 1.75px;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+    & path {
+      vector-effect: non-scaling-stroke;
+      opacity: calc(0.36 + 0.48 * var(--recency));
+    }
+  }
+
   .hp-hex-markers > span {
     --icon-size: 14px;
     display: grid;
