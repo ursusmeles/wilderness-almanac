@@ -682,7 +682,11 @@ export function createCampaignWorkspace({
     },
     onNextWeek() {
       const result = session.nextWeek(campaignTimeIncrement);
-      if (result.ok) handleAction(result);
+      if (result.ok) {
+        const { notification, ...change } = result;
+        handleAction(change);
+        if (!journalReveal.showPeriod(notification, movement)) mapConsole.notify(notification);
+      }
       return result;
     },
     onEntryAction(action, id) {

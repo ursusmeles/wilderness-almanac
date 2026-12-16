@@ -1547,7 +1547,7 @@
               </dt>
               <dd id="hp-party-poi"></dd>
             </div>
-            <div>
+            <div class="hp-party-coverage">
               <dt>
                 <button
                   type="button"
@@ -1560,9 +1560,15 @@
                     <use href="/icons/pixelarticons.svg#grid-2x2-2"></use>
                   </svg>
                 </button>
-                <span>Hexes visited</span>
+                <span>Hexes visited / explored</span>
               </dt>
-              <dd id="hp-party-visited"></dd>
+              <dd>
+                <span id="hp-party-visited"></span>
+                <span class="hp-coverage-percent" id="hp-party-visited-percent"></span>
+                /
+                <span id="hp-party-explored"></span>
+                <span class="hp-coverage-percent" id="hp-party-explored-percent"></span>
+              </dd>
             </div>
             <div>
               <dt>

@@ -81,10 +81,54 @@
     opacity: 0;
   }
 
+  .hp-map-stage:has(.hp-period-reveal) #hp-explore-map {
+    visibility: hidden;
+  }
+
+  #hp-journal-reveal,
+  .hp-period-reveal {
+    --veil: color-mix(in oklab, var(--hp-bg) 25%, black);
+    color: var(--brand-bone);
+    background: radial-gradient(
+      ellipse,
+      rgb(from var(--veil) r g b / 72%),
+      rgb(from var(--veil) r g b / 92%)
+    );
+  }
+  .hp-period-reveal {
+    --reveal-duration: 1800ms;
+    position: absolute;
+    inset: 0;
+    z-index: var(--z-overlay);
+    display: grid;
+    place-items: center;
+    container-type: size;
+    overflow: clip;
+    pointer-events: none;
+    animation: hp-period-fade var(--reveal-duration) linear both;
+    & > span {
+      font: var(--f-regular) min(4rem, 10cqw, 22cqh)/var(--lh-small) var(--f-display);
+      text-shadow:
+        0 2px 6px black,
+        0 0 0.8em rgb(from var(--brand-gold) r g b / 55%);
+      white-space: nowrap;
+      animation: hp-period-slide var(--reveal-duration) var(--ease-out-3) both;
+    }
+    & .hp-reveal-sparks {
+      --art-width: min(18rem, 55cqw, 48cqh);
+      --stretch: 0.58;
+    }
+  }
+  .hp-period-reveal,
+  [data-journal-reveal=''] #hp-journal-reveal {
+    & .hp-reveal-sparks i {
+      animation: hp-reveal-burst calc(var(--reveal-duration) * 0.6) steps(14)
+        calc(var(--reveal-duration) * var(--impact)) both;
+    }
+  }
   #hp-journal-reveal {
     --icon-size: var(--icon-small);
     --c-color-focus: var(--brand-gold);
-    --veil: color-mix(in oklab, var(--hp-bg) 25%, black);
     --reveal-duration: 1250ms;
     container: reveal / size;
     position: fixed;
@@ -96,12 +140,6 @@
     border: 0;
     margin: 0;
     padding: 0;
-    color: var(--brand-bone);
-    background: radial-gradient(
-      ellipse,
-      rgb(from var(--veil) r g b / 72%),
-      rgb(from var(--veil) r g b / 92%)
-    );
     overscroll-behavior: contain;
     &::backdrop {
       background: rgb(0 0 0 / 24%);
@@ -227,10 +265,6 @@
         animation: hp-die-faces calc(var(--reveal-duration) * 0.28) steps(var(--frames), jump-none)
           2;
       }
-      & .hp-reveal-sparks i {
-        animation: hp-reveal-burst calc(var(--reveal-duration) * 0.6) steps(14)
-          calc(var(--reveal-duration) * var(--impact)) both;
-      }
     }
     @media (prefers-reduced-motion: no-preference) {
       #campaign-workspace:not([data-journal-reveal]) &[open]:not([data-static]) .hp-reveal-copy {
@@ -266,6 +300,11 @@
   @media (max-width: 760px), (max-width: 1024px) and (max-height: 500px) {
     .hp-journal-tools {
       display: none;
+    }
+    /* The Party Journal can be scrolled below the map on a phone. */
+    .hp-period-reveal {
+      position: fixed;
+      background: radial-gradient(ellipse, var(--veil), rgb(from var(--veil) r g b / 85%));
     }
     #hp-journal-reveal {
       inset: 0;
@@ -356,6 +395,31 @@
     }
   }
 
+  @keyframes hp-period-fade {
+    from,
+    to {
+      opacity: 0;
+    }
+    12%,
+    85% {
+      opacity: 1;
+    }
+  }
+  @keyframes hp-period-slide {
+    from,
+    5% {
+      transform: translateX(calc(-50cqw - 50%));
+    }
+    32%,
+    68% {
+      transform: translateX(0);
+      animation-timing-function: ease-in;
+    }
+    95%,
+    to {
+      transform: translateX(calc(50cqw + 50%));
+    }
+  }
   @keyframes hp-reveal-arrival {
     from {
       transform: translate(var(--start-x), var(--start-y));

@@ -79,7 +79,7 @@ export function createJournalReveal(root, { onCommand, onReroll }) {
   const listeners = new AbortController();
   const listen = (target, type, fn) =>
     target.addEventListener(type, fn, { signal: listeners.signal });
-  let entryId, row, active;
+  let entryId, row, active, period;
 
   // A native modal keeps shortcuts and focus off the map. Match the map bounds on
   // desktop, and use the viewport when the mobile Journal is below the fold.
@@ -90,7 +90,37 @@ export function createJournalReveal(root, { onCommand, onReroll }) {
   }
   const resize = new ResizeObserver(align);
 
+  function clearPeriod() {
+    period?.remove();
+    period = undefined;
+  }
+
+  function showPeriod(label, movement) {
+    clearPeriod();
+    if (!movement || reduced.matches || root.hidden || listeners.signal.aborted) return false;
+    // The Journal already announces the new period. Leave focus and input alone.
+    const overlay = document.createElement('div');
+    overlay.className = 'hp-period-reveal';
+    overlay.setAttribute('aria-hidden', 'true');
+    const title = document.createElement('span');
+    title.textContent = label;
+    overlay.append(title, burst());
+    stage.append(overlay);
+    period = overlay;
+    const fade = overlay.getAnimations()[0];
+    if (!fade) {
+      clearPeriod();
+      return false;
+    }
+    const done = () => {
+      if (period === overlay) clearPeriod();
+    };
+    fade.finished.then(done, done);
+    return true;
+  }
+
   function finish() {
+    clearPeriod();
     active = undefined;
     root.removeAttribute('data-journal-reveal');
     row?.removeAttribute('data-revealing');
@@ -187,6 +217,7 @@ export function createJournalReveal(root, { onCommand, onReroll }) {
   listen(reduced, 'change', finish);
   return {
     show,
+    showPeriod,
     close,
     dispose() {
       close();

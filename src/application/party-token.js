@@ -74,6 +74,9 @@ export function partyMetadata(world, campaign, { visibleWorld = world } = {}) {
     .filter((other) => campaign.hexEdits?.cells[other.key]?.visited)
     .map((other) => other.key);
   const visited = visitedKeys.length;
+  // A saved search period counts even if all discoveries were later removed.
+  const explored = visitedKeys.filter((key) => campaign.exploration?.hexes[key]?.week).length;
+  const coverage = (count) => (land.length ? Math.round((count / land.length) * 100) : 0);
   return {
     cell,
     settlement: settlement ? distance(cell, settlement) : null,
@@ -85,7 +88,9 @@ export function partyMetadata(world, campaign, { visibleWorld = world } = {}) {
     visited,
     visitedKeys,
     land: land.length,
-    percent: land.length ? Math.round((visited / land.length) * 100) : 0,
+    percent: coverage(visited),
+    explored,
+    exploredPercent: coverage(explored),
     weeks: campaignWeek(campaign),
   };
 }

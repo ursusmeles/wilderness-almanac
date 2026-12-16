@@ -184,6 +184,63 @@ test('oracle entries show a single result badge with modifiers, copy and reroll 
   expect(errors).toEqual([]);
 });
 
+test('starting a new period shows its name once and clears without confirmation', async ({
+  page,
+}, info) => {
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  await page.goto('/?seed=heliotest&generator=10');
+  await page.locator('#hp-find-party').click();
+  const reveal = page.locator('.hp-period-reveal');
+  const last = page.locator('[data-week-page="last"]');
+  const start = page.locator('#hp-journal-start');
+  for (const [unit, period] of [
+    ['week', 'Week 2'],
+    ['day', 'Day 3'],
+    ['session', 'Session 4'],
+  ]) {
+    if (unit !== 'week') {
+      await page.locator('#hp-appearance-settings').click();
+      await page.locator('#settings-time-increment label').filter({ hasText: unit }).click();
+      await page.locator('#settings-save').click();
+      await expect(page.locator('#settings-dialog')).toBeHidden();
+    }
+    await last.click();
+    await expect(reveal).toHaveCount(0);
+    await start.click();
+    await expect(reveal).toHaveText(period);
+    await expect(reveal).toBeInViewport();
+    await expect(page.locator('dialog[open]')).toHaveCount(0);
+    await expect(page.locator('#hp-journal-input')).toBeEnabled();
+    if (unit === 'week') {
+      const positions = await reveal.evaluate((node) => {
+        const duration = node.getAnimations()[0].effect.getTiming().duration;
+        const animations = node.getAnimations({ subtree: true });
+        for (const animation of animations) animation.pause();
+        return [0, 1, 0.5].map((progress) => {
+          for (const animation of animations) animation.currentTime = duration * progress;
+          const box = node.firstElementChild.getBoundingClientRect();
+          return box.left + box.width / 2 - node.getBoundingClientRect().left;
+        });
+      });
+      const width = await reveal.evaluate((node) => node.clientWidth);
+      expect(positions[0]).toBeLessThan(0);
+      expect(positions[1]).toBeGreaterThan(width);
+      expect(positions[2]).toBeCloseTo(width / 2, 0);
+      await page.screenshot({ path: info.outputPath('period.png'), scale: 'css' });
+      await reveal.evaluate((node) =>
+        node.getAnimations({ subtree: true }).forEach((a) => a.play()),
+      );
+    }
+    await expect(reveal).toHaveCount(0);
+    await expect(page.locator('#hp-journal-week')).toHaveText(period);
+  }
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await last.click();
+  await start.click();
+  await expect(page.locator('#hp-journal-week')).toHaveText('Session 5');
+  await expect(reveal).toHaveCount(0);
+});
+
 test('journal selection, week pages, commands, mentions and entry actions work on desktop and mobile', async ({
   page,
 }, testInfo) => {
@@ -566,9 +623,12 @@ test('exploration links both Journals, protects drafts and saves edits with Undo
   const modal = page.locator('dialog.hp-hex-dialog');
   const result = page.locator('#exploration-window[open]');
   await party.click();
+  await expect(page.locator('#hp-party-visited')).toHaveText('1');
+  await expect(page.locator('#hp-party-explored')).toHaveText('0');
   await input.fill('Keep this draft');
   await explore.click();
   await expect(log).toHaveCount(1);
+  await expect(page.locator('#hp-party-explored')).toHaveText('1');
   await expect(input).toHaveValue('Keep this draft');
   const first = log.locator('.hp-discovery-list li > p').first();
   await expect(first).toHaveText(/.+/);

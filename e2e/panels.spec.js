@@ -223,7 +223,7 @@ test('Party replaces both tools, edits its header, navigates calendar and retain
     'Location',
     'Nearest settlement',
     'Nearest POI',
-    'Hexes visited',
+    'Hexes visited / explored',
     'Week',
   ]);
   const rows = await page

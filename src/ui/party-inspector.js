@@ -96,7 +96,10 @@ export function createPartyInspector(
       el('poi').textContent = metadata.poi
         ? `${metadata.poi.name}, ${steps(metadata.poi.distance)}`
         : none;
-      el('visited').textContent = `${metadata.visited} (${metadata.percent}%)`;
+      el('visited').textContent = metadata.visited;
+      el('visited-percent').textContent = `(${metadata.percent}%)`;
+      el('explored').textContent = metadata.explored;
+      el('explored-percent').textContent = `(${metadata.exploredPercent}%)`;
       el('locate-settlement').disabled = metadata.settlementKey === null;
       el('locate-poi').disabled = metadata.poi === null;
       el('locate-visited').disabled = metadata.visited === 0;

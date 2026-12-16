@@ -204,6 +204,14 @@ test('party metadata includes the current settlement, POI name and only non-open
         cells.filter((cell) => cell.key !== '2,0').map((cell) => [cell.key, { visited: true }]),
       ),
     },
+    exploration: {
+      hexes: {
+        '0,0': { discoveries: [{ manual: true }], notes: [] },
+        '1,0': { week: 1, discoveries: [], notes: [] },
+        '2,0': { week: 1, discoveries: [], notes: [] },
+        '-1,0': { week: 1, discoveries: [], notes: [] },
+      },
+    },
   };
   const metadata = partyMetadata({ cells }, record);
   assert.equal(metadata.settlement, 0);
@@ -213,6 +221,8 @@ test('party metadata includes the current settlement, POI name and only non-open
   assert.deepEqual(metadata.visitedKeys, ['0,0', '1,0']);
   assert.equal(metadata.land, 3);
   assert.equal(metadata.percent, 67);
+  assert.equal(metadata.explored, 1);
+  assert.equal(metadata.exploredPercent, 33);
   assert.equal(metadata.weeks, 1);
   assert.equal(
     partyMetadata(
@@ -227,6 +237,7 @@ test('party metadata includes the current settlement, POI name and only non-open
   );
   const empty = partyMetadata({ cells: [cells[3]] }, { ...record, partyToken: { key: '-1,0' } });
   assert.equal(empty.percent, 0);
+  assert.equal(empty.exploredPercent, 0);
   assert.equal(empty.poi, null);
   assert.equal(empty.settlement, null);
   assert.equal(empty.settlementKey, null);

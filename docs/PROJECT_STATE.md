@@ -158,6 +158,10 @@ Inspector road exits edit reciprocal connections and reject impassable sides. Ad
 Hex and party selections are exclusive. An active hex shows its Inspector,
 Journal and eligible map action. Selecting the party opens the combined Party
 panel and shows the map action for the party's current hex when eligible.
+The party overview pairs visited and explored counts, with percentages of
+land coverage when space permits. Explored hexes are visited land or river
+hexes with a recorded search period. A note or manual discovery alone does
+not count as a search.
 Clicking empty map or workspace space clears a single hex selection after the
 unsaved-edit check. Multiselect
 edits commit atomically with one Undo action. Party movement marks destinations
@@ -202,6 +206,12 @@ and settle on the saved score.
 The optional description below the title currently holds oracle questions.
 During the animation, the new Journal row stays hidden and preview jobs wait.
 Movement Off and reduced motion show the answer immediately.
+
+Starting a day, week or session briefly dims the map and slides the new
+period label in from the left and out to the right. The overlay uses the
+viewport on mobile, leaves input available and clears automatically. Paging
+through the Journal and changing units never trigger it. Movement Off and
+reduced motion keep the ordinary status message.
 
 Party Journal artwork derives from saved result text in `ui/journal-artwork.js`, including older entries
 without command metadata. The newest abstract and newest oracle entry across the

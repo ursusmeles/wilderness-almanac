@@ -2139,6 +2139,7 @@
     font: var(--f-regular) var(--text-heading)/var(--lh-medium) var(--f-display);
   }
   .hp-party-overview .hp-hex-distances {
+    container: party-facts / inline-size;
     margin: 0;
     gap: 0;
     & > div {
@@ -2151,6 +2152,18 @@
       display: flex;
       align-items: center;
       gap: var(--space-3xs);
+    }
+    & > .hp-party-coverage {
+      grid-template-columns: minmax(0, 1fr) max-content;
+      & dd {
+        white-space: nowrap;
+      }
+    }
+    & .hp-coverage-percent {
+      color: var(--c-text-muted);
+      @container party-facts (width < 20rem) {
+        display: none;
+      }
     }
   }
   .hp-party-portrait {
