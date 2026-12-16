@@ -165,17 +165,17 @@
       border-color: var(--brand-gold);
       color: var(--brand-ink);
     }
-    &[data-kind='abstract'] {
-      --card-copy-width: 22rem;
-    }
     & .hp-reveal-layout {
       --art-width: min(12rem, 27cqw, 34cqh);
       display: grid;
-      grid-template-columns: var(--art-width) min(var(--card-copy-width, 19rem), 48cqw);
+      grid-template-columns: var(--art-width) min(19rem, 48cqw);
       gap: min(var(--space-2xl), 8cqw);
       align-items: center;
       margin: auto;
       padding: var(--space-l) var(--space-s);
+    }
+    &[data-kind='abstract'] .hp-reveal-layout {
+      grid-template-columns: var(--art-width) min(24rem, 55cqw);
     }
     & .hp-reveal-figure {
       display: grid;
@@ -230,8 +230,20 @@
       }
     }
     &[data-kind='abstract'] .hp-reveal-description {
+      color: var(--brand-gold);
       font-weight: var(--f-medium);
       text-wrap: balance;
+    }
+    & #hp-reveal-world {
+      margin: var(--space-s) 0 0;
+      color: var(--brand-bone);
+      font-size: var(--text-subtitle);
+      line-height: var(--lh-reading);
+      white-space: pre-line;
+      text-wrap: balance;
+      &:empty {
+        display: none;
+      }
     }
     & .hp-reveal-description {
       color: var(--brand-bone);
@@ -281,11 +293,17 @@
     @container reveal (width < 32rem) and (height > 28rem) {
       & .hp-reveal-layout {
         --art-width: min(40cqw, 21cqh);
-        grid-template-columns: min(85cqw, var(--card-copy-width, 20rem));
+        grid-template-columns: min(85cqw, 20rem);
         justify-items: center;
         text-align: center;
         gap: var(--space-l);
         padding-block: var(--space-2xl);
+      }
+      &[data-kind='abstract'] .hp-reveal-layout {
+        --art-width: min(34cqw, 17cqh, 9rem);
+        grid-template-columns: min(100cqw - 2 * var(--space-s), 24rem);
+        padding-block: var(--space-m);
+        gap: min(3cqh, var(--space-l));
       }
       & #hp-reveal-result {
         font-size: var(--step-5);
@@ -301,6 +319,31 @@
       }
       & .hp-reveal-copy .cluster {
         margin-top: var(--space-s);
+      }
+    }
+    @container reveal ((height < 43rem) and (width < 32rem)) or (height < 31rem) {
+      &[data-kind='abstract'] {
+        & .hp-reveal-layout {
+          gap: var(--space-s);
+        }
+        & #hp-reveal-result {
+          font-size: clamp(var(--text-title), 7.5cqw, 2rem);
+          margin-top: var(--space-2xs);
+        }
+        & .hp-reveal-description,
+        & #hp-reveal-world {
+          margin-top: var(--space-xs);
+          font-size: var(--text-body);
+        }
+        & .hp-reveal-copy .cluster {
+          margin-top: var(--space-s);
+        }
+      }
+    }
+    @container reveal (height <= 28rem) {
+      &[data-kind='abstract'] .hp-reveal-layout {
+        grid-template-columns: var(--art-width) min(62cqw, 24rem);
+        padding-block: var(--space-s);
       }
     }
   }

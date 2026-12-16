@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  abstractResult,
   journalCommand,
   rollDice,
   mentionOptions,
@@ -9,6 +10,7 @@ import {
   ORACLE_ANSWERS,
   isClearableJournalRoll,
 } from '../src/application/party-journal.js';
+import { ARCANA } from '../src/data/major-arcana.js';
 import { createCampaignSession } from '../src/application/campaign-session.js';
 import {
   createCampaign,
@@ -135,7 +137,10 @@ test('legacy printed rolls can be regenerated while malformed command metadata i
     assert.equal(session.regenerateJournal(entry.id, () => 0.999).ok, true);
   const journal = session.snapshot().campaign.journal;
   assert.equal(journal[0].text, '2d6+1: 6 + 6 + 1 = 13');
-  assert.equal(journal[1].text, 'Abstract: The World');
+  assert.equal(
+    journal[1].text,
+    'Abstract: The World\nan eclipse\na ring of islands\nsalt on the lips',
+  );
   assert.match(journal[2].text, /^Are we safe\?\nOracle: Yes /);
   assert.throws(() => validateJournal([{ ...entries[0], command: '/help' }]));
 });
@@ -248,7 +253,7 @@ test('dice parse mixed terms, preserve separate totals, validate the whole comma
   assert.equal(session.snapshot().campaign.journal[0].text, '2d6+1: 1 + 1 + 1 = 3');
 });
 
-test('oracle clamps modifiers, preserves questions and references; abstract draws from Major Arcana', () => {
+test('oracle clamps modifiers and preserves questions and references', () => {
   for (let face = 1; face <= 6; face++)
     assert.match(
       journalCommand('/oracle', [], () => (face - 1) / 6).text,
@@ -266,8 +271,54 @@ test('oracle clamps modifiers, preserves questions and references; abstract draw
     () => 0.5,
   );
   assert.deepEqual(result.mentions, [{ type: 'party', key: 'party', start: 0, end: 12 }]);
-  assert.equal(journalCommand('/abstract', [], () => 0).text, 'Abstract: The Fool');
-  assert.equal(journalCommand('/abstract', [], () => 0.999).text, 'Abstract: The World');
+});
+
+test('each Arcana card draws three distinct world prompts without changing its pool', () => {
+  const cards = Object.entries(ARCANA);
+  assert.equal(cards.length, 22);
+  const words = new Set();
+  for (const [index, [title, { meanings, world }]] of cards.entries()) {
+    assert.equal(meanings.length, 3);
+    assert.equal(world.length, 6);
+    for (const term of [...meanings, ...world]) words.add(term.toLowerCase());
+    const original = world.slice();
+    for (const pick of [0, 0.999]) {
+      const rolls = [(index + 0.5) / cards.length, pick, pick, pick];
+      const entry = journalCommand('/abstract', [], () => rolls.shift());
+      const prompts = pick ? original.slice(-3).reverse() : original.slice(0, 3);
+      assert.deepEqual(abstractResult(entry.text), { title, meanings, prompts });
+      assert.equal(isClearableJournalRoll(entry), true);
+    }
+    assert.deepEqual(world, original);
+  }
+  assert.equal(words.size, 198);
+});
+
+test('a fresh draw of the same card replaces its prompts and survives campaign transfer', () => {
+  const { session } = fixture();
+  const first = session.addJournal('/abstract', [], () => 0).journalEntry;
+  assert.equal(first.text, 'Abstract: The Fool\nbare feet\na dare\nseeds on the wind');
+  const rolls = [0, 0.999, 0, 0.5];
+  const next = session.regenerateJournal(first.id, () => rolls.shift()).journalEntry;
+  assert.equal(next.id, first.id);
+  const saved = importCampaign(exportCampaign(session.snapshot().campaign));
+  assert.deepEqual(saved.journal, [next]);
+  assert.deepEqual(abstractResult(saved.journal[0].text).prompts, [
+    'a shower of falling stars',
+    'bare feet',
+    'a gap in the hedge',
+  ]);
+  const legacy = { kind: 'abstract', text: 'Abstract: The Fool' };
+  assert.equal(abstractResult(legacy.text).prompts, undefined);
+  assert.equal(isClearableJournalRoll(legacy), true);
+  assert.equal(
+    isClearableJournalRoll({ ...legacy, text: legacy.text + '\nA note to keep.' }),
+    false,
+  );
+  assert.equal(
+    isClearableJournalRoll({ ...first, text: first.text.replace('a dare', 'a note') }),
+    false,
+  );
 });
 
 test('plain text, Unicode character limits, structured references and visited-first autocomplete are bounded', () => {

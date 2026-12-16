@@ -208,10 +208,13 @@ appears. Both reveals use the same pixel burst. The workspace preloads and
 decodes the six d6 sprites. Rolls skip any intermediate faces still loading
 and settle on the saved score.
 The description below the title shows the oracle question or the card’s
-three meanings. The reveal and Party Journal look up the same meanings
-from `ARCANA_MEANINGS` in `application/party-journal.js` using the saved
-card name. This covers older draws and keeps saved text and `/clear`
-behaviour unchanged. Copying an entry includes the displayed meanings.
+three fixed meanings. On each card draw, `application/party-journal.js`
+samples three of that card’s six world prompts without replacement from
+`data/major-arcana.js`. It saves each prompt on its own line after the
+card name in the existing journal text. The reveal and Journal read this
+same selection. Copy includes the meanings and prompts. Older card-only
+entries keep their original meanings without a retroactive roll. `/clear`
+recognises both formats and preserves entries with extra notes.
 During the animation, the new Journal row stays hidden and preview jobs wait.
 Movement Off and reduced motion show the answer immediately.
 

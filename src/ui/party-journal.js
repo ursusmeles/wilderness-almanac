@@ -16,7 +16,7 @@ import { renderDiscoveryList } from './discovery-list.js';
 import { discoveryHeading } from './hex-prompt.js';
 import { journalWindow, reconcileRows } from './journal-rows.js';
 import { createJournalEditor } from './journal-editor.js';
-import { journalArtwork, oracleSpan } from './journal-artwork.js';
+import { capitalizePrompt, journalArtwork, oracleSpan } from './journal-artwork.js';
 import { revealUI, tintUI } from './motion.js';
 
 // Span offsets refer to saved plain text. Kbd nodes are derived, never stored HTML.
@@ -358,12 +358,14 @@ export function createPartyJournal(
     } else {
       const artwork = journalArtwork(entry);
       if (artwork) appendJournalArtwork(node, artwork);
-      appendText(text, entry);
+      if (artwork?.prompts) text.append(`Abstract: ${artwork.title}.`);
+      else appendText(text, entry);
       if (artwork?.meanings) {
         const meanings = document.createElement('span');
         meanings.className = 'hp-journal-meanings';
         meanings.textContent = `${artwork.meanings.join(', ')}.`;
         text.append('\n', meanings);
+        if (artwork.prompts) text.append(`\n${capitalizePrompt(artwork.prompts.join(', '))}.`);
       }
     }
     node.querySelector('[data-entry-action="regenerate"]').hidden = ![

@@ -1,6 +1,7 @@
-import { ARCANA_MEANINGS, MAJOR_ARCANA } from '../application/party-journal.js';
+import { abstractResult } from '../application/party-journal.js';
 
 export const oracleDieSrc = (face) => `/images/oracle-dice/d6-${face}.png`;
+export const capitalizePrompt = (text) => text[0].toUpperCase() + text.slice(1);
 
 // Both surfaces read the saved answer, including modifiers and the d6 cap.
 export function oracleSpan(entry) {
@@ -19,13 +20,11 @@ export function oracleSpan(entry) {
 
 export function journalArtwork(entry) {
   if (entry.kind === 'abstract') {
-    const title = entry.text.trim().split('\n')[0].replace(/\.$/, '');
-    const card = MAJOR_ARCANA.find((name) => title === `Abstract: ${name}`);
-    if (card)
+    const draw = abstractResult(entry.text);
+    if (draw)
       return {
-        title: card,
-        meanings: ARCANA_MEANINGS[card],
-        src: `/images/major-arcana/${card.toLowerCase().replaceAll(' ', '-')}.png`,
+        ...draw,
+        src: `/images/major-arcana/${draw.title.toLowerCase().replaceAll(' ', '-')}.png`,
         className: 'hp-journal-card',
         width: 94,
         height: 194,

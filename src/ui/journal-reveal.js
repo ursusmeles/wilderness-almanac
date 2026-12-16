@@ -1,5 +1,5 @@
 import { createMapDialog } from './map-dialog.js';
-import { journalArtwork, oracleDieSrc } from './journal-artwork.js';
+import { capitalizePrompt, journalArtwork, oracleDieSrc } from './journal-artwork.js';
 import './journal-reveal.css';
 
 function sprite(src) {
@@ -155,6 +155,8 @@ export function createJournalReveal(root, { onCommand, onReroll }) {
     dialog.querySelector('.hp-reveal-description').textContent = oracle
       ? artwork.description
       : artwork.meanings.join(' · ');
+    dialog.querySelector('#hp-reveal-world').textContent =
+      artwork.prompts?.map(capitalizePrompt).join('\n') ?? '';
     again.querySelector('span').textContent = oracle ? 'Roll again' : 'Draw again';
     figure.replaceChildren(art);
     if (animate) figure.append(burst());

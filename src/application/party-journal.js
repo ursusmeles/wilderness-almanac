@@ -1,3 +1,4 @@
+import { ARCANA } from '../data/major-arcana.js';
 import { hexAddress } from '../generation/hex.js';
 import { hexName } from './hex-description.js';
 import { timeIncrementLabels } from './campaign-time.js';
@@ -8,7 +9,7 @@ const MAX_JOURNAL_ENTRIES = 20000;
 export const JOURNAL_COMMANDS = [
   { label: '/help', description: 'Show commands and mentions' },
   { label: '/clear', description: 'Clear rolls without notes and dismiss help' },
-  { label: '/abstract', description: 'Draw a Major Arcana card with three meanings' },
+  { label: '/abstract', description: 'Draw a Major Arcana card and three world prompts' },
   { label: '/explore', description: 'Explore the party’s hex or show its discoveries' },
   { label: '/oracle', description: 'Roll an oracle; optional modifier and question' },
   ...[4, 6, 8, 10, 12, 20].map((sides) => ({
@@ -17,35 +18,11 @@ export const JOURNAL_COMMANDS = [
   })),
 ];
 export const ORACLE_ANSWERS = ['No, and…', 'No', 'No, but…', 'Yes, but…', 'Yes', 'Yes, and…'];
-export const ARCANA_MEANINGS = {
-  'The Fool': ['Beginnings', 'innocence', 'recklessness'],
-  'The Magician': ['Willpower', 'creation', 'deception'],
-  'The High Priestess': ['Connection', 'forbidden knowledge', 'secrecy'],
-  'The Empress': ['Fertility', 'abundance', 'jealousy'],
-  'The Emperor': ['Authority', 'protection', 'tyranny'],
-  'The Hierophant': ['Tradition', 'faith', 'rebellion'],
-  'The Lovers': ['Desire', 'choice', 'betrayal'],
-  'The Chariot': ['Ambition', 'victory', 'aggression'],
-  Strength: ['Courage', 'restraint', 'self-doubt'],
-  'The Hermit': ['Solitude', 'guidance', 'isolation'],
-  'Wheel of Fortune': ['Destiny', 'opportunity', 'reversal'],
-  Justice: ['Truth', 'fairness', 'prejudice'],
-  'The Hanged Man': ['Surrender', 'patience', 'sacrifice'],
-  Death: ['Endings', 'transformation', 'stagnation'],
-  Temperance: ['Balance', 'reconciliation', 'excess'],
-  'The Devil': ['Temptation', 'addiction', 'liberation'],
-  'The Tower': ['Ruin', 'revelation', 'escape'],
-  'The Star': ['Hope', 'renewal', 'despair'],
-  'The Moon': ['Instinct', 'illusion', 'fear'],
-  'The Sun': ['Joy', 'vitality', 'disappointment'],
-  Judgement: ['Awakening', 'forgiveness', 'denial'],
-  'The World': ['Belonging', 'completion', 'anxiety'],
-};
-export const MAJOR_ARCANA = Object.keys(ARCANA_MEANINGS);
+export const MAJOR_ARCANA = Object.keys(ARCANA);
 const JOURNAL_HELP = [
   'Write a note (300 characters). Mention @party, #week or $hex; search hexes by name or coordinates. Use ↑/↓ and Tab to accept a suggestion.',
   '/help shows these commands until the next journal entry. /clear removes dice, abstract and oracle rolls without a note or question throughout this party’s journal, and dismisses help.',
-  '/abstract draws a Major Arcana card with three meanings. /explore searches the party’s hex once. Use it again to see the same discoveries.',
+  '/abstract draws a Major Arcana card with three meanings and three random world prompts. /explore searches the party’s hex once. Use it again to see the same discoveries.',
   '/oracle [modifier] [question] rolls a d6 oracle, with the modified total limited to 1–6. Add a question to keep that roll when clearing.',
   'Roll dice: /2d6+1 4d6 1d20. Use + and - to combine d4, d6, d8, d10, d12 and d20. Spaces separate rolls.',
 ].join('\n\n');
@@ -54,11 +31,42 @@ export const journalHelp = (increment) =>
 export const isAutomatedJournalEntry = (entry) =>
   ['move', 'rename', 'week', 'explore'].includes(entry.kind);
 
+// Keep the card on the first line for older clients. Save each sampled
+// prompt on its own line so opening the journal never rerolls the draw.
+const PROMPTS_PER_DRAW = 3;
+function drawAbstract(random) {
+  const card = MAJOR_ARCANA[Math.floor(random() * MAJOR_ARCANA.length)];
+  const pool = ARCANA[card].world.slice();
+  const prompts = Array.from(
+    { length: PROMPTS_PER_DRAW },
+    () => pool.splice(Math.floor(random() * pool.length), 1)[0],
+  );
+  return [`Abstract: ${card}`, ...prompts].join('\n');
+}
+
+export function abstractResult(text) {
+  const [line, ...prompts] = text.trim().replace(/\.$/, '').split('\n');
+  const heading = line.replace(/\.$/, '');
+  const title = MAJOR_ARCANA.find((name) => heading === `Abstract: ${name}`);
+  if (!title) return;
+  const { meanings, world } = ARCANA[title];
+  if (
+    prompts.length === PROMPTS_PER_DRAW &&
+    new Set(prompts).size === PROMPTS_PER_DRAW &&
+    prompts.every((prompt) => world.includes(prompt))
+  )
+    return { title, meanings, prompts };
+  return { title, meanings };
+}
+
 // Imported/older results may carry trailing notes without command metadata. Only clear
 // complete, recognizable result text so those notes and oracle questions survive.
 export function isClearableJournalRoll(entry) {
   const text = entry.text.trim().replace(/\.$/, '');
-  if (entry.kind === 'abstract') return MAJOR_ARCANA.some((card) => text === `Abstract: ${card}`);
+  if (entry.kind === 'abstract') {
+    const draw = abstractResult(entry.text);
+    return Boolean(draw && (draw.prompts || text === `Abstract: ${draw.title}`));
+  }
   if (entry.kind === 'oracle') {
     const match = text.match(/^Oracle: (.+) \(d6: [1-6](?: [−+] \d+)? = -?\d+(?: → [1-6])?\)$/);
     return Boolean(match && ORACLE_ANSWERS.includes(match[1]));
@@ -273,7 +281,7 @@ export function journalCommand(source, mentions = [], random = Math.random) {
   if (input === '/abstract')
     return {
       kind: 'abstract',
-      text: `Abstract: ${MAJOR_ARCANA[Math.floor(random() * MAJOR_ARCANA.length)]}`,
+      text: drawAbstract(random),
       mentions: [],
       command: source,
       commandMentions: refs,
