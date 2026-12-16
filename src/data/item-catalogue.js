@@ -821,7 +821,7 @@ add(
   {
     'belt buckle': 'metal',
     'torn banner': 'cloth damaged guard',
-    helmet: 'metal guard',
+    helmet: 'gear metal guard',
     'pair of military boots': 'leather pair guard',
     'handful of copper coins': 'bundle',
   },

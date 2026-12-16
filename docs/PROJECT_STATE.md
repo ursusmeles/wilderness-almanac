@@ -178,6 +178,10 @@ as its toolbar moves. Desktop supports remembered sizing and folding.
 Unsaved forms guard navigation and selection changes. Back returns focus to
 the campaign card when available. Journal edits keep focus on a useful action,
 and switching tools preserves older Party Journal entries and drafts.
+Entry icons in both Journals appear on hover, tap or keyboard focus. A
+discovery inside a Party Journal event and a note attached to a discovery
+each reveal their own actions. Hidden controls retain their space and tab
+order but ignore pointer input.
 Tapping an enabled control skips automatic help. Disabled reasons and
 explicit Pixelart warnings remain available on touch, alongside mouse hover
 and keyboard descriptions. Hover help waits 300 ms and keyboard focus shows it

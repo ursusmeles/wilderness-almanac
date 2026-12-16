@@ -255,6 +255,7 @@ export function renderDiscoveryList(
       continue;
     }
     item.tabIndex = -1;
+    if (heading) item.classList.add('hp-journal-row');
     targets.set(row.id, item);
     const label = document.createElement('span');
     label.className = 'hp-discovery-label cluster';

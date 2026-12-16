@@ -84,9 +84,11 @@ the new discovery and records the current period. In this single-discovery
 window, **Regenerate** asks before replacing just that description. Its period
 and attached notes stay in place.
 
-In either Journal, hover over a discovery or focus its controls to copy the
-description, edit it, remove it or attach a note. You can also regenerate a
-generated discovery in its original category.
+In either Journal, hover over an entry or tap it on a touchscreen to show
+its actions. You can also use Tab to reach them. Discoveries and attached
+notes have separate actions. You can copy a discovery's description, edit it,
+remove it or attach a note. You can also regenerate a generated discovery
+in its original category.
 **Re-explore hex** at the top of the Journal asks before replacing the generated
 set. It keeps manual entries and notes.
 Both Journals show the same discoveries. If another discovery depends on one

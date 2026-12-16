@@ -514,11 +514,6 @@ export function createPartyJournal(
   listen(entriesHost, 'focusin', (event) => {
     if (event.target.closest('.hp-journal-entry')) clearInactive();
   });
-  listen(entriesHost, 'pointerdown', (event) => {
-    if (event.target.closest('button')) return;
-    const row = event.target.closest('.hp-journal-entry');
-    (row?.querySelector('.hp-journal-entry-summary') ?? row)?.focus({ preventScroll: true });
-  });
   function toggleArtwork(row) {
     const disclosure = row?.querySelector('.hp-journal-disclosure');
     if (!disclosure || isBusy()) return;
