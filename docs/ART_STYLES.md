@@ -7,7 +7,7 @@ Low poly is the default map art. Pixelart is an optional campaign appearance, se
 - Keep solid, lit 3D objects, orthographic/isometric composition, depth occlusion and geometry-based picking. Crowns and branches cast and receive shadows and use the existing wind and time-of-day controls.
 - Build natural silhouettes with seeded variations in shape, size, angle and colour. Use coherent foliage clumps and uneven branching, respecting the existing footprint, token/POI reservations and forest placement. Avoid uniform plantation-like crowns.
 - Make pixel patterns from connected patches, leaf/needle fans, dark recesses and restrained growth highlights. Colour boundaries belong in textures; geometry supplies silhouette and relief. A separate polygon for every coloured pixel is too expensive on full forests.
-- Give each species eight OKLCH swatches with its own hue, lightness and chroma, plus distinct bark. The map's element colour supplies a bounded 22% hue tint and small lightness/chroma adjustments. Props retain their material identity across palettes. Per-prop temperature and foliage-tone variation remain.
+- Give each species eight OKLCH swatches with its own hue, lightness and chroma, plus distinct bark. The base foliage ramp takes a 22% hue tint capped at 22 degrees, with small lightness and chroma adjustments. Brighter leaves can pick up more of the map palette. Per-prop temperature and foliage-tone variation remain.
 - Apply night colouring after the species ramp and fog grayscale after that. Palette independence does not override scene lighting or visibility rules.
 - Keep world generation, names, tree counts, dressing descriptors, seed replay, locks and exports intact. Visual species choices happen in the renderer. The optional thumbnail-cache revision invalidates old model previews.
 
@@ -25,9 +25,13 @@ Named fir, spruce and pine woods use their corresponding models. Evergreen minor
 
 For a light-forest hex, a lone deciduous tree in its hex, an outlying deciduous tree, or a tree outside a named forest, two of five detail-seed outcomes choose birch: approximately 40% across these trees. The remaining outcomes retain the named deciduous type where possible, otherwise selecting oak, beech or ash. This includes light woods still labelled ash, oak or another existing name. It is a repeatable proportion, not a per-hex quota, so small groups can differ. Dense birch woods retain their birch identity. Mixed evergreen/deciduous edges respect the neighbouring type before applying the same light/lone-tree rule.
 
-Warm element colours broaden the deciduous ramps into seasonal foliage: golden birch, rusty oak, copper beech and amber ash, with retained green/cool patches and deeper warm shadows. A smooth hue-based response and the existing per-tree foliage tone vary the transition, rather than tinting every leaf the same orange. Neutral/cool palettes retain the normal species-led greens. This seasonal response is specific to deciduous foliage; the accepted evergreen ramps stay unchanged.
-
 Fruit-bearing trees retain a separate rounded orchard form and their original ten fruit positions/colour choices. Fruit uses small cubes instead of subdivided spheres to keep the pixelart detail inexpensive. These trees are excluded from the decorative birch substitution. None of these choices rewrites map names or saved species data.
+
+## Foliage colours
+
+Warm element colours give deciduous trees their seasonal colours, including golden birch, rusty oak, copper beech and amber ash. The leaf hue and per-tree tone vary the transition. High spring keeps the species greens and Thronefall keeps the autumn colours.
+
+As the leaf hue moves away from the gold-to-green range or loses chroma, the midtones and highlights blend towards the palette in OKLab. This gives Wild cherry pink leaves and Blood moon pale ones. The deepest shade and bark keep their original colours. Evergreen needles retain more of their species colour than broad leaves. Orchard trees and vineyard leaves share the same ramp.
 
 ## Ground dressing, wetlands and farmland
 
@@ -93,4 +97,4 @@ For structures and terrain, compare every landmark family, roof finishes, all cr
 
 The shared mesh pipeline selects the original nature/farmland/grain builders or their `pixel-*` counterparts. Terrain, structures, roads, crossings, fog and ownership share the existing lifecycle with explicit style choices. Low poly keeps its original roofs, arches, terrain colours, waves, banners, party models and light radii/intensities; Pixelart keeps its own stepped forms, textures, canopy LOD and enhanced light profile. The input/render coalescing improvements apply to both. Style switches keep the map group and cell-array references stable for controls, release old meshes, and release unused pixel materials/textures when returning to Low poly. No Three.js or DOM dependency enters generation or campaign validation.
 
-Inspector tiles, party portraits, Find party and campaign thumbnails receive the campaign style. Thumbnail signatures and stale-image eligibility include art style, so an older Pixelart image cannot stand in for a Low poly campaign.
+Inspector tiles, party portraits, Find party and campaign thumbnails receive the campaign style. Thumbnail signatures and stale-image eligibility include the art style and its cache version. A Pixelart foliage change can therefore refresh Pixelart covers when campaigns reopen while retaining Low poly galleries.

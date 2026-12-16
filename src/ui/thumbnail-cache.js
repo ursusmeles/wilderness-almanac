@@ -1,5 +1,6 @@
 const LIMIT = 32;
-const CACHE_VERSION = 19;
+// Pixelart foliage changed independently of the Low poly thumbnails.
+const cacheVersion = (campaign) => (campaign.artStyle === 'pixelart' ? 20 : 19);
 const memory = new Map();
 let database;
 
@@ -28,7 +29,7 @@ async function open() {
 async function signature(campaign) {
   const bytes = new TextEncoder().encode(
     JSON.stringify([
-      CACHE_VERSION,
+      cacheVersion(campaign),
       campaign.id,
       campaign.generatorVersion,
       campaign.seed,
@@ -100,7 +101,7 @@ export async function loadThumbnails(campaign, { allowStale = false } = {}) {
       (record.signature !== key &&
         !(
           allowStale &&
-          record.version === CACHE_VERSION &&
+          record.version === cacheVersion(campaign) &&
           record.seed === campaign.seed &&
           record.generatorVersion === campaign.generatorVersion &&
           record.artStyle === (campaign.artStyle ?? 'low-poly') &&
@@ -119,7 +120,7 @@ export async function saveThumbnails(campaign, entries) {
   try {
     const key = await signature(campaign);
     const record = {
-      version: CACHE_VERSION,
+      version: cacheVersion(campaign),
       id: campaign.id,
       signature: key,
       seed: campaign.seed,
