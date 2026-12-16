@@ -1,4 +1,4 @@
-import { MAJOR_ARCANA } from '../application/party-journal.js';
+import { ARCANA_MEANINGS, MAJOR_ARCANA } from '../application/party-journal.js';
 
 export const oracleDieSrc = (face) => `/images/oracle-dice/d6-${face}.png`;
 
@@ -24,6 +24,7 @@ export function journalArtwork(entry) {
     if (card)
       return {
         title: card,
+        meanings: ARCANA_MEANINGS[card],
         src: `/images/major-arcana/${card.toLowerCase().replaceAll(' ', '-')}.png`,
         className: 'hp-journal-card',
         width: 94,

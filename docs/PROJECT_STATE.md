@@ -207,7 +207,11 @@ Arcana pack. Once both images decode, the back turns edge-on before the face
 appears. Both reveals use the same pixel burst. The workspace preloads and
 decodes the six d6 sprites. Rolls skip any intermediate faces still loading
 and settle on the saved score.
-The optional description below the title currently holds oracle questions.
+The description below the title shows the oracle question or the card’s
+three meanings. The reveal and Party Journal look up the same meanings
+from `ARCANA_MEANINGS` in `application/party-journal.js` using the saved
+card name. This covers older draws and keeps saved text and `/clear`
+behaviour unchanged. Copying an entry includes the displayed meanings.
 During the animation, the new Journal row stays hidden and preview jobs wait.
 Movement Off and reduced motion show the answer immediately.
 

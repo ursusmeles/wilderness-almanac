@@ -36,6 +36,7 @@ test('map and Journal reveal the same Arcana and oracle results without duplicat
   const journal = root.locator('.hp-journal');
   const dialog = root.locator('#hp-journal-reveal[open]');
   const title = dialog.locator('h2');
+  const description = dialog.locator('.hp-reveal-description');
   const sparks = dialog.locator('.hp-reveal-sparks i').first();
   const copy = dialog.locator('.hp-reveal-copy');
   const proceed = dialog.getByRole('button', { name: 'Continue' });
@@ -92,6 +93,7 @@ test('map and Journal reveal the same Arcana and oracle results without duplicat
   ]);
   await expect(title).toBeVisible();
   await expect(title).toHaveText('The Fool');
+  await expect(description).toHaveText('Beginnings · innocence · recklessness');
   await expect(front).toHaveAttribute('src', '/images/major-arcana/the-fool.png');
   await expect(copy).toHaveCSS('opacity', '1');
   await page.screenshot({
@@ -104,9 +106,11 @@ test('map and Journal reveal the same Arcana and oracle results without duplicat
   });
   await dialog.getByRole('button', { name: 'Draw again' }).click();
   await expect(title).toHaveText('The World');
+  await expect(description).toHaveText('Belonging · completion · anxiety');
   await proceed.click();
   await source.getByRole('button', { name: 'Ask oracle' }).click();
   await expect(title).toHaveText('6 Yes, and…');
+  await expect(description).toBeEmpty();
   const die = dialog.locator('.hp-reveal-die img').first();
   await expect(die).toHaveAttribute('src', '/images/oracle-dice/d6-6.png');
   await expect(sparks).toHaveCSS('animation-name', 'hp-reveal-burst');
@@ -124,11 +128,13 @@ test('map and Journal reveal the same Arcana and oracle results without duplicat
     await page.locator('#hp-find-party').click();
   }
   await expect(journal.locator('.hp-journal-abstract')).toHaveCount(1);
-  await expect(journal.locator('.hp-journal-abstract')).toContainText('The World');
+  const abstract = journal.locator('.hp-journal-abstract .hp-journal-entry-text');
+  const draw = 'Abstract: The World.\nBelonging, completion, anxiety.';
+  await expect(abstract).toHaveText(draw);
   await expect(journal.locator('.hp-journal-oracle')).toHaveCount(1);
   await input.fill('/oracle -2 Is the pass clear?');
   await input.press('Enter');
-  await expect(dialog.locator('.hp-reveal-description')).toHaveText('Is the pass clear?');
+  await expect(description).toHaveText('Is the pass clear?');
   await expect(title).toHaveText('4 Yes, but…');
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await dialog.getByRole('button', { name: 'Roll again' }).click();
@@ -139,7 +145,7 @@ test('map and Journal reveal the same Arcana and oracle results without duplicat
   await page.reload();
   await page.locator('#hp-find-party').click();
   await expect(dialog).toHaveCount(0);
-  await expect(journal.locator('.hp-journal-abstract')).toContainText('The World');
+  await expect(abstract).toHaveText(draw);
   await expect(journal.locator('.hp-journal-oracle kbd')).toHaveText(['6', '4']);
   expect(errors).toEqual([]);
 });

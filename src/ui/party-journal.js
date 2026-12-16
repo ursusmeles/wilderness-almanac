@@ -359,6 +359,12 @@ export function createPartyJournal(
       const artwork = journalArtwork(entry);
       if (artwork) appendJournalArtwork(node, artwork);
       appendText(text, entry);
+      if (artwork?.meanings) {
+        const meanings = document.createElement('span');
+        meanings.className = 'hp-journal-meanings';
+        meanings.textContent = `${artwork.meanings.join(', ')}.`;
+        text.append('\n', meanings);
+      }
     }
     node.querySelector('[data-entry-action="regenerate"]').hidden = ![
       'oracle',

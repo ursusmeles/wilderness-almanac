@@ -26,6 +26,10 @@ in the current period and keeps your map selection. In the Party Journal,
 use **Ask oracle** or **Draw an abstract** for the period you are viewing.
 Type a question before choosing **Ask oracle** to include it in the entry.
 
+Each card has three meanings. Use one or combine them to inspire a scene,
+a rumour or a character’s motives. The Party Journal shows the meanings
+under the card name and includes them when you copy the entry.
+
 Click or tap the animation to skip to the answer. **Roll again** and
 **Draw again** replace that one result. **Continue** or Escape returns you
 to the map or Journal. Movement Off and reduced motion skip the animation.
@@ -101,7 +105,7 @@ Use **Undo** to reverse the latest change.
 | ------------------------------- | ---------------------------------------------------------------------------------------------------------------- |
 | `/help`                         | Show commands and mentions until the next journal entry.                                                         |
 | `/clear`                        | Across all periods, remove rolls and draws without notes or questions; dismiss help. Keep notes and travel logs. |
-| `/abstract`                     | Draw a Major Arcana prompt with its card artwork.                                                                |
+| `/abstract`                     | Draw a Major Arcana card with its artwork and three meanings.                                                    |
 | `/oracle [modifier] [question]` | Ask a yes/no oracle with a matching die image. Both arguments are optional: `/oracle +1 Is the bridge guarded?`  |
 | `/d4`                           | Roll a four-sided die.                                                                                           |
 | `/d6`                           | Roll a six-sided die.                                                                                            |

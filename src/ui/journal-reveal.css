@@ -165,10 +165,13 @@
       border-color: var(--brand-gold);
       color: var(--brand-ink);
     }
+    &[data-kind='abstract'] {
+      --card-copy-width: 22rem;
+    }
     & .hp-reveal-layout {
       --art-width: min(12rem, 27cqw, 34cqh);
       display: grid;
-      grid-template-columns: var(--art-width) min(19rem, 48cqw);
+      grid-template-columns: var(--art-width) min(var(--card-copy-width, 19rem), 48cqw);
       gap: min(var(--space-2xl), 8cqw);
       align-items: center;
       margin: auto;
@@ -226,6 +229,10 @@
         border-radius: var(--r-large);
       }
     }
+    &[data-kind='abstract'] .hp-reveal-description {
+      font-weight: var(--f-medium);
+      text-wrap: balance;
+    }
     & .hp-reveal-description {
       color: var(--brand-bone);
       font-size: var(--text-subtitle);
@@ -274,7 +281,7 @@
     @container reveal (width < 32rem) and (height > 28rem) {
       & .hp-reveal-layout {
         --art-width: min(40cqw, 21cqh);
-        grid-template-columns: min(85cqw, 20rem);
+        grid-template-columns: min(85cqw, var(--card-copy-width, 20rem));
         justify-items: center;
         text-align: center;
         gap: var(--space-l);

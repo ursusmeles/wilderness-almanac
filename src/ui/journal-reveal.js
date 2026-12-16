@@ -152,8 +152,9 @@ export function createJournalReveal(root, { onCommand, onReroll }) {
       score.textContent = artwork.face;
       result.prepend(score, ' ');
     }
-    // This slot also accommodates future card descriptions without a placeholder.
-    dialog.querySelector('.hp-reveal-description').textContent = artwork.description ?? '';
+    dialog.querySelector('.hp-reveal-description').textContent = oracle
+      ? artwork.description
+      : artwork.meanings.join(' · ');
     again.querySelector('span').textContent = oracle ? 'Roll again' : 'Draw again';
     figure.replaceChildren(art);
     if (animate) figure.append(burst());

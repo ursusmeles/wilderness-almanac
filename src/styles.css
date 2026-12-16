@@ -1815,6 +1815,9 @@
       text-align: center;
     }
   }
+  .hp-journal-meanings {
+    color: var(--c-text-muted);
+  }
   .hp-journal-oracle {
     --journal-artwork-width: 64px;
   }
