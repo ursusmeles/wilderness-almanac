@@ -1,27 +1,32 @@
+// Built-in IDs persist as library defaults. Campaigns store the actual colours.
 export const palettes = {
-  dusk: ['#282039', '#237d89', '#e5b96e'],
-  ember: ['#322333', '#2a6775', '#ed8965'],
+  classic: ['#518f69', '#276da5', '#a3d34b'],
+  blood: ['#04070b', '#801329', '#ffefe0'],
+  autumn: ['#351923', '#248e93', '#ff8928'],
+  forbidden: ['#ffdaa0', '#1a69a6', '#009263'],
+  heather: ['#405035', '#a3c4d6', '#c48dda'],
   moss: ['#1e302c', '#477480', '#dad2a4'],
-  classic: ['#66945c', '#397caf', '#6cad48'],
+  glacial: ['#d9eaff', '#214575', '#8ce2f8'],
   thronefall: ['#000000', '#243f4a', '#ffb600'],
-  glacial: ['#c7ffee', '#477480', '#99c1f1'],
-  autumn: ['#633f32', '#315f70', '#e26d32'],
-  sand: ['#e6cb8a', '#3f8d91', '#618253'],
-  forbidden: ['#cdab8f', '#0b365e', '#11b329'],
+  dusk: ['#0f0925', '#a8d1ff', '#ffc458'],
+  cherry: ['#82ac8a', '#216e83', '#ffa1ba'],
+  witchlight: ['#09051b', '#7e66cd', '#3bf9ca'],
 };
 
 export const DEFAULT_PALETTE = 'classic';
 
 export const paletteNames = {
-  forbidden: 'Forbidden Lands',
-  dusk: 'Dusk & gold',
-  ember: 'Ember coast',
+  classic: 'High spring',
+  blood: 'Blood moon',
+  autumn: 'Copperwood',
+  forbidden: 'Forbidden lands',
+  heather: 'Heather moor',
   moss: 'Moss & bone',
-  classic: 'Verdant Kingdoms',
+  glacial: 'Rime coast',
   thronefall: 'Thronefall',
-  glacial: 'Frozen synapse',
-  autumn: 'Autumn copper',
-  sand: 'Sands of time',
+  dusk: 'Vesper',
+  cherry: 'Wild cherry',
+  witchlight: 'Witchlight',
 };
 
 function linear(v) {
@@ -106,15 +111,23 @@ export function createColorScale(seeds, { preserveChroma = false } = {}) {
     );
   }
 
-  const base = coordinates[0];
-  color.background = () => color(0, Math.min(0.25, Math.max(0.16, base[0] - 0.015)), 1);
+  // UI tints reach their chroma limit at seed chroma 0.1 and fade to grey below it.
+  color.tint = (index, lightness, maxChroma) =>
+    color(index, lightness, maxChroma / Math.max(0.1, coordinates[index][1]));
+  const [groundLightness] = coordinates[0];
+  color.background = () =>
+    color.tint(0, Math.min(0.22, Math.max(0.155, groundLightness - 0.025)), 0.026);
   return color;
 }
 
 export function paletteTheme(seeds) {
-  const color = createColorScale(seeds);
-  const bg = color.background();
-  return { bg, text: color(2, 0.91, 0.2), muted: color(0, 0.73, 0.35), line: color(0, 0.38, 0.7) };
+  const { background, tint } = createColorScale(seeds);
+  return {
+    bg: background(),
+    text: tint(2, 0.88, 0.012),
+    muted: tint(0, 0.7, 0.014),
+    line: tint(0, 0.37, 0.026),
+  };
 }
 
 export function contrastRatio(a, b) {

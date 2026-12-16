@@ -18,6 +18,13 @@ const validRevision = (row) => Number.isSafeInteger(row?.revision) && row.revisi
 const unknownFields = (raw, validated) =>
   Object.fromEntries(Object.entries(raw).filter(([key]) => !Object.hasOwn(validated, key)));
 
+// Only translate retired built-in defaults on read. Unknown IDs still fail validation.
+function savedPaletteDefault(id) {
+  if (id === 'sand') return 'forbidden';
+  if (id === 'ember') return DEFAULT_PALETTE;
+  return id;
+}
+
 function validatePalettes(value) {
   const ids = new Set();
   if (!Array.isArray(value?.palettes)) throw new Error('Invalid palette library');
@@ -142,7 +149,7 @@ export async function createBrowserStore({
         if (!validRevision(row) || row.value.id !== id) throw new Error('unreadable');
         return row.value;
       }),
-      defaultPalette: paletteRow.value.defaultPalette,
+      defaultPalette: savedPaletteDefault(paletteRow.value.defaultPalette),
     });
     paletteBaseline = validatePalettes(currentPalettes);
     currentDeleted = deletedRow ? validateDeleted(deletedRow.value) : null;

@@ -3,7 +3,6 @@ import * as THREE from 'three';
 import { SVGRenderer } from 'three/addons/renderers/SVGRenderer.js';
 import { createMapMeshes } from '../src/rendering/map-meshes.js';
 import { createMapMaterials } from '../src/rendering/map-materials.js';
-import { palettes } from '../src/palette.js';
 
 // SVGRenderer needs only these DOM operations; asset generation needs no WebGL or browser.
 class SvgElement {
@@ -30,8 +29,7 @@ class SvgElement {
 }
 globalThis.document = { createElementNS: (_, tag) => new SvgElement(tag) };
 const palette = createMapMaterials();
-// Fixed Verdant Kingdoms forest and stone watchtower, independent of campaign choices.
-palette.setPalette(palettes.classic);
+// The bundled forest and stone watchtower use the renderer's default palette.
 const meshes = createMapMeshes(palette);
 meshes.setMap([
   {

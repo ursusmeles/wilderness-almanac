@@ -53,19 +53,25 @@ test('light green produces visibly lighter ground than dark green; surfaces reta
   );
 });
 
-test('presets keep their terrain appearance and dark anchors retain their established colours', () => {
-  const golden = {
-    dusk: ['#271f38', '#432f05', '#312102'],
-    ember: ['#2d1e2e', '#56200b', '#421201'],
-    moss: ['#162824', '#38331b', '#28240e'],
-  };
-  for (const name of Object.keys(golden)) {
-    const seeds = palettes[name];
+test('saved palette colours keep their terrain appearance and dark anchors', () => {
+  // Campaigns still replay the raw Dusk & gold and Ember coast seeds.
+  const golden = [
+    [
+      ['#282039', '#237d89', '#e5b96e'],
+      ['#271f38', '#432f05', '#312102'],
+    ],
+    [
+      ['#322333', '#2a6775', '#ed8965'],
+      ['#2d1e2e', '#56200b', '#421201'],
+    ],
+    [palettes.moss, ['#162824', '#38331b', '#28240e']],
+  ];
+  for (const [seeds, expected] of golden) {
     const map = createMapPalette(seeds);
     const fixed = createColorScale(seeds);
     assert.deepEqual(
       ['side', 'trunk', 'door'].map((role) => map.role(role)),
-      golden[name],
+      expected,
     );
     for (const role of ['ground', 'groundLight', 'bevel', 'ridge', 'riverShore']) {
       const [index, L, C] = materialRoles[role];
@@ -152,6 +158,6 @@ test('settlement plaster is brighter and less colourful than foliage; roofs stay
   }
   assert.notEqual(
     createMapPalette(palettes.dusk).role('roof', 1, 1),
-    createMapPalette(palettes.ember).role('roof', 1, 1),
+    createMapPalette(palettes.autumn).role('roof', 1, 1),
   );
 });

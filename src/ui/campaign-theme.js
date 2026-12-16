@@ -4,19 +4,21 @@ import { applyNightTint, NIGHT_TINT } from '../night-color.js';
 
 /** UI schemes never change map palette seeds. @param {string[]} seeds @param {string} [scheme] */
 export function campaignUITheme(seeds, scheme = 'dark') {
-  const color = createColorScale(seeds);
-  const theme =
-    scheme === 'light'
-      ? {
-          bg: color(0, 0.96, 0.24),
-          text: color(2, 0.23, 0.2),
-          muted: color(0, 0.4, 0.2),
-          line: color(0, 0.6, 0.2),
-        }
-      : paletteTheme(seeds);
+  const theme = scheme === 'light' ? lightTheme(seeds) : paletteTheme(seeds);
   return {
     ...theme,
     panel: createColorScale([theme.bg])(0, hexToOklch(theme.bg)[0], 0.925),
+  };
+}
+
+/** @param {string[]} seeds */
+function lightTheme(seeds) {
+  const { tint } = createColorScale(seeds);
+  return {
+    bg: tint(0, 0.96, 0.012),
+    text: tint(2, 0.23, 0.012),
+    muted: tint(0, 0.4, 0.01),
+    line: tint(0, 0.6, 0.012),
   };
 }
 

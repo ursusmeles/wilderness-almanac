@@ -25,6 +25,7 @@ test('Settings stages defaults and imports, Cancel discards, and Save persists n
   await page.locator('#open-settings').click();
   await expect(page.locator('#settings-save')).toBeDisabled();
   await expect(page.locator('#settings-palette')).toHaveValue('classic');
+  await expect(page.locator('#settings-palette option:checked')).toHaveText('High spring');
   await expect(page.locator('#settings-time input[value="dawn"]')).toBeChecked();
   await page.locator('#settings-palette').selectOption('glacial');
   await page.locator('#settings-time input[value="night"]').check();
@@ -61,7 +62,7 @@ test('Settings stages defaults and imports, Cancel discards, and Save persists n
   await page.reload();
   await page.locator('#open-settings').click();
   await expect(page.locator('#settings-palette')).toHaveValue('glacial');
-  await expect(page.locator('#settings-palette option:checked')).toHaveText('Frozen synapse');
+  await expect(page.locator('#settings-palette option:checked')).toHaveText('Rime coast');
   await expect(page.locator('#settings-time input[value="night"]')).toBeChecked();
   await expect(page.locator('#settings-motion input[value="false"]')).toBeChecked();
   await page.locator('#open-palette-manager').click();
@@ -78,7 +79,7 @@ test('Settings stages defaults and imports, Cancel discards, and Save persists n
   await expect(page.locator('#hp-scene canvas')).toHaveAttribute('data-motion', 'still');
   const created = (await library(page)).campaigns.at(-1);
   expect(created.timeOfDay).toBe('night');
-  expect(created.paletteName).toBe('Frozen synapse');
+  expect(created.paletteName).toBe('Rime coast');
   // Saved campaigns retain their original presentation instead of adopting defaults.
   await page.locator('#hp-back-menu').click();
   await page.getByRole('button', { name: 'Enter Test campaign', exact: true }).click();

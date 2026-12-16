@@ -69,7 +69,7 @@ const smooth = (value) => {
   return t * t * (3 - 2 * t);
 };
 
-// The existing presets occupy a quiet band; beyond it seed brightness has a
+// Preserve the original quiet band for saved colours. Beyond it seed brightness has a
 // smooth, bounded influence. Ground responds most, water less, props least.
 function response(value, low, high, darker, lighter) {
   if (value < low) return -darker * smooth((low - value) / low);

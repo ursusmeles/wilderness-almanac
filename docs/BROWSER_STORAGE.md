@@ -22,6 +22,11 @@ read and validated; missing or malformed primary metadata does not initialize ov
 existing data. Existing migration markers and archived source rows are left intact,
 but startup no longer depends on them.
 
+Built-in palette IDs persist in the library defaults. On read, the retired
+`sand` ID resolves to Forbidden lands and `ember` to High spring. Other unknown
+defaults still fail validation. Campaigns keep their own saved name and three
+colours, including when a built-in ID gains a new palette.
+
 Historical localStorage campaigns and palette/settings payloads are neither read,
 imported nor deleted. Current localStorage keys hold noncritical UI preferences
 and theme only. Existing database namespace discovery remains: a unique previous

@@ -71,6 +71,31 @@ async function prepare(page) {
 const seed = (page, campaigns = [campaign], preferences = {}) =>
   seedCampaigns(page, campaigns, preferences);
 
+test('retired palette defaults keep storage writable and preserve campaign colours', async ({
+  page,
+}) => {
+  await prepare(page);
+  for (const [defaultPalette, replacement] of [
+    ['sand', 'forbidden'],
+    ['ember', 'classic'],
+  ]) {
+    await seed(page, [campaign], { palettes: [palette], defaultPalette });
+    const result = await page.evaluate(async () => {
+      const store = await window.boot();
+      store.campaigns[0].name = 'Renamed';
+      const saved = await store.save({ campaigns: store.campaigns, palettes: store.preferences });
+      store.close();
+      const reloaded = await window.boot();
+      const { preferences, campaigns } = reloaded;
+      reloaded.close();
+      return { preferences, saved, campaign: campaigns[0] };
+    });
+    expect(result.saved).toBe(true);
+    expect(result.preferences).toMatchObject({ palettes: [palette], defaultPalette: replacement });
+    expect(result.campaign).toMatchObject({ name: 'Renamed', colors: campaign.colors });
+  }
+});
+
 test('journal rows commit with party state, survive reload and deletion Undo, and reject stale tabs atomically', async ({
   page,
 }) => {
