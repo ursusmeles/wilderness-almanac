@@ -42,7 +42,7 @@
  * @property {HoverHandler} [onHover]
  * @property {(key: string) => void} [onPartyMove]
  * @property {() => boolean | void} [onPartySelect]
- * @property {(camera: import('three').OrthographicCamera, cells: ControlCell[], project: ProjectPoint) => void} [onMapFrame]
+ * @property {(camera: import('three').OrthographicCamera, cells: ControlCell[], project: ProjectPoint, landing?: {key: string, base: import('three').Vector3}) => void} [onMapFrame]
  * @property {boolean} [motion]
  * @property {boolean} [touchMultiSelect]
  * @property {boolean} [navigation]

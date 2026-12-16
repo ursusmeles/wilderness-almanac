@@ -66,7 +66,29 @@ export function createMapSelection(
     return true;
   }
 
-  function selectHex(key, { additive = false, fromMap = false } = {}) {
+  function requestMove() {
+    const { campaign, selected, multiEdit, partySelected } = session.snapshot();
+    if (
+      !isMobile() ||
+      isBusy() ||
+      dialog.open ||
+      multiEdit ||
+      partySelected ||
+      !selected ||
+      selected === campaign.partyToken.key
+    )
+      return;
+    getRenderer().cancelInteraction();
+    pressedButton = null;
+    pending = { key: selected, campaignId: campaign.id };
+    const name = campaign.partyToken.name ?? 'Adventurers';
+    // The dropdown already masks undiscovered destinations.
+    element('move-party-question').textContent =
+      `Move ${name} token to ${selection.selectedOptions[0].textContent}?`;
+    openDialog(dialog);
+  }
+
+  function selectHex(key, { additive = false } = {}) {
     if (!key) return;
     const renderer = getRenderer();
     if (isBusy()) {
@@ -75,23 +97,6 @@ export function createMapSelection(
       return;
     }
     const { selected, multiEdit, partySelected } = session.snapshot();
-    if (
-      fromMap &&
-      isMobile() &&
-      partySelected &&
-      key !== session.snapshot().campaign.partyToken.key
-    ) {
-      renderer.cancelInteraction();
-      renderer.select(selected, { notify: false });
-      syncSelection();
-      pressedButton = null;
-      pending = { key, campaignId: session.snapshot().campaign.id };
-      const name = session.snapshot().campaign.partyToken.name ?? 'Adventurers';
-      element('move-party-question').textContent =
-        `Move ${name} token to ${selection.querySelector(`option[value="${key}"]`).textContent}?`;
-      if (!dialog.open) openDialog(dialog);
-      return;
-    }
     const { hex, batch, party } = getInspectors();
     const enableMultiEdit = additive && !multiEdit && !partySelected && Boolean(selected);
     const proceed = () => renderer.select(key, { additive });
@@ -172,11 +177,8 @@ export function createMapSelection(
     return target;
   }
   function cancelMove() {
-    const target = takeDestination();
+    takeDestination();
     dialog.close();
-    if (target && target.campaignId === session.snapshot()?.campaign.id)
-      getRenderer().select(target.key);
-    focusMap();
   }
 
   listen(element('find-party'), 'click', () => {
@@ -206,7 +208,6 @@ export function createMapSelection(
         event.detail > 0 ||
         Boolean(event.pointerType) ||
         event.sourceCapabilities?.firesTouchEvents;
-      // A map tap can retarget its synthetic click to the newly opened dialog.
       // Pointer activation must begin on the button after the dialog opens.
       if (button && pointerClick && button !== pressed) {
         event.preventDefault();
@@ -231,6 +232,7 @@ export function createMapSelection(
   return {
     selectHex,
     selectParty,
+    requestMove,
     deselect,
     moveParty(key) {
       if (isBusy() || dialog.open || !session.snapshot()?.partySelected) return false;

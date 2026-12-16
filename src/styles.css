@@ -1408,6 +1408,10 @@
     display: flex;
     flex: 1;
     min-height: 10rem;
+    /* Repeated taps or a pinch over a floating control must not zoom the page. */
+    & > :is(.hp-zooms, .hp-view-controls, .hp-mobile-map-controls, .hp-journal-tools) {
+      touch-action: pan-x pan-y;
+    }
   }
   .hp-scene {
     background: var(--hp-map-bg, var(--c-bg));

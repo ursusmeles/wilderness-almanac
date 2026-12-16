@@ -401,14 +401,18 @@ export function createCampaignWorkspace({
     if (src === partyButtonSource && (src || image.hidden)) return;
     partyButtonSource = src;
     const fallback = button.querySelector('svg');
+    const moveImage = element('move-map').querySelector('img');
     image.hidden = true;
+    moveImage.hidden = true;
     fallback.removeAttribute('hidden');
     if (!src) return;
     image.src = src;
+    moveImage.src = src;
     image.decode().then(
       () => {
         if (partyButtonSource !== src || disposed || root.hidden) return;
         image.hidden = false;
+        moveImage.hidden = false;
         fallback.setAttribute('hidden', '');
         revealUI(image);
       },
@@ -611,6 +615,9 @@ export function createCampaignWorkspace({
   }
   const exploration = createExploration({
     root,
+    isMobile: workspaceControls.isMobile,
+    onMove: mapSelection.requestMove,
+    onPinch: (first, second) => renderer?.startPinch(first, second),
     deferredMapWork,
     getMapView: () => mapView,
     getTimeIncrement: () => campaignTimeIncrement,

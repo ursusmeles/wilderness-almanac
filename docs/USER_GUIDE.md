@@ -15,13 +15,17 @@ Pixelart uses more resources.
 
 ## Run an adventure
 
-Move the party token to track travel. Destinations become visited.
+Drag the party token to track travel. The gold outline shows the destination
+hex and the dot marks where the token will land. On mobile you can also tap
+a hex, tap the small party token beside **Explore** or **View**, then confirm.
+The token button appears alone when exploration is unavailable. Zoom in if
+the buttons are hidden. Moving marks the destination visited.
 Fog of war limits what players can see. Turn it off to edit the map.
 
 Use the Party Journal for notes, dice rolls and prompts.
 
-On desktop, click the dice or fan of cards in the upper left of the map to
-roll the oracle or draw a Major Arcana card. Each shortcut records the result
+On desktop or in the expanded mobile map, use the dice or fan of cards in
+the upper left to roll the oracle or draw a Major Arcana card. Each shortcut records the result
 in the current period and keeps your map selection. In the Party Journal,
 use **Ask oracle** or **Draw an abstract** for the period you are viewing.
 Type a question before choosing **Ask oracle** to include it in the entry.
@@ -59,8 +63,8 @@ Choose **Add note** in the results window or **Continue** to return to the map.
 Manual discoveries and notes stay in the Journal. Notes on replaced discoveries
 move to the hex.
 Open the results again with **View discoveries** on the map (**View** on small
-screens), in either Journal or by repeating the command. The pin button by the
-zoom controls shows discoveries and notes on the map.
+screens), in either Journal or by repeating the command. The compass by the
+zoom controls shows discoveries and notes. With fog on it also outlines visited hexes.
 
 Click a linked hex name to open its Journal. Follow linked discoveries to
 other hexes, or follow a clue by moving and exploring in the indicated direction.

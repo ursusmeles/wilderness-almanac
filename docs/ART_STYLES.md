@@ -31,7 +31,7 @@ Fruit-bearing trees retain a separate rounded orchard form and their original te
 
 Warm element colours give deciduous trees their seasonal colours, including golden birch, rusty oak, copper beech and amber ash. The leaf hue and per-tree tone vary the transition. High spring keeps the species greens and Thronefall keeps the autumn colours.
 
-As the leaf hue moves away from the gold-to-green range or loses chroma, the midtones and highlights blend towards the palette in OKLab. This gives Wild cherry pink leaves and Blood moon pale ones. The deepest shade and bark keep their original colours. Evergreen needles retain more of their species colour than broad leaves. Orchard trees and vineyard leaves share the same ramp.
+As the leaf hue moves away from the gold-to-green range or loses chroma, the midtones and highlights blend towards the palette in OKLab. This gives Wild cherry pink leaves and Blood moon pale ones. The deepest shade and bark keep their original colours. For fir, spruce and pine, this extra blend reaches at most 16% in the midtones and 28% at the brightest tips, preserving the species greens and blues. Orchard trees and vineyard leaves share the same ramp.
 
 ## Ground dressing, wetlands and farmland
 

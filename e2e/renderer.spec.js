@@ -1,5 +1,48 @@
 import { test, expect, openCampaign } from './fixtures.js';
 
+test('pinching over Explore zooms only the map and leaves the action tappable', async ({
+  page,
+  isMobile,
+}) => {
+  test.skip(!isMobile, 'Requires a touch viewport');
+  await page.goto('/?seed=heliotest&generator=10');
+  const canvas = page.locator('#hp-scene canvas');
+  const action = page.locator('#hp-explore-map');
+  await expect(canvas).toHaveAttribute('data-render-state', 'ready');
+  await expect(action).toBeVisible();
+  const box = await action.boundingBox();
+  const zoom = async () => Number(await canvas.getAttribute('data-zoom'));
+  const initial = await zoom();
+  const session = await page.context().newCDPSession(page);
+  const pinch = async (distances) => {
+    for (const [index, distance] of distances.entries())
+      await session.send('Input.dispatchTouchEvent', {
+        type: index ? 'touchMove' : 'touchStart',
+        touchPoints: [-1, 1].map((sign, id) => ({
+          id,
+          x: box.x + box.width / 2 + sign * distance,
+          y: box.y + box.height / 2,
+        })),
+      });
+    await session.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+  };
+  for (let i = 0; i < 3; i++) {
+    // Both fingers start on the action, then return from the surrounding map.
+    await pinch([24, 36, 48, 60]);
+    await expect.poll(zoom).toBeCloseTo(initial * 2.5);
+    await pinch([60, 48, 36, 24]);
+    await expect.poll(zoom).toBeCloseTo(initial);
+    await expect(action).toBeVisible();
+    expect(await page.evaluate(() => visualViewport.scale)).toBe(1);
+  }
+  await session.detach();
+  await action.tap();
+  await page.locator('#exploration-continue').tap();
+  await expect(action).toHaveAccessibleName('View discoveries');
+  await action.tap();
+  await expect(page.locator('#exploration-window[open]')).toBeVisible();
+});
+
 test('renderer controls preserve selection during pan/pinch, clamp zoom and respect focus and reduced motion', async ({
   page,
 }, testInfo) => {

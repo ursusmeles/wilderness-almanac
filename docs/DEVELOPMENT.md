@@ -350,6 +350,17 @@ measure the host and update projection. The renderer applies changed drawing
 buffer sizes just before clearing and drawing. Camera changes and partial
 chunk commits re-pick the last valid mouse position. Wheel and pinch anchor
 at the pointer and midpoint respectively. Keyboard and buttons use the centre.
+The token, Explore and View actions keep a 44px touch target around a compact mobile
+button. If a second finger lands on the action or map during a press, the
+overlay hands both pointers to the map controls for a pinch. A single tap
+still activates the button. Browser zoom remains available outside the map.
+
+While dragging, the party piece uses the map picker once per frame with new
+pointer input. The overlay outlines that hex and projects the same base position
+used by the resting token. Releasing within three CSS pixels of the preview
+keeps its destination at shared edges. A release outside the map cancels the move.
+Opening the party inspector can resize the map, so selection waits until
+release and the destination is resolved against the original layout.
 
 `retained-chunk-scene.js` mounts memoized chunk primitives through an R3F portal.
 Primitives use record-identity keys so an outgoing fog record can remain mounted

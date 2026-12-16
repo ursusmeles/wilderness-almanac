@@ -30,7 +30,7 @@ While fog is on, Hex and Party Inspector proximity calculations consider only di
 
 Fog mode supports single/batch visited marking, selection and party movement. Terrain/feature editing, Join, Reset, dressing actions and setting world icons require fog off. Undo of visits and party moves remains available; structural Undo requires fog off. Toggling fog does not enter Undo history and uses the existing dirty-form guard. Fog toggles use the status light without changing the button label, showing loading feedback or dimming unrelated controls.
 
-Drag-and-drop party placement works on desktop and mobile in either fog mode. On mobile only, tapping a destination with the party selected opens a confirmation. Party placement keeps its fresh-pointer activation guard and Cancel-to-select behaviour. Confirmation names come from the filtered dropdown, so unknown destinations remain unnamed. Unknown shells also supply the heights used for selection, focus, picking and party placement.
+Drag-and-drop party placement works on desktop and mobile in either fog mode. Mobile taps select a hex. A separate token button opens a confirmation even when fog hides the exploration action. Cancel leaves the destination selected. Confirmation names come from the filtered dropdown, so unknown destinations remain unnamed. Unknown shells also supply the heights used for selection, focus, picking and the landing preview.
 
 ## Implementation boundaries
 

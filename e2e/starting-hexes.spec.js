@@ -211,6 +211,9 @@ test('visible hex hits, stationary hover and party dragging survive panel and wi
   };
   await assertCanvasFits();
 
+  // At minimum map width the origin's Explore button covers the water hex.
+  await canvas.click({ position: { x: 24, y: 120 } });
+  await expect(page.locator('#hp-explore-map')).toBeHidden();
   const water = await page.evaluate(() =>
     /** @type {typeof window & {__rendererProbe: Probe}} */ (window).__rendererProbe.point('0,1'),
   );
@@ -236,8 +239,16 @@ test('visible hex hits, stationary hover and party dragging survive panel and wi
   });
   await page.mouse.move(drag.from.x, drag.from.y);
   await page.mouse.down();
+  const target = page.locator('.hp-party-landing');
+  await page.mouse.move(water.x, water.y, { steps: 4 });
+  await expect(target).toHaveAttribute('data-key', '0,1');
+  await page.mouse.move(0, 0);
+  await expect(target).toBeHidden();
   await page.mouse.move(drag.to.x, drag.to.y, { steps: 8 });
+  await expect(target).toHaveAttribute('data-key', '-1,1');
+  await page.screenshot({ path: info.outputPath('party-landing.png') });
   await page.mouse.up();
+  await expect(target).toBeHidden();
   await expect.poll(async () => (await library(page)).campaigns[0].partyToken.key).toBe('-1,1');
 
   await page.setViewportSize({ width: 1200, height: 850 });
@@ -247,6 +258,40 @@ test('visible hex hits, stationary hover and party dragging survive panel and wi
   );
   await page.mouse.click(afterResize.x, afterResize.y);
   await expect(page.locator('#hp-selection')).toHaveValue('0,1');
+});
+
+test('touch dragging previews the landing, cancels cleanly and drops on the indicated hex', async ({
+  page,
+  isMobile,
+}, info) => {
+  test.skip(!isMobile, 'mobile party drag');
+  await observeRenderer(page);
+  await page.goto('/?seed=heliotest&generator=10');
+  await expect(page.locator('#hp-scene canvas')).toHaveAttribute('data-render-state', 'ready');
+  const marker = page.locator('.hp-party-landing');
+  const scene = page.locator('#hp-scene');
+  const initialBounds = await scene.boundingBox();
+  const drag = await page.evaluate(() => {
+    const probe = /** @type {typeof window & {__rendererProbe: Probe}} */ (window).__rendererProbe;
+    return { from: probe.partyPoint(), to: probe.point('1,0') };
+  });
+  const client = await page.context().newCDPSession(page);
+  for (const type of /** @type {const} */ (['touchCancel', 'touchEnd'])) {
+    await client.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [drag.from] });
+    await client.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [drag.to] });
+    await expect(marker).toHaveAttribute('data-key', '1,0');
+    await expect(marker.locator('circle')).toBeVisible();
+    expect(await scene.boundingBox()).toEqual(initialBounds);
+    if (type === 'touchEnd') await page.screenshot({ path: info.outputPath('mobile-landing.png') });
+    await client.send('Input.dispatchTouchEvent', { type, touchPoints: [] });
+    await expect(marker).toBeHidden();
+    if (type === 'touchCancel') expect(await scene.boundingBox()).toEqual(initialBounds);
+    await expect
+      .poll(async () => (await library(page)).campaigns.at(-1).partyToken.key)
+      .toBe(type === 'touchEnd' ? '1,0' : '0,0');
+    await expect(page.locator('#hp-move-party-dialog')).toBeHidden();
+  }
+  await client.detach();
 });
 
 test('Regenerate and Undo keep all known hexes mounted while away from the party', async ({

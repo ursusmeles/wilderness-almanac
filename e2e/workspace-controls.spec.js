@@ -116,7 +116,7 @@ test('Find party retains the dirty-draft guard and viewport controls restore foc
   await expect(page.locator('.hp-side-panels')).toBeVisible();
 });
 
-test('mobile party placement rejects the opening click, cancellation inspects, and keyboard confirmation moves once', async ({
+test('mobile party placement selects first and moves only after tapping the token and confirming', async ({
   page,
 }, testInfo) => {
   test.skip(testInfo.project.name !== 'mobile', 'mobile party placement');
@@ -124,10 +124,16 @@ test('mobile party placement rejects the opening click, cancellation inspects, a
   const initial = (await library(page)).campaigns[0].partyToken.key;
   const canvas = page.locator('#hp-scene canvas');
   const dialog = page.locator('#hp-move-party-dialog');
+  const move = page.getByRole('button', { name: 'Move party here' });
   const tapDestination = async () => {
     await page.locator('#hp-find-party').click();
+    await expect(move).toBeHidden();
     const box = await canvas.boundingBox();
     await canvas.tap({ position: { x: box.width * 0.78, y: box.height / 2 } });
+    await expect(move).toBeVisible();
+    await expect(dialog).toBeHidden();
+    expect((await library(page)).campaigns[0].partyToken.key).toBe(initial);
+    await move.tap();
     await expect(dialog).toBeVisible();
   };
   await tapDestination();
@@ -150,7 +156,41 @@ test('mobile party placement rejects the opening click, cancellation inspects, a
     .poll(async () => (await library(page)).campaigns[0].partyToken.key)
     .toBe(destination);
   expect((await library(page)).campaigns[0].hexEdits.cells[destination].visited).toBe(true);
+  await expect(move).toBeHidden();
   await expect(canvas).toBeFocused();
+});
+
+test('mobile map actions follow zoom and expanded map shortcuts stay usable', async ({
+  page,
+  isMobile,
+}, info) => {
+  test.skip(!isMobile, 'mobile map controls');
+  await page.goto('/?seed=heliotest&generator=10');
+  const tools = page.locator('.hp-journal-tools');
+  const explore = page.locator('#hp-explore-map');
+  const move = page.locator('#hp-move-map');
+  await expect(explore).toBeVisible();
+  await expect(move).toBeHidden();
+  await expect(tools).toBeHidden();
+  await page.locator('#hp-selection').selectOption('-1,1');
+  await expect(move.locator('img')).toBeVisible();
+  expect((await move.boundingBox()).x).toBeLessThan((await explore.boundingBox()).x);
+  for (let i = 0; i < 3; i++) await page.locator('#hp-out').tap();
+  await expect(explore).toBeHidden();
+  await expect(move).toBeHidden();
+  await page.locator('#hp-in').tap();
+  await expect(explore).toBeVisible();
+  await page.locator('#hp-expand-map').tap();
+  await expect(tools).toBeVisible();
+  await expect(move).toBeVisible();
+  await page.screenshot({ path: info.outputPath('expanded-actions.png') });
+  for (const name of ['Ask oracle', 'Draw an abstract']) {
+    await tools.getByRole('button', { name }).tap();
+    await page.locator('#hp-journal-reveal[open] .primary-button').tap();
+    await expect(page.locator('#hp-selection')).toHaveValue('-1,1');
+  }
+  await page.locator('#hp-expand-map').tap();
+  await expect(tools).toBeHidden();
 });
 
 test('touch help keeps adjacent controls clear while warnings and keyboard help stay available', async ({

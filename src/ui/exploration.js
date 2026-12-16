@@ -7,6 +7,9 @@ import { hexAddress } from '../generation/hex.js';
 
 export function createExploration({
   root,
+  isMobile,
+  onMove,
+  onPinch,
   deferredMapWork,
   getMapView,
   getTimeIncrement,
@@ -22,6 +25,9 @@ export function createExploration({
   const markers = root.querySelector('#hp-discovery-pins');
   const overlay = createExplorationOverlay({
     root,
+    isMobile,
+    onMove,
+    onPinch,
     onExplore(key) {
       if (!state || pending || isBusy()) return;
       const result = onAction({ action: 'explore', key });

@@ -44,6 +44,8 @@ export function createPartyToken({
     lastTime = 0,
     previous,
     pointerStart,
+    dragPoint,
+    preview,
     moved = false;
   let leanX = 0,
     leanZ = 0;
@@ -115,6 +117,7 @@ export function createPartyToken({
   }
   function land(fall = true) {
     dragging = false;
+    dragPoint = preview = undefined;
     nudge = -1;
     leanX = leanZ = 0;
     host.style.removeProperty('cursor');
@@ -156,6 +159,7 @@ export function createPartyToken({
       cancelAnimationFrame(frame);
       frame = 0;
       state = tiles = undefined;
+      dragPoint = preview = undefined;
       selected = dragging = moved = false;
       nudge = drop = -1;
       leanX = leanZ = 0;
@@ -191,8 +195,6 @@ export function createPartyToken({
       cast(event, camera);
       root.updateWorldMatrix(true, true);
       if (!ray.intersectObject(root, true).length) return false;
-      if (onSelect?.() === false) return true;
-      select(true);
       dragging = true;
       drop = -1;
       nudge = -1;
@@ -213,6 +215,7 @@ export function createPartyToken({
       if (!dragging) return;
       moved ||= Math.hypot(event.clientX - pointerStart.x, event.clientY - pointerStart.y) > 3;
       if (!moved) return;
+      dragPoint = { x: event.clientX, y: event.clientY };
       cast(event, camera);
       const point = ray.ray.intersectPlane(plane, new THREE.Vector3());
       if (!point) return;
@@ -223,18 +226,40 @@ export function createPartyToken({
       }
       root.position.copy(point);
       previous = point;
-      schedule();
+      draw();
+    },
+    // Sample one pointer position per painted frame, using the same visible
+    // terrain and props as a map click. The lifted piece itself is never picked.
+    landing(hit) {
+      if (!dragging || !dragPoint) return;
+      if (preview?.point !== dragPoint) {
+        const key = hit(dragPoint.x, dragPoint.y);
+        // Keep the projection stable while the pointer moves within a hex.
+        if (preview && key === preview.key) preview.point = dragPoint;
+        else {
+          const base = key && position(key);
+          preview = { point: dragPoint, key, target: base ? { key, base } : undefined };
+        }
+      }
+      return preview.target;
     },
     end(event, hit) {
       if (!dragging) return;
-      const rect = host.getBoundingClientRect();
-      const inside =
-        event.clientX >= rect.left &&
-        event.clientX <= rect.right &&
-        event.clientY >= rect.top &&
-        event.clientY <= rect.bottom;
-      const key = inside && moved ? hit(event.clientX, event.clientY) : null;
       dragging = false;
+      let key;
+      if (moved) {
+        const { clientX: x, clientY: y } = event;
+        const rect = host.getBoundingClientRect();
+        if (x < rect.left || x >= rect.right || y < rect.top || y >= rect.bottom) return land();
+        // Ignore a few pixels of finger movement on lift at a shared edge.
+        const nearPreview = preview && Math.hypot(x - preview.point.x, y - preview.point.y) <= 3;
+        key = nearPreview ? preview.target?.key : hit(x, y);
+        if (!key) return land();
+      }
+      // Opening the inspector can resize the map. Finish picking before
+      // changing selection so the terrain stays put throughout the drag.
+      if (onSelect?.() === false) return land(false);
+      select(true);
       if (key) onMove(key);
       land(moved);
       if (!moved && !reduced.matches) {

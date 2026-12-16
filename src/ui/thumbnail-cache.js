@@ -1,6 +1,6 @@
 const LIMIT = 32;
 // Pixelart foliage changed independently of the Low poly thumbnails.
-const cacheVersion = (campaign) => (campaign.artStyle === 'pixelart' ? 20 : 19);
+const cacheVersion = (campaign) => (campaign.artStyle === 'pixelart' ? 21 : 19);
 const memory = new Map();
 let database;
 

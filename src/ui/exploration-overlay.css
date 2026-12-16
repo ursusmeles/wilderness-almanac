@@ -24,20 +24,27 @@
   }
 
   #campaign-workspace[data-loading] #hp-exploration-overlay,
-  #campaign-workspace:has(#hp-hex-form.is-editing) #hp-explore-map {
+  #campaign-workspace:has(#hp-hex-form.is-editing) #hp-map-actions {
     visibility: hidden;
   }
 
-  #hp-explore-map {
+  #hp-map-actions {
+    position: absolute;
+    left: 0;
+    top: 0;
+    display: flex;
+    gap: var(--space-2xs);
+    width: max-content;
+  }
+  #hp-map-actions > button {
     --icon-size: 1.125rem;
     --face: var(--brand-gold);
     --edge: var(--brand-ink);
     --button-hover-bg: var(--accent-hover-dark);
-    position: absolute;
-    left: 0;
-    top: 0;
+    position: relative;
     pointer-events: auto;
-    touch-action: manipulation;
+    /* A pinch can start on the action before either finger reaches the map. */
+    touch-action: none;
     width: max-content;
     height: var(--control-compact-size);
     min-height: var(--control-compact-size);
@@ -51,7 +58,25 @@
       inset 0 1px rgb(255 255 255 / 28%),
       0 2px var(--edge),
       0 4px 10px rgb(0 0 0 / 28%);
-    &[data-view] {
+    @media (width <= 760px), (height <= 500px) {
+      --icon-size: var(--icon-small);
+      height: 2rem;
+      min-height: 2rem;
+      font-size: var(--text-control);
+      padding-inline: var(--space-2xs);
+      gap: var(--space-3xs);
+      /* Keep the tap area as tall as the other mobile controls. */
+      &::after {
+        content: '';
+        position: absolute;
+        inset-inline: 0;
+        top: 50%;
+        height: var(--control-min-target);
+        transform: translateY(-50%);
+      }
+    }
+    &[data-view],
+    &#hp-move-map {
       --face: var(--c-surface);
       --button-hover-bg: var(--c-surface-hover);
       color: var(--c-text);
@@ -59,7 +84,18 @@
         color: var(--c-accent);
       }
     }
-    &::before {
+    &#hp-move-map {
+      width: 2rem;
+      padding: 0;
+      & img:not([hidden]) + svg {
+        display: none;
+      }
+      &::after {
+        inset-inline: auto;
+        width: var(--control-min-target);
+      }
+    }
+    &[data-pointed]::before {
       content: '';
       position: absolute;
       pointer-events: none;
@@ -72,7 +108,7 @@
       border-top: 1px solid var(--edge);
       border-left: 1px solid var(--edge);
     }
-    &[data-above]::before {
+    [data-above] > &[data-pointed]::before {
       top: 100%;
       transform: translate(-50%, -50%) rotate(225deg);
       box-shadow: -2px -2px var(--edge);
@@ -80,6 +116,28 @@
     &:focus-visible {
       outline-color: var(--brand-bone);
       outline-offset: 4px;
+    }
+  }
+
+  .hp-party-landing {
+    position: absolute;
+    inset: 0;
+    color: var(--brand-gold);
+    &:not([data-key]) {
+      display: none;
+    }
+    & polygon {
+      fill: currentColor;
+      fill-opacity: 0.18;
+      stroke: currentColor;
+      stroke-width: 2.5;
+      stroke-linejoin: round;
+      filter: drop-shadow(0 1px 1px var(--brand-ink));
+    }
+    & circle {
+      fill: currentColor;
+      stroke: var(--brand-ink);
+      stroke-width: 2;
     }
   }
 

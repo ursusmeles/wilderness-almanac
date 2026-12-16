@@ -9,7 +9,7 @@ const delta = (target, source) => ((target - source + 540) % 360) - 180;
 // The atlas orders each species' eight swatches from deep shadow to sunlit tips.
 // Keep the cool reflected light at index 5 and more of the native needle colours.
 const deciduousWeights = [0, 0.45, 0.86, 1, 1, 0.8, 1, 1];
-const evergreenWeights = [0, 0.22, 0.52, 0.76, 0.84, 0.6, 0.9, 0.94];
+const evergreenWeights = [0, 0.04, 0.08, 0.12, 0.16, 0.1, 0.22, 0.28];
 
 const profiles = {
   fir: {

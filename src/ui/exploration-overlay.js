@@ -4,6 +4,7 @@ import './exploration-overlay.css';
 
 const tipGap = 12;
 const controlClearance = 8;
+const minMobileHexDiameter = 52;
 
 const corners = Array.from({ length: 6 }, (_, index) => {
   const angle = (index * Math.PI) / 3;
@@ -51,7 +52,7 @@ function markerNodes(campaign) {
   return nodes;
 }
 
-export function createExplorationOverlay({ root, onExplore, onView }) {
+export function createExplorationOverlay({ root, isMobile, onExplore, onView, onMove, onPinch }) {
   const scene = root.querySelector('#hp-scene');
   const stage = scene.parentElement;
   const layer = document.createElement('div');
@@ -59,18 +60,30 @@ export function createExplorationOverlay({ root, onExplore, onView }) {
   layer.innerHTML =
     '<svg class="hp-visit-trail" width="100%" height="100%" aria-hidden="true"><g></g></svg>' +
     '<div class="hp-hex-markers" aria-hidden="true"></div>' +
+    '<svg class="hp-party-landing" width="100%" height="100%" aria-hidden="true"><polygon/><circle r="5"/></svg>' +
+    '<div id="hp-map-actions" hidden>' +
+    '<button id="hp-move-map" type="button" aria-label="Move party here" aria-haspopup="dialog" hidden>' +
+    '<img width="24" height="24" alt="" hidden>' +
+    icon('user') +
+    '</button>' +
     '<button id="hp-explore-map" class="primary-button" type="button" aria-haspopup="dialog" hidden>' +
     icon('compass') +
-    '<span>Explore</span></button>';
+    '<span>Explore</span></button></div>';
   scene.after(layer);
-  const button = layer.querySelector('button');
+  const actions = layer.querySelector('#hp-map-actions');
+  const move = actions.querySelector('#hp-move-map');
+  const button = actions.querySelector('#hp-explore-map');
   const label = button.querySelector('span');
   const trail = layer.querySelector('.hp-visit-trail g');
   const markers = layer.querySelector('.hp-hex-markers');
+  const landingMarker = layer.querySelector('.hp-party-landing');
+  const landingOutline = landingMarker.querySelector('polygon');
+  const landingBase = landingMarker.querySelector('circle');
   const listeners = new AbortController();
   const options = { signal: listeners.signal, capture: true, passive: true };
   const reduce = matchMedia('(prefers-reduced-motion: reduce)');
   const pointers = new Set();
+  let actionTouch;
 
   const cells = new Map();
   let state, action, pose, project, effect, resumeTimer, markerSource, markerFog, hints;
@@ -109,14 +122,28 @@ export function createExplorationOverlay({ root, onExplore, onView }) {
     };
   }
 
-  function placeButton() {
-    const cell = action && !navigating && !effect && cells.get(action.key);
+  function placeActions() {
+    const mobile = isMobile();
+    const destination =
+      mobile &&
+      state &&
+      !state.partySelected &&
+      !state.multiEdit &&
+      state.selected !== state.campaign.partyToken.key &&
+      state.selected;
+    const key = action?.key || destination;
+    // Measure the nominal hex diameter in CSS pixels across different world sizes.
+    const tooSmall =
+      mobile && pose && (2 * width * pose.zoom) / (pose.right - pose.left) < minMobileHexDiameter;
+    const cell = key && !tooSmall && !navigating && !effect && cells.get(key);
     const center = cell && point(cell);
-    button.hidden = !center?.visible;
-    if (button.hidden) return;
+    actions.hidden = !center?.visible;
+    if (actions.hidden) return;
+    move.hidden = !destination;
+    button.hidden = !action;
     const box = bounds(cell);
-    const w = button.offsetWidth;
-    const h = button.offsetHeight;
+    const w = actions.offsetWidth;
+    const h = actions.offsetHeight;
     const x = Math.round(
       Math.max(controlClearance, Math.min(center.x - w / 2, width - w - controlClearance)),
     );
@@ -143,15 +170,35 @@ export function createExplorationOverlay({ root, onExplore, onView }) {
     const above = !fits(below);
     const y = above ? box.top - h - tipGap : below;
     if ((above && !fits(y)) || w + 2 * controlClearance > width) {
-      button.hidden = true;
+      actions.hidden = true;
       return;
     }
-    button.toggleAttribute('data-above', above);
-    button.style.setProperty(
+    actions.toggleAttribute('data-above', above);
+    const pointed = destination && (!action || center.x - x < button.offsetLeft) ? move : button;
+    move.toggleAttribute('data-pointed', pointed === move);
+    button.toggleAttribute('data-pointed', pointed === button);
+    pointed.style.setProperty(
       '--tip-x',
-      Math.max(tipGap, Math.min(w - tipGap, center.x - x)) + 'px',
+      Math.max(tipGap, Math.min(pointed.offsetWidth - tipGap, center.x - x - pointed.offsetLeft)) +
+        'px',
     );
-    button.style.transform = 'translate(' + x + 'px,' + Math.round(y) + 'px)';
+    actions.style.transform = 'translate(' + x + 'px,' + Math.round(y) + 'px)';
+  }
+
+  function placeLanding() {
+    const target = pose?.landing;
+    const cell = target && cells.get(target.key);
+    if (!cell) {
+      delete landingMarker.dataset.key;
+      return;
+    }
+    const { x, y, z } = target.base;
+    const base = screenPoint(x, y, z);
+    const { points } = bounds(cell);
+    landingOutline.setAttribute('points', points.map((p) => p.x + ',' + p.y).join(' '));
+    landingBase.setAttribute('cx', base.x);
+    landingBase.setAttribute('cy', base.y);
+    landingMarker.dataset.key = target.key;
   }
 
   function placeTrail() {
@@ -201,16 +248,17 @@ export function createExplorationOverlay({ root, onExplore, onView }) {
 
   function sync() {
     if (!project || !state || !width || !height) {
-      button.hidden = true;
+      actions.hidden = true;
       return;
     }
-    placeButton();
+    placeActions();
     placeTrail();
     placeMarkers();
+    placeLanding();
     placeEffect();
   }
 
-  function render(camera, nextCells, projectPoint) {
+  function render(camera, nextCells, projectPoint, landing) {
     if (listeners.signal.aborted) return;
     const { x, y, z } = camera.position;
     const { zoom, left, right, top } = camera;
@@ -232,14 +280,19 @@ export function createExplorationOverlay({ root, onExplore, onView }) {
       pose.left === left &&
       pose.right === right &&
       pose.top === top
-    )
+    ) {
+      if (pose.landing !== landing) {
+        pose.landing = landing;
+        placeLanding();
+      }
       return;
+    }
     if (layoutChanged) {
       cells.clear();
       for (const cell of nextCells) cells.set(cell.key, cell);
     }
     project = projectPoint;
-    pose = { x, y, z, zoom, left, right, top, shortcut, first };
+    pose = { x, y, z, zoom, left, right, top, shortcut, first, landing };
     sync();
   }
 
@@ -287,7 +340,7 @@ export function createExplorationOverlay({ root, onExplore, onView }) {
     if (!effect) return;
     effect.node.remove();
     effect = null;
-    placeButton();
+    placeActions();
   }
 
   function finish() {
@@ -295,7 +348,12 @@ export function createExplorationOverlay({ root, onExplore, onView }) {
     const { done, restoreFocus } = effect;
     cancel();
     // Keep the map button as the result dialog's native focus-return target.
-    if (restoreFocus && document.activeElement === document.body && !button.hidden)
+    if (
+      restoreFocus &&
+      document.activeElement === document.body &&
+      !actions.hidden &&
+      !button.hidden
+    )
       button.focus({ preventScroll: true });
     done?.();
   }
@@ -335,22 +393,24 @@ export function createExplorationOverlay({ root, onExplore, onView }) {
   function navigate() {
     clearTimeout(resumeTimer);
     navigating = true;
-    button.hidden = true;
+    actions.hidden = true;
     if (!pointers.size)
       resumeTimer = setTimeout(() => {
         navigating = false;
-        placeButton();
+        placeActions();
       }, 105);
   }
 
   function suspend() {
     clearTimeout(resumeTimer);
     pointers.clear();
+    actionTouch = undefined;
     navigating = false;
     state = action = pose = project = hints = undefined;
     cells.clear();
     cancel();
-    button.hidden = true;
+    placeLanding();
+    actions.hidden = true;
     updateMarkers();
   }
 
@@ -361,9 +421,28 @@ export function createExplorationOverlay({ root, onExplore, onView }) {
   });
   size.observe(layer);
   size.observe(stage.querySelector('.hp-mobile-notice'));
-  scene.addEventListener(
+  actions.addEventListener(
+    'pointermove',
+    (event) => {
+      if (event.pointerId === actionTouch?.pointerId) actionTouch = event;
+    },
+    options,
+  );
+  stage.addEventListener(
     'pointerdown',
     (event) => {
+      const onButton = actions.contains(event.target);
+      if (!onButton && !scene.contains(event.target)) return;
+      // Leave single taps to the native button. Once a second finger lands,
+      // give both pointers to the map before it can interpret one as a tap.
+      if (event.pointerType === 'touch' && actionTouch && onPinch(actionTouch, event)) {
+        event.stopPropagation();
+        pointers.add(actionTouch.pointerId);
+        actionTouch = undefined;
+      } else if (onButton) {
+        if (event.pointerType === 'touch') actionTouch = event;
+        return;
+      }
       pointers.add(event.pointerId);
       navigate();
     },
@@ -373,6 +452,9 @@ export function createExplorationOverlay({ root, onExplore, onView }) {
     window.addEventListener(
       type,
       (event) => {
+        if (event.pointerId === actionTouch?.pointerId) actionTouch = undefined;
+        // Moving capture from the button to the scene does not lift the finger.
+        if (type === 'lostpointercapture' && scene.hasPointerCapture(event.pointerId)) return;
         if (pointers.delete(event.pointerId)) navigate();
       },
       options,
@@ -381,6 +463,7 @@ export function createExplorationOverlay({ root, onExplore, onView }) {
   window.addEventListener(
     'blur',
     () => {
+      actionTouch = undefined;
       pointers.clear();
       if (navigating) navigate();
     },
@@ -393,10 +476,18 @@ export function createExplorationOverlay({ root, onExplore, onView }) {
     },
     options,
   );
+  move.addEventListener(
+    'click',
+    () => {
+      if (!actions.hidden && !move.hidden) onMove();
+    },
+    options,
+  );
   button.addEventListener(
     'click',
     () => {
-      if (action && !button.hidden) (action.view ? onView : onExplore)(action.key);
+      if (action && !actions.hidden && !button.hidden)
+        (action.view ? onView : onExplore)(action.key);
     },
     options,
   );

@@ -196,7 +196,7 @@ Keyboard and button zoom stay centred. Hover is recalculated when the camera
 changes. Both desktop dividers follow the display frame rate and commit the
 last position on release. Canvas resizing and drawing share a frame.
 
-The desktop dice and card fan run the current period's Journal commands without
+The dice and card fan on desktop and the expanded mobile map run the current period's Journal commands without
 changing map selection or consuming drafts. Journal actions use the displayed
 period. Successful submissions and rerolls return the saved entry to the
 workspace. For an oracle or abstract entry, `ui/journal-reveal.js` presents

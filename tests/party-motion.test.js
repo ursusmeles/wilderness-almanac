@@ -113,6 +113,21 @@ test('drag release retains its drop and placement callback', (t) => {
   assert.deepEqual(moves, ['0,0']);
 });
 
+test('a steady drag samples once and keeps the preview across minor release jitter', (t) => {
+  const { token, root, camera, event, moves } = fixture(t);
+  const base = root.position.clone();
+  const destination = { ...event, clientX: event.clientX + 25 };
+  const unexpectedPick = () => assert.fail('the displayed destination should be reused');
+  assert.equal(token.start(event, camera), true);
+  token.move(destination, camera);
+  const preview = token.landing(() => '0,0');
+  assert.deepEqual(preview, { key: '0,0', base });
+  assert.equal(token.landing(unexpectedPick), preview);
+  token.end({ ...destination, clientX: destination.clientX + 2 }, unexpectedPick);
+  assert.deepEqual(moves, ['0,0']);
+  assert.equal(token.landing(unexpectedPick), undefined);
+});
+
 test('Movement Off grounds drag releases while preserving the original click nudge', (t) => {
   const { token, root, camera, event, tick } = fixture(t, false, () => false);
   const initial = root.position.clone();

@@ -81,7 +81,7 @@
     opacity: 0;
   }
 
-  .hp-map-stage:has(.hp-period-reveal) #hp-explore-map {
+  .hp-map-stage:has(.hp-period-reveal) #hp-map-actions {
     visibility: hidden;
   }
 
@@ -348,8 +348,24 @@
     }
   }
   @media (max-width: 760px), (max-width: 1024px) and (max-height: 500px) {
-    .hp-journal-tools {
+    #campaign-workspace:not(.hp-map-expanded) .hp-journal-tools {
       display: none;
+    }
+    .hp-map-expanded .hp-journal-tools {
+      gap: var(--space-3xs);
+      & button {
+        width: var(--control-min-target);
+        height: var(--control-min-target);
+      }
+      & img {
+        width: 1.5rem;
+        height: 1.5rem;
+      }
+      & .hp-card-fan,
+      & .hp-card-fan::before,
+      & .hp-card-fan::after {
+        width: 1rem;
+      }
     }
     /* The Party Journal can be scrolled below the map on a phone. */
     .hp-period-reveal {

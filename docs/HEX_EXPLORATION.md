@@ -36,9 +36,11 @@ current opening. Leaving a campaign cancels the reveal and closes both dialogs.
 `ui/exploration-overlay.js` projects the action, outline and optional markers
 using the live camera and mesh cells. The action targets the selected hex or
 the party's current hex when the token is selected. Multiselect and an empty
-selection hide the button.
+selection hide the button. On mobile a single destination hex also has a
+token button to request a move. This can appear alone on water or under fog.
+The group hides when the projected hex diameter drops below 52 CSS pixels.
 Unchanged ambient frames skip placement.
-The button sits 12 CSS pixels below the projected edge and flips above it
+The group sits 12 CSS pixels below the projected edge and flips above it
 when the viewport or map controls block that position. The 720 ms golden
 reveal waits for CSS animation completion. Optional preview jobs pause during
 the effect. Reduced motion and Movement Off skip the effect while retaining

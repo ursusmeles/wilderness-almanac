@@ -228,7 +228,7 @@ export function createMapRenderer(
     renderer.render(scene, controls.camera);
     party?.render(renderer, controls.camera);
     keyHints?.render(controls.camera);
-    onMapFrame?.(controls.camera, meshes.cells, project);
+    onMapFrame?.(controls.camera, meshes.cells, project, controls.partyLanding());
     builds.afterRender?.(performance.now());
     // The full grid stays until terrain settles. Retire only the slow-load
     // caption and recovery link once the first mounted chunk has drawn.
@@ -354,6 +354,7 @@ export function createMapRenderer(
       daylight.sun.shadow.needsUpdate = true;
       controls.refresh({ resetView: true, fitContent: true });
     },
+    startPinch: controls.startPinch,
     zoom: controls.zoom,
     pan: controls.pan,
     /** The offscreen renderer keeps its buffer intact across the async read.

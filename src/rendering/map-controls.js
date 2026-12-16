@@ -427,6 +427,11 @@ export function createMapControls({
     cancelTap();
     action?.();
   }
+  /** @param {PointerEvent} event */
+  function capturePointer(event) {
+    host.setPointerCapture(event.pointerId);
+    pointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
+  }
   listen(host, 'pointerdown', (e) => {
     if (!navigation) return;
     if (e.button !== 0) return;
@@ -458,8 +463,7 @@ export function createMapControls({
       host.setPointerCapture(e.pointerId);
       return;
     }
-    host.setPointerCapture(e.pointerId);
-    pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    capturePointer(e);
     if (pointers.size === 1) {
       last = { x: e.clientX, y: e.clientY };
       start = { ...last, time: e.timeStamp };
@@ -697,6 +701,7 @@ export function createMapControls({
     updateHover,
     setFrameInsets,
     isInteracting: () => pointers.size > 0 || partyPointer !== null,
+    partyLanding: () => party?.landing(hit),
     /** Refresh displayed hit targets without cancelling an active drag or reframing. @returns {void} */
     refreshPicking() {
       map.updateWorldMatrix(true, true);
@@ -753,6 +758,22 @@ export function createMapControls({
       selectionKeys = keys === null ? null : new Set(keys);
       showSelection();
       draw();
+    },
+    /** Take over a two-finger gesture that began on an interactive overlay.
+     * @param {PointerEvent} first
+     * @param {PointerEvent} second
+     */
+    startPinch(first, second) {
+      if (!navigation || pointers.size || partyPointer !== null) return false;
+      cancelFocus();
+      cancelTap();
+      clearHover();
+      lastTap = null;
+      longPressed = slideZoom = false;
+      pinched = true;
+      capturePointer(first);
+      capturePointer(second);
+      return true;
     },
     zoom: changeZoom,
     pan,
