@@ -211,8 +211,9 @@ The optional description below the title currently holds oracle questions.
 During the animation, the new Journal row stays hidden and preview jobs wait.
 Movement Off and reduced motion show the answer immediately.
 
-Starting a day, week or session briefly dims the map and slides the new
-period label in from the left and out to the right. The overlay uses the
+Starting a day, week or session briefly dims the map. The period label
+fades in just left of centre, settles, then fades out a short distance
+to the right. It shares the dice and card reveal duration. The overlay uses the
 viewport on mobile, leaves input available and clears automatically. Paging
 through the Journal and changing units never trigger it. Movement Off and
 reduced motion keep the ordinary status message.

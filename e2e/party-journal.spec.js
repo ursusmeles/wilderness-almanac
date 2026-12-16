@@ -217,20 +217,39 @@ test('starting a new period shows its name once and clears without confirmation'
     await expect(page.locator('dialog[open]')).toHaveCount(0);
     await expect(page.locator('#hp-journal-input')).toBeEnabled();
     if (unit === 'week') {
-      const positions = await reveal.evaluate((node) => {
+      const frames = await reveal.evaluate((node) => {
+        const title = node.firstElementChild;
+        const stage = node.getBoundingClientRect();
         const duration = node.getAnimations()[0].effect.getTiming().duration;
         const animations = node.getAnimations({ subtree: true });
         for (const animation of animations) animation.pause();
-        return [0, 1, 0.5].map((progress) => {
+        function frame(progress) {
           for (const animation of animations) animation.currentTime = duration * progress;
-          const box = node.firstElementChild.getBoundingClientRect();
-          return box.left + box.width / 2 - node.getBoundingClientRect().left;
-        });
+          const box = title.getBoundingClientRect();
+          return {
+            offset: box.left + box.width / 2 - (stage.left + stage.width / 2),
+            opacity: Number(getComputedStyle(title).opacity),
+          };
+        }
+        return {
+          start: frame(0),
+          entering: frame(0.12),
+          leaving: frame(0.9),
+          end: frame(1),
+          center: frame(0.5),
+          width: stage.width,
+        };
       });
-      const width = await reveal.evaluate((node) => node.clientWidth);
-      expect(positions[0]).toBeLessThan(0);
-      expect(positions[1]).toBeGreaterThan(width);
-      expect(positions[2]).toBeCloseTo(width / 2, 0);
+      expect(frames.start.offset).toBeGreaterThan(-frames.width / 4);
+      expect(frames.end.offset).toBeLessThan(frames.width / 4);
+      expect(frames.entering.offset).toBeLessThan(0);
+      expect(frames.leaving.offset).toBeGreaterThan(0);
+      for (const frame of [frames.entering, frames.leaving]) {
+        expect(frame.opacity).toBeGreaterThan(0);
+        expect(frame.opacity).toBeLessThan(1);
+      }
+      expect(frames.center.offset).toBeCloseTo(0, 0);
+      expect(frames.center.opacity).toBe(1);
       await page.screenshot({ path: info.outputPath('period.png'), scale: 'css' });
       await reveal.evaluate((node) =>
         node.getAnimations({ subtree: true }).forEach((a) => a.play()),

@@ -88,6 +88,7 @@
   #hp-journal-reveal,
   .hp-period-reveal {
     --veil: color-mix(in oklab, var(--hp-bg) 25%, black);
+    --reveal-duration: 1250ms;
     color: var(--brand-bone);
     background: radial-gradient(
       ellipse,
@@ -96,7 +97,6 @@
     );
   }
   .hp-period-reveal {
-    --reveal-duration: 1800ms;
     position: absolute;
     inset: 0;
     z-index: var(--z-overlay);
@@ -107,12 +107,13 @@
     pointer-events: none;
     animation: hp-period-fade var(--reveal-duration) linear both;
     & > span {
+      --period-travel: min(1.25em, 12cqw);
       font: var(--f-regular) min(4rem, 10cqw, 22cqh)/var(--lh-small) var(--f-display);
       text-shadow:
         0 2px 6px black,
         0 0 0.8em rgb(from var(--brand-gold) r g b / 55%);
       white-space: nowrap;
-      animation: hp-period-slide var(--reveal-duration) var(--ease-out-3) both;
+      animation: hp-period-slide var(--reveal-duration) cubic-bezier(0.2, 0.85, 0.3, 1) both;
     }
     & .hp-reveal-sparks {
       --art-width: min(18rem, 55cqw, 48cqh);
@@ -129,7 +130,6 @@
   #hp-journal-reveal {
     --icon-size: var(--icon-small);
     --c-color-focus: var(--brand-gold);
-    --reveal-duration: 1250ms;
     container: reveal / size;
     position: fixed;
     inset: var(--map-top) auto auto var(--map-left);
@@ -407,17 +407,20 @@
   }
   @keyframes hp-period-slide {
     from,
-    5% {
-      transform: translateX(calc(-50cqw - 50%));
+    4% {
+      opacity: 0;
+      transform: translateX(calc(-1 * var(--period-travel)));
     }
-    32%,
-    68% {
+    24%,
+    78% {
+      opacity: 1;
       transform: translateX(0);
-      animation-timing-function: ease-in;
+      animation-timing-function: cubic-bezier(0.5, 0, 0.8, 0.35);
     }
-    95%,
+    96%,
     to {
-      transform: translateX(calc(50cqw + 50%));
+      opacity: 0;
+      transform: translateX(var(--period-travel));
     }
   }
   @keyframes hp-reveal-arrival {
