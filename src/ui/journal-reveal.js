@@ -1,4 +1,4 @@
-import { openDialog } from './dialog-focus.js';
+import { createMapDialog } from './map-dialog.js';
 import { journalArtwork, oracleDieSrc } from './journal-artwork.js';
 import './journal-reveal.css';
 
@@ -67,6 +67,7 @@ function card(src) {
 export function createJournalReveal(root, { onCommand, onReroll }) {
   const stage = root.querySelector('.hp-map-stage');
   const dialog = stage.querySelector('#hp-journal-reveal');
+  const modal = createMapDialog(stage, dialog);
   const figure = dialog.querySelector('.hp-reveal-figure');
   const closeButton = dialog.querySelector('.icon-button');
   const again = dialog.querySelector('#hp-reveal-again');
@@ -80,15 +81,6 @@ export function createJournalReveal(root, { onCommand, onReroll }) {
   const listen = (target, type, fn) =>
     target.addEventListener(type, fn, { signal: listeners.signal });
   let entryId, row, active, period;
-
-  // A native modal keeps shortcuts and focus off the map. Match the map bounds on
-  // desktop, and use the viewport when the mobile Journal is below the fold.
-  function align() {
-    const bounds = stage.getBoundingClientRect();
-    for (const key of ['left', 'top', 'width', 'height'])
-      dialog.style.setProperty('--map-' + key, bounds[key] + 'px');
-  }
-  const resize = new ResizeObserver(align);
 
   function clearPeriod() {
     period?.remove();
@@ -129,9 +121,8 @@ export function createJournalReveal(root, { onCommand, onReroll }) {
   function close() {
     dialog.toggleAttribute('data-instant-close', Boolean(active));
     finish();
-    resize.disconnect();
     entryId = undefined;
-    dialog.close();
+    modal.close();
   }
 
   async function show(entry, movement) {
@@ -166,11 +157,7 @@ export function createJournalReveal(root, { onCommand, onReroll }) {
     again.querySelector('span').textContent = oracle ? 'Roll again' : 'Draw again';
     figure.replaceChildren(art);
     if (animate) figure.append(burst());
-    if (!dialog.open) {
-      align();
-      resize.observe(stage);
-      openDialog(dialog, closeButton);
-    } else closeButton.focus({ preventScroll: true });
+    modal.open(closeButton);
     dialog.scrollTop = 0;
     const cardReady = !oracle && Promise.all(Array.from(art.querySelectorAll('img'), decode));
     if (!animate) return;

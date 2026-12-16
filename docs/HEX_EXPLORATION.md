@@ -22,6 +22,9 @@ Exploration never moves the party, marks visits, changes sight or advances time.
 The campaign workspace routes the map action, the hex Journal and the Party
 Journal command through the same session operations. `ui/exploration.js`
 coordinates the map reveal and the results window. View reads saved results.
+The window shares map bounds with oracle rolls and Arcana draws through
+`ui/map-dialog.js`. It centres over the map on desktop and uses the viewport
+on mobile, where the Journal can scroll below the map.
 In the full results window, Regenerate submits the same action as the hex
 Journal's confirmed Re-explore.
 Saving a manual discovery reveals just that row, even before a first search.

@@ -1,5 +1,6 @@
 import { hexAddress } from '../generation/hex.js';
-import { afterDialogFade, openDialog } from './dialog-focus.js';
+import { afterDialogFade } from './dialog-focus.js';
+import { createMapDialog } from './map-dialog.js';
 import { renderDiscoveryList } from './discovery-list.js';
 import { setBlankTile } from './blank-tile.js';
 import { createHexNote } from './hex-prompt.js';
@@ -50,6 +51,7 @@ export function createExplorationWindow({
       <button type="button" id="exploration-continue" class="primary-button">Continue</button>
     </footer>`;
   root.append(dialog);
+  const modal = createMapDialog(root.querySelector('.hp-map-stage'), dialog);
   const content = dialog.querySelector('section');
   const tile = dialog.querySelector('img');
   const error = dialog.querySelector('.hp-journal-error');
@@ -61,7 +63,7 @@ export function createExplorationWindow({
   function close() {
     if (!current) return;
     current = undefined;
-    dialog.close();
+    modal.close();
     onClose?.();
   }
   function navigate(key) {
@@ -161,7 +163,7 @@ export function createExplorationWindow({
       tile.src = url;
       tile.hidden = false;
     });
-    openDialog(dialog, proceed);
+    modal.open(proceed);
     content.scrollTop = 0;
   }
 

@@ -14,6 +14,13 @@
       display: flex;
     }
 
+    @media (min-width: 761px) and (min-height: 501px), (min-width: 1025px) {
+      inset: var(--map-top) calc(100% - var(--map-left) - var(--map-width))
+        calc(100% - var(--map-top) - var(--map-height)) var(--map-left);
+      max-width: calc(var(--map-width) - var(--space-l));
+      max-height: calc(var(--map-height) - var(--space-l));
+    }
+
     & header {
       position: relative;
       display: grid;
