@@ -60,7 +60,7 @@ export function createExplorationOverlay({ root, isMobile, onExplore, onView, on
   layer.innerHTML =
     '<svg class="hp-visit-trail" width="100%" height="100%" aria-hidden="true"><g></g></svg>' +
     '<div class="hp-hex-markers" aria-hidden="true"></div>' +
-    '<svg class="hp-party-landing" width="100%" height="100%" aria-hidden="true"><polygon/><circle r="5"/></svg>' +
+    '<svg class="hp-party-landing" width="100%" height="100%" aria-hidden="true"><polygon/></svg>' +
     '<div id="hp-map-actions" hidden>' +
     '<button id="hp-move-map" type="button" aria-label="Move party here" aria-haspopup="dialog" hidden>' +
     '<img width="24" height="24" alt="" hidden>' +
@@ -78,7 +78,6 @@ export function createExplorationOverlay({ root, isMobile, onExplore, onView, on
   const markers = layer.querySelector('.hp-hex-markers');
   const landingMarker = layer.querySelector('.hp-party-landing');
   const landingOutline = landingMarker.querySelector('polygon');
-  const landingBase = landingMarker.querySelector('circle');
   const listeners = new AbortController();
   const options = { signal: listeners.signal, capture: true, passive: true };
   const reduce = matchMedia('(prefers-reduced-motion: reduce)');
@@ -186,19 +185,15 @@ export function createExplorationOverlay({ root, isMobile, onExplore, onView, on
   }
 
   function placeLanding() {
-    const target = pose?.landing;
-    const cell = target && cells.get(target.key);
+    const key = pose?.landing;
+    const cell = key && cells.get(key);
     if (!cell) {
       delete landingMarker.dataset.key;
       return;
     }
-    const { x, y, z } = target.base;
-    const base = screenPoint(x, y, z);
     const { points } = bounds(cell);
     landingOutline.setAttribute('points', points.map((p) => p.x + ',' + p.y).join(' '));
-    landingBase.setAttribute('cx', base.x);
-    landingBase.setAttribute('cy', base.y);
-    landingMarker.dataset.key = target.key;
+    landingMarker.dataset.key = key;
   }
 
   function placeTrail() {

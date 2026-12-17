@@ -232,16 +232,9 @@ export function createPartyToken({
     // terrain and props as a map click. The lifted piece itself is never picked.
     landing(hit) {
       if (!dragging || !dragPoint) return;
-      if (preview?.point !== dragPoint) {
-        const key = hit(dragPoint.x, dragPoint.y);
-        // Keep the projection stable while the pointer moves within a hex.
-        if (preview && key === preview.key) preview.point = dragPoint;
-        else {
-          const base = key && position(key);
-          preview = { point: dragPoint, key, target: base ? { key, base } : undefined };
-        }
-      }
-      return preview.target;
+      if (preview?.point !== dragPoint)
+        preview = { point: dragPoint, key: hit(dragPoint.x, dragPoint.y) ?? undefined };
+      return preview.key;
     },
     end(event, hit) {
       if (!dragging) return;
@@ -253,7 +246,7 @@ export function createPartyToken({
         if (x < rect.left || x >= rect.right || y < rect.top || y >= rect.bottom) return land();
         // Ignore a few pixels of finger movement on lift at a shared edge.
         const nearPreview = preview && Math.hypot(x - preview.point.x, y - preview.point.y) <= 3;
-        key = nearPreview ? preview.target?.key : hit(x, y);
+        key = nearPreview ? preview.key : hit(x, y);
         if (!key) return land();
       }
       // Opening the inspector can resize the map. Finish picking before

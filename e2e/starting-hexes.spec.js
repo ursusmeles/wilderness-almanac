@@ -280,7 +280,7 @@ test('touch dragging previews the landing, cancels cleanly and drops on the indi
     await client.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [drag.from] });
     await client.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [drag.to] });
     await expect(marker).toHaveAttribute('data-key', '1,0');
-    await expect(marker.locator('circle')).toBeVisible();
+    await expect(marker.locator('polygon')).toBeVisible();
     expect(await scene.boundingBox()).toEqual(initialBounds);
     if (type === 'touchEnd') await page.screenshot({ path: info.outputPath('mobile-landing.png') });
     await client.send('Input.dispatchTouchEvent', { type, touchPoints: [] });

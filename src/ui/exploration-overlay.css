@@ -33,8 +33,12 @@
     left: 0;
     top: 0;
     display: flex;
-    gap: var(--space-2xs);
+    gap: 2px;
     width: max-content;
+    @media (width <= 760px), (height <= 500px) {
+      /* Leave room for the wider tap target at the edge of the map. */
+      padding-inline: var(--space-3xs);
+    }
   }
   #hp-map-actions > button {
     --icon-size: 1.125rem;
@@ -65,14 +69,21 @@
       font-size: var(--text-control);
       padding-inline: var(--space-2xs);
       gap: var(--space-3xs);
-      /* Keep the tap area as tall as the other mobile controls. */
+      /* Expand away from the pair. The two targets meet halfway across the gap. */
       &::after {
         content: '';
         position: absolute;
-        inset-inline: 0;
+        inset-inline: calc(-1 * var(--space-2xs));
         top: 50%;
         height: var(--control-min-target);
         transform: translateY(-50%);
+      }
+      &:has(+ button:not([hidden]))::after {
+        inset-inline: auto -2px;
+        width: var(--control-min-target);
+      }
+      &:not([hidden]) + button::after {
+        inset-inline-start: -2px;
       }
     }
     &[data-view],
@@ -89,10 +100,6 @@
       padding: 0;
       & img:not([hidden]) + svg {
         display: none;
-      }
-      &::after {
-        inset-inline: auto;
-        width: var(--control-min-target);
       }
     }
     &[data-pointed]::before {
@@ -122,22 +129,17 @@
   .hp-party-landing {
     position: absolute;
     inset: 0;
-    color: var(--brand-gold);
+    color: white;
     &:not([data-key]) {
       display: none;
     }
     & polygon {
       fill: currentColor;
-      fill-opacity: 0.18;
+      fill-opacity: 0.06;
       stroke: currentColor;
-      stroke-width: 2.5;
+      stroke-opacity: 0.8;
+      stroke-width: 1.5;
       stroke-linejoin: round;
-      filter: drop-shadow(0 1px 1px var(--brand-ink));
-    }
-    & circle {
-      fill: currentColor;
-      stroke: var(--brand-ink);
-      stroke-width: 2;
     }
   }
 

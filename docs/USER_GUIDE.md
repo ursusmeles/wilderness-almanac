@@ -15,8 +15,8 @@ Pixelart uses more resources.
 
 ## Run an adventure
 
-Drag the party token to track travel. The gold outline shows the destination
-hex and the dot marks where the token will land. On mobile you can also tap
+Drag the party token to track travel. A white outline shows which hex the
+party will land on. On mobile you can also tap
 a hex, tap the small party token beside **Explore** or **View**, then confirm.
 The token button appears alone when exploration is unavailable. Zoom in if
 the buttons are hidden. Moving marks the destination visited.
