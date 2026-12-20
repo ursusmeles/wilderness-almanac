@@ -218,10 +218,9 @@ test('storage errors remain visible, exports contain unsaved changes, and succes
   await setVisited(page, true);
   await expect(page.locator('#hp-save-warning')).toBeVisible();
   await page.locator('#hp-appearance-settings').click();
-  await page.locator('#settings-motion').uncheck();
-  await page.locator('#settings-save').click();
+  await page.locator('#settings-time input[value="night"]').check();
   await expect(page.locator('#settings-message')).toContainText('could not be saved');
-  await page.locator('#settings-cancel').click();
+  await page.locator('#settings-close').click();
   await expect(page.locator('#hp-save-warning')).toBeVisible();
   expect((await library(page)).campaigns[0].hexEdits?.cells['0,0']).toBeUndefined();
   const event = page.waitForEvent('download');

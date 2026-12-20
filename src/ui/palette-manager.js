@@ -1,7 +1,7 @@
 import { openDialog } from './dialog-focus.js';
 import { cloneTemplate } from './templates.js';
 
-export function createPaletteManager({ getLibrary, onChoose }) {
+export function createPaletteManager({ library, onChange }) {
   const dialog = document.getElementById('palette-manager-dialog');
   document.body.append(dialog);
   const list = document.getElementById('palette-manager-list');
@@ -12,7 +12,7 @@ export function createPaletteManager({ getLibrary, onChoose }) {
   const listen = (target, type, handler) =>
     target.addEventListener(type, handler, { signal: listeners.signal });
   const roles = ['Ground', 'Water', 'Elements'];
-  let selectedId, library;
+  let selectedId;
   let campaignMode = false;
   const createdHere = new Set();
   const editable = (palette) => !palette.builtin && (!campaignMode || createdHere.has(palette.id));
@@ -110,11 +110,10 @@ export function createPaletteManager({ getLibrary, onChoose }) {
     syncSelection();
   }
 
+  const appearance = document.getElementById('settings-dialog');
+  listen(appearance, 'close', () => createdHere.clear());
   listen(document.getElementById('open-palette-manager'), 'click', () => {
-    campaignMode = document.getElementById('settings-dialog').dataset.scope === 'campaign';
-    const draft = getLibrary();
-    if (library !== draft) createdHere.clear();
-    library = draft;
+    campaignMode = appearance.dataset.scope === 'campaign';
     undo.hidden = true;
     deleted = undefined;
     defaultButton.textContent = campaignMode ? 'Use palette' : 'Use as default';
@@ -151,12 +150,7 @@ export function createPaletteManager({ getLibrary, onChoose }) {
   listen(list, 'input', (event) => {
     const input = event.target;
     if (input.type !== 'color') return;
-    const row = input.closest('.palette-row');
-    const palette = library.get(row.dataset.id);
     input.parentElement.style.setProperty('--swatch-color', input.value);
-    if (!editable(palette)) return;
-    if (!library.color(row.dataset.id, Number(input.dataset.color), input.value)) return;
-    labelRow(row, library.get(row.dataset.id));
   });
   listen(list, 'change', (event) => {
     const input = event.target;
@@ -181,13 +175,16 @@ export function createPaletteManager({ getLibrary, onChoose }) {
         library.color(copy.id, index, input.value);
         selectedId = copy.id;
         render();
-        if (campaignMode) onChoose(copy.id);
+        onChange(campaignMode ? copy.id : undefined, `Created ${copy.name}.`);
         feedback(`Created “${copy.name}” from ${palette.name}.`);
         const row = list.querySelector('[aria-selected="true"]');
         row.querySelector(`input[data-color="${index}"]`).focus();
         row.scrollIntoView({ block: 'nearest' });
         return;
       }
+      if (!library.color(palette.id, Number(input.dataset.color), input.value)) return;
+      labelRow(input.closest('.palette-row'), palette);
+      onChange(undefined, `Updated ${palette.name}.`);
       feedback(`${palette.name}: ${roles[Number(input.dataset.color)]} colour updated.`);
     }
     if (input.classList.contains('palette-name')) {
@@ -204,6 +201,7 @@ export function createPaletteManager({ getLibrary, onChoose }) {
       if (palette.name !== previousName) {
         render();
         focusSelection();
+        onChange(undefined, `Palette renamed to ${palette.name}.`);
         feedback(`Palette renamed to “${palette.name}”.`);
       }
     }
@@ -251,7 +249,7 @@ export function createPaletteManager({ getLibrary, onChoose }) {
     selectedId = library.add(library.get(selectedId)?.colors).id;
     createdHere.add(selectedId);
     render();
-    if (campaignMode) onChoose(selectedId);
+    onChange(campaignMode ? selectedId : undefined, 'Palette added.');
     feedback('Palette added.');
     const input = list.querySelector('[aria-selected="true"] .palette-name');
     input.focus();
@@ -263,6 +261,7 @@ export function createPaletteManager({ getLibrary, onChoose }) {
     const wasDefault = selectedId === library.default().id;
     const customIndex = library.custom.indexOf(palette);
     if (!library.remove(selectedId)) return;
+    onChange(undefined, `Deleted ${palette.name}.`);
     deleted = { palette, index: customIndex, wasDefault };
     undo.setAttribute('aria-label', `Undo deletion of ${palette.name}`);
     undo.hidden = false;
@@ -275,11 +274,12 @@ export function createPaletteManager({ getLibrary, onChoose }) {
   });
   listen(defaultButton, 'click', () => {
     if (campaignMode) {
-      onChoose(selectedId);
+      onChange(selectedId);
       dialog.close();
       return;
     }
     if (!library.setDefault(selectedId)) return;
+    onChange(selectedId);
     if (deleted) deleted.wasDefault = false;
     syncSelection();
     feedback(`Default palette: ${library.default().name}.`);
@@ -290,6 +290,7 @@ export function createPaletteManager({ getLibrary, onChoose }) {
     deleted = undefined;
     undo.hidden = true;
     render();
+    onChange(undefined, 'Palette restored.');
     feedback('Palette restored.');
     focusSelection();
   });

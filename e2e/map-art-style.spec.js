@@ -13,14 +13,14 @@ test('art defaults, live previews and saved campaign choices stay independent', 
     settings.getByRole('group', { name: 'Default map art style', exact: true }),
   ).toBeVisible();
   await expect(settings.getByRole('radio', { name: 'Low poly', exact: true })).toBeChecked();
-  await expect(page.locator('#settings-save')).toBeDisabled();
+  await expect(page.locator('#settings-message')).toBeEmpty();
   await settings.getByRole('radio', { name: 'Pixelart', exact: true }).check();
-  await settings.getByRole('radio', { name: 'Movement Off', exact: true }).check();
+  await page.locator('#settings-motion').uncheck();
   await expect(page.locator('#settings-pixelart-warning')).toHaveText(
     'Warning: uses more resources.',
   );
   await page.screenshot({ path: testInfo.outputPath('art-style-settings.png') });
-  await page.locator('#settings-save').click();
+  await page.locator('#settings-close').click();
   await page.locator('#new-campaign').click();
   const creator = page.locator('#create-campaign-dialog');
   await expect(page.locator('#cc-preview-status')).toHaveText('Preview ready.', { timeout: 30000 });
@@ -48,7 +48,7 @@ test('art defaults, live previews and saved campaign choices stay independent', 
   await page.locator('#hp-back-menu').click();
   await page.locator('#open-settings').click();
   await settings.getByRole('radio', { name: 'Low poly', exact: true }).check();
-  await page.locator('#settings-save').click();
+  await page.locator('#settings-close').click();
   await page.getByRole('button', { name: 'Enter Pixelart choice', exact: true }).click();
   await expect(page.locator('#hp-scene canvas')).toHaveAttribute('data-art-style', 'pixelart');
   await page.locator('#hp-back-menu').click();

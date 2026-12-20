@@ -116,7 +116,7 @@ test('mobile Appearance sits directly above Expand in normal and expanded views'
   await expect(page.locator('.hp-side-panels')).toBeHidden();
   await appearance.tap();
   await expect(page.locator('#settings-dialog')).toBeVisible();
-  await page.locator('#settings-cancel').tap();
+  await page.locator('#settings-close').tap();
   await expect(expand).toHaveAttribute('aria-pressed', 'true');
   await expand.tap();
   await expect(page.locator('.hp-side-panels')).toBeVisible();

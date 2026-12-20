@@ -261,7 +261,7 @@ test('starting a new period shows its name once and clears without confirmation'
     if (unit !== 'week') {
       await page.locator('#hp-appearance-settings').click();
       await page.locator('#settings-time-increment label').filter({ hasText: unit }).click();
-      await page.locator('#settings-save').click();
+      await page.locator('#settings-close').click();
       await expect(page.locator('#settings-dialog')).toBeHidden();
     }
     await last.click();
@@ -385,7 +385,7 @@ test('journal selection, week pages, commands, mentions and entry actions work o
     await expect.poll(aligned).toBeLessThan(2);
     await page.locator('#hp-appearance-settings').click();
     await expect.poll(aligned).toBeLessThan(2);
-    await page.locator('#settings-cancel').click();
+    await page.locator('#settings-close').click();
     await expect.poll(aligned).toBeLessThan(2);
   }
   await input.fill('/');
@@ -615,7 +615,7 @@ test('the map action follows hex and party selection and clears on empty clicks'
   await expect(action).toHaveAccessibleName('View discoveries');
   if (isMobile) {
     await page.locator('#hp-appearance-settings').tap();
-    await page.locator('#settings-cancel').tap();
+    await page.locator('#settings-close').tap();
   } else await page.locator('#hp-time-of-day').click();
   await expect(action).toBeVisible();
   await outside.click();

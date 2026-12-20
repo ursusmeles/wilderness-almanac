@@ -24,7 +24,7 @@ async function alphaAtCorner(image) {
   });
 }
 
-test('campaign settings stage changes and persist separately on desktop and mobile', async ({
+test('Appearance applies immediately and keeps campaign choices separate from defaults', async ({
   page,
 }, info) => {
   const errors = [];
@@ -43,23 +43,30 @@ test('campaign settings stage changes and persist separately on desktop and mobi
   expect(await page.locator('#settings-dialog').evaluate(surface)).toBe(
     await page.locator('#campaign-workspace').evaluate(surface),
   );
-  await expect(page.locator('#settings-save')).toBeDisabled();
+  await expect(page.locator('#settings-dialog .dialog-actions')).toHaveCount(0);
+  const message = page.locator('#settings-message');
   await choose(page, 'theme', 'light');
-  await page.locator('#settings-cancel').click();
-  await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
-  await open(page);
-  await choose(page, 'theme', 'light');
-  await page.locator('#settings-motion').uncheck();
-  await choose(page, 'time-increment', 'day');
-  await choose(page, 'time', 'night');
-  await choose(page, 'art-style', 'pixelart');
-  await page.locator('#settings-palette').selectOption('moss');
-  await page.locator('#settings-save').click();
-  await expect(page.locator('#settings-dialog')).toBeHidden();
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
-  await expect(page.locator('#hp-scene canvas')).toHaveAttribute('data-art-style', 'pixelart');
+  await expect(message).toHaveText('Theme changed to light.');
+  await page.keyboard.press('Escape');
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
+  await open(page);
+  await expect(message).toBeEmpty();
+  await page.locator('#settings-motion').uncheck();
+  await expect(message).toHaveText('Animation turned off.');
+  await choose(page, 'time-increment', 'day');
+  await expect(message).toHaveText('Time increment changed to day.');
+  await choose(page, 'time', 'night');
+  await expect(message).toHaveText('Time of day changed to night.');
   await expect(page.locator('#campaign-workspace')).toHaveAttribute('data-time-of-day', 'night');
+  await choose(page, 'art-style', 'pixelart');
+  await expect(message).toHaveText('Map art style changed to Pixelart.');
+  await expect(page.locator('#hp-scene canvas')).toHaveAttribute('data-art-style', 'pixelart');
+  await page.locator('#settings-palette').selectOption('moss');
+  await expect(message).toHaveText('Palette changed to Moss & bone.');
   await expect(page.locator('#hp-preset')).toHaveValue('moss');
+  await expect(page.locator('#settings-dialog')).toBeVisible();
+  await page.locator('#settings-close').click();
   expect(await page.locator('#hp-scene canvas').evaluate((x) => x.clientHeight)).toBe(before);
   const prefs = await savedUI(page),
     id = Object.keys(prefs.campaignSettings)[0];
@@ -78,7 +85,7 @@ test('campaign settings stage changes and persist separately on desktop and mobi
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
   await open(page);
   await expect(page.locator('#settings-motion')).not.toBeChecked();
-  await page.locator('#settings-cancel').click();
+  await page.locator('#settings-close').click();
   await page.locator('#hp-back-menu').click();
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
   await page.locator('#open-settings').click();
@@ -87,12 +94,12 @@ test('campaign settings stage changes and persist separately on desktop and mobi
   await expect(page.locator('#settings-art-style input[value="low-poly"]')).toBeChecked();
   await expect(page.locator('#settings-motion')).toBeChecked();
   await expect(page.locator('#settings-title')).toHaveText('Appearance');
-  await page.locator('#settings-cancel').click();
+  await page.locator('#settings-close').click();
   await enter(page, 2);
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
   await open(page);
   await expect(page.locator('#settings-time-increment input[value="week"]')).toBeChecked();
-  await page.locator('#settings-cancel').click();
+  await page.locator('#settings-close').click();
   const dimensions = await page.evaluate(() => ({
     width: innerWidth,
     scrollWidth: document.documentElement.scrollWidth,
@@ -131,7 +138,8 @@ test('built-in swatches create editable copies and campaign palette selection le
   await expect(page.locator('.palette-row.is-custom')).toHaveCount(1);
   await page.locator('#close-palette-manager').click();
   await expect(page.locator('#settings-palette')).toHaveValue(id);
-  await page.locator('#settings-save').click();
+  await expect(page.locator('#settings-palette option[value="custom"]')).toHaveCount(0);
+  await page.locator('#settings-close').click();
   await expect(page.locator('#settings-dialog')).toBeHidden();
   await expect(page.locator('#hp-preset')).toHaveValue(id);
   await page.locator('#hp-back-menu').click();
@@ -143,7 +151,7 @@ test('animation alone leaves the journal unit inherited', async ({ page }) => {
   await enter(page);
   await open(page);
   await page.locator('#settings-motion').uncheck();
-  await page.locator('#settings-save').click();
+  await page.locator('#settings-close').click();
   await expect(page.locator('#settings-dialog')).toBeHidden();
   expect(Object.values((await savedUI(page)).campaignSettings)).toEqual([{ motion: false }]);
 });

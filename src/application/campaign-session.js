@@ -296,7 +296,7 @@ export function createCampaignSession({ persist }) {
       };
       state = { ...state, campaign };
       const persistence = save();
-      return { ...result('appearance', 'Campaign appearance saved'), persistence };
+      return { ...result('appearance'), persistence };
     },
     fogOfWar(enabled) {
       state = { ...state, campaign: { ...state.campaign, fogOfWar: Boolean(enabled) } };

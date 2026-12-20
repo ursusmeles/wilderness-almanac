@@ -48,6 +48,12 @@
   html {
     background: var(--c-bg);
   }
+  html:has(#campaign-menu:not([hidden])):has(
+      #settings-dialog[open],
+      #create-campaign-dialog[open]
+    ) {
+    overflow: hidden;
+  }
   body {
     font: var(--text-body)/var(--lh-reading) var(--f-body);
     color: var(--c-text);
@@ -360,19 +366,13 @@
     overflow: hidden;
     overscroll-behavior: contain;
     box-shadow: var(--sh-medium);
-    & form {
+    & .settings-panel {
       display: flex;
       flex-direction: column;
       max-height: calc(100dvh - var(--space-l) - 2px);
     }
     & .palette-manager-header {
       min-height: calc(var(--control-size) + var(--space-s) + 1px);
-    }
-    & .dialog-actions {
-      padding: var(--space-s);
-      border-top: var(--b-thin) var(--c-border);
-      justify-content: end;
-      flex-shrink: 0;
     }
   }
   .settings-content {
@@ -382,14 +382,12 @@
     overflow-y: auto;
     overscroll-behavior: contain;
   }
-  #settings-message:empty {
-    display: none;
-  }
-  .settings-save-control {
-    display: inline-flex;
-    & button:disabled {
-      pointer-events: none;
-    }
+  #settings-message {
+    flex-shrink: 0;
+    margin: 0;
+    padding: var(--space-2xs) var(--space-s) var(--space-s);
+    min-height: calc(1lh + var(--space-2xs) + var(--space-s));
+    overflow-wrap: anywhere;
   }
   .settings-group {
     --stack-gap: var(--space-2xs);
@@ -2336,6 +2334,10 @@
       border: 0;
       background: transparent;
     }
+  }
+  #hp-party-preview {
+    width: 80%;
+    height: 80%;
   }
   .hp-party-appearance {
     position: absolute;

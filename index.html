@@ -304,7 +304,7 @@
           </div>
         </footer>
         <dialog id="settings-dialog" aria-labelledby="settings-title">
-          <form id="settings-form" method="dialog">
+          <div class="settings-panel">
             <header class="palette-manager-header">
               <h2 id="settings-title">Appearance</h2>
               <button
@@ -417,22 +417,14 @@
                 <span>Animation</span>
                 <input type="checkbox" role="switch" id="settings-motion" checked />
               </label>
-              <output
-                id="settings-message"
-                class="campaign-message"
-                role="status"
-                aria-live="polite"
-              ></output>
             </div>
-            <footer class="dialog-actions cluster">
-              <button type="button" id="settings-cancel">Cancel</button>
-              <span id="settings-save-help" class="settings-save-control">
-                <button type="submit" id="settings-save" class="primary-button" disabled>
-                  Save
-                </button>
-              </span>
-            </footer>
-          </form>
+            <output
+              id="settings-message"
+              class="campaign-message"
+              role="status"
+              aria-live="polite"
+            ></output>
+          </div>
         </dialog>
         <dialog
           id="account-dialog"

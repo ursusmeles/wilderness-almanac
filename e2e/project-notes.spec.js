@@ -19,30 +19,19 @@ const importFile = {
   ),
 };
 
-test('Appearance saves defaults separately from library imports and Cancel discards changes', async ({
+test('Appearance defaults persist immediately and remain independent of imported campaigns', async ({
   page,
 }, testInfo) => {
   await page.goto('/');
   await page.locator('#open-settings').click();
-  await expect(page.locator('#settings-save')).toBeDisabled();
   await expect(page.locator('#settings-palette')).toHaveValue('classic');
   await expect(page.locator('#settings-palette option:checked')).toHaveText('High spring');
-  await expect(page.locator('#settings-time input[value="dawn"]')).toBeChecked();
   await page.locator('#settings-palette').selectOption('glacial');
   await page.locator('#settings-time input[value="night"]').check();
   await page.locator('#settings-motion').uncheck();
-  await page.locator('#settings-cancel').click();
-  await page.locator('#open-settings').click();
-  await expect(page.locator('#settings-save')).toBeDisabled();
-  await expect(page.locator('#settings-palette')).toHaveValue('classic');
-  await expect(page.locator('#settings-time input[value="dawn"]')).toBeChecked();
-  await expect(page.locator('#settings-motion')).toBeChecked();
-  await page.locator('#settings-palette').selectOption('glacial');
-  await page.locator('#settings-time input[value="night"]').check();
-  await page.locator('#settings-motion').uncheck();
-  await expect(page.locator('#settings-save')).toBeEnabled();
+  await expect(page.locator('#settings-message')).toHaveText('Animation turned off.');
   await page.screenshot({ path: testInfo.outputPath('settings.png') });
-  await page.locator('#settings-save').click();
+  await page.locator('#settings-close').click();
   await expect(page.locator('#settings-dialog')).toBeHidden();
   await expect(page.locator('.campaign-card')).toHaveCount(1);
   await page.locator('#campaign-file').setInputFiles(importFile);
@@ -58,8 +47,8 @@ test('Appearance saves defaults separately from library imports and Cancel disca
   await page.locator('#open-palette-manager').click();
   await expect(page.locator('#palette-manager-dialog')).toBeVisible();
   await page.locator('#close-palette-manager').click();
-  await expect(page.locator('#settings-save')).toBeDisabled();
-  await page.locator('#settings-cancel').click();
+  await expect(page.locator('#settings-message')).toBeEmpty();
+  await page.locator('#settings-close').click();
   await page.locator('#new-campaign').click();
   await expect(page.locator('#cc-palette')).toHaveValue('glacial');
   await expect(page.locator('#cc-create')).toBeEnabled();

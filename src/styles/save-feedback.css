@@ -26,10 +26,3 @@ body:has(#account-dialog[open]) .save-progress {
   background: var(--c-surface);
   padding-block: var(--space-3xs);
 }
-
-#settings-message:not(:empty) {
-  margin: 0;
-  scroll-margin-block-end: var(--space-xs);
-  text-align: start;
-  overflow-wrap: anywhere;
-}

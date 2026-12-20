@@ -293,21 +293,6 @@ campaignCreator = createCampaignCreator({
     return campaignMenu.enter(campaign, undefined, options);
   },
 });
-const paletteManager = createPaletteManager({
-  getLibrary: () => settings.paletteDraft(),
-  onChoose(id) {
-    const picker = document.getElementById('settings-palette');
-    if (!picker.querySelector(`option[value="${id}"]`)) {
-      const palette = settings.paletteDraft().get(id);
-      const option = document.createElement('option');
-      option.value = id;
-      option.textContent = palette.name;
-      picker.append(option);
-    }
-    picker.value = id;
-    picker.dispatchEvent(new Event('change', { bubbles: true }));
-  },
-});
 const settings = createSettings({
   library: paletteLibrary,
   read: () => ({
@@ -320,28 +305,33 @@ const settings = createSettings({
 
   readCampaign: () => workspace.readCampaign(),
   onCampaignSave: (values, id, options) => workspace.onCampaignSave(values, id, options),
-  async onSave(values) {
-    paletteLibrary.setDefault(values.defaultPalette);
+  async onSave(values, { palettesChanged }) {
+    const periodChanged = defaultTimeIncrement !== values.timeIncrement;
     defaultTimeOfDay = values.defaultTimeOfDay;
     defaultMapArtStyle = values.defaultMapArtStyle;
     defaultTimeIncrement = timeIncrementLabels(values.timeIncrement).unit;
     defaultMovement = values.motion;
-    uiTheme.choose(values.theme);
+    if (uiTheme.preference() !== values.theme) uiTheme.choose(values.theme);
+    if (periodChanged) campaignMenu.render();
     const uiSaved = persistPreferences();
     const revision = ++preferencesRevision;
-    const saved = await campaignMenu.save(paletteLibrary.preferences());
+    const saved =
+      palettesChanged || preferencesFailed
+        ? await campaignMenu.save(paletteLibrary.preferences())
+        : true;
     if (revision === preferencesRevision) {
       preferencesFailed = !saved || !uiSaved;
       saveStatus.update('preferences', saved && uiSaved);
     }
-    campaignMenu.render();
-    const message = document.getElementById('campaign-message');
-    message.dataset.kind = saved && uiSaved ? 'status' : 'error';
-    message.textContent =
-      !saved || !uiSaved
-        ? 'Some settings could not be saved in this browser. Keep this page open and retry saving.'
-        : 'Appearance saved.';
+    if (!saved || !uiSaved)
+      throw new Error(
+        'These settings are active but could not be saved. Keep this page open and retry.',
+      );
   },
+});
+const paletteManager = createPaletteManager({
+  library: paletteLibrary,
+  onChange: settings.paletteChanged,
 });
 const accountButton = document.getElementById('open-account');
 accountButton.hidden = import.meta.env.VITE_API_ENABLED !== 'true';

@@ -856,13 +856,12 @@ export function createCampaignWorkspace({
       }
       movement = values.motion;
       campaignTimeIncrement = values.timeIncrement;
-      uiTheme.choose(values.theme);
+      if (uiTheme.current() !== values.theme) uiTheme.choose(values.theme);
       renderer?.setMotion(movement);
       if (result) handleAction(result);
       else {
         syncSelection();
         updateInspector();
-        mapConsole.notify('Appearance saved');
       }
       const uiSaved = persistPreferences();
       const stored = result

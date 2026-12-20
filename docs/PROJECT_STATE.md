@@ -317,7 +317,9 @@ Chunking favors early progress and localized visits, not minimum draw calls or
 the shortest full-map reveal. See the
 [renderer ownership contract](DEVELOPMENT.md#incremental-campaign-rendering).
 The global UI theme is independent of lighting. Workspace controls and dialogs
-share the campaign tint. Appearance choices and palette edits stage until Save. See [design system](DESIGN_SYSTEM.md).
+share the campaign tint. Appearance choices and committed palette edits take
+effect immediately. The panel reports the last change and stays open while
+the browser saves it. See [design system](DESIGN_SYSTEM.md).
 Low poly remains the default; Pixelart carries a resource warning and shares the
 same generation and campaign data. See [art styles](ART_STYLES.md).
 

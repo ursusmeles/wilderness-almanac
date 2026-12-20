@@ -219,13 +219,6 @@ test('touch help keeps adjacent controls clear while warnings and keyboard help 
   await page.locator('#hp-back-menu').tap();
   await expect(page.locator('.campaign-enter')).toBeFocused();
   await page.locator('#open-settings').tap();
-  const save = page.locator('#settings-save');
-  await expect(save).toBeDisabled();
-  await save.scrollIntoViewIfNeeded();
-  const bounds = await save.boundingBox();
-  await page.touchscreen.tap(bounds.x + bounds.width / 2, bounds.y + bounds.height / 2);
-  await expect(tooltip).toBeVisible();
-  await expect(tooltip).toHaveText('No changes made');
   await page.locator('#settings-art-style input[value="pixelart"]').tap();
   await expect(tooltip).toBeVisible();
   await expect(tooltip).toHaveText('Warning: uses more resources.');

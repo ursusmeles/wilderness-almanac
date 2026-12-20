@@ -23,9 +23,9 @@ Use **Close** or the × in the bar to leave Edit mode.
 
 Open **Appearance** from the bar beneath the map on desktop or the swatches
 icon above Expand on mobile. It offers palettes, lighting, animation and
-Low poly or Pixelart models.
-Pixelart uses more resources. **Cancel** discards all pending changes, including
-palette edits.
+Low poly or Pixelart models. Pixelart uses more resources. Changes apply
+immediately. A message at the bottom confirms each change. Close the panel
+with ×, Escape or a tap outside it.
 
 ## Run an adventure
 

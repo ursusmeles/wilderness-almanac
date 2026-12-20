@@ -148,11 +148,8 @@ for (const mode of ['reduced motion', 'Movement Off']) {
     await page.goto('/');
     if (mode === 'Movement Off') {
       await page.locator('#open-settings').click();
-      await page
-        .locator('#settings-dialog')
-        .getByRole('radio', { name: 'Movement Off', exact: true })
-        .check();
-      await page.locator('#settings-save').click();
+      await page.locator('#settings-motion').uncheck();
+      await page.locator('#settings-close').click();
     }
     await page.locator('#new-campaign').click();
     await expect(page.locator('#cc-scene canvas')).toHaveAttribute('data-motion', 'still');
