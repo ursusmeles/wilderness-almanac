@@ -6,18 +6,27 @@ test.beforeEach(({}, testInfo) =>
   test.skip(testInfo.project.name !== 'desktop', 'additional routing and settings checks'),
 );
 
-test('palette manager defaults remain saved when the surrounding Settings draft is cancelled', async ({
-  page,
-}) => {
+test('palette manager defaults and custom palettes follow the Settings draft', async ({ page }) => {
   await page.goto('/');
   await page.locator('#open-settings').click();
   await page.locator('#open-palette-manager').click();
+  await page.locator('#add-palette').click();
   await page.locator('.palette-row[data-id="moss"]').click();
   await page.locator('#default-palette').click();
   await page.locator('#close-palette-manager').click();
   await expect(page.locator('#settings-palette')).toHaveValue('moss');
-  await expect(page.locator('#settings-save')).toBeDisabled();
+  await expect(page.locator('#settings-save')).toBeEnabled();
   await page.locator('#settings-cancel').click();
+  await page.locator('#open-settings').click();
+  await expect(page.locator('#settings-palette')).toHaveValue('classic');
+  await expect(page.locator('#settings-palette option[value^="custom:"]')).toHaveCount(0);
+  await page.locator('#open-palette-manager').click();
+  await page.locator('.palette-row[data-id="moss"]').click();
+  await page.locator('#default-palette').click();
+  await page.locator('#close-palette-manager').click();
+  await page.locator('#settings-save').click();
+  await expect(page.locator('#settings-dialog')).toBeHidden();
+  await page.reload();
   await page.locator('#open-settings').click();
   await expect(page.locator('#settings-palette')).toHaveValue('moss');
 });

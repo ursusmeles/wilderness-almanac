@@ -1,13 +1,13 @@
+import { createPaletteLibrary } from '../application/palette-library.js';
 import { openDialog } from './dialog-focus.js';
 import { MAX_CAMPAIGN_BYTES } from '../application/campaign-records.js';
 
 export function createSettings({
-  library,
+  library: savedLibrary,
   read,
   onSave,
   readCampaign,
   onCampaignSave,
-  onRegenerate,
   canRegenerate = () => true,
 }) {
   const dialog = document.getElementById('settings-dialog');
@@ -19,13 +19,13 @@ export function createSettings({
   const listen = (target, type, callback) =>
     target.addEventListener(type, callback, { signal: listeners.signal });
   let pendingImport = null,
-    paletteEdited = false,
+    library,
     reading = false,
     saving = false,
     revision = 0;
   let mode = 'defaults',
     campaignId,
-    regenerating = false;
+    regenerate = false;
 
   const selected = (name) => el(name).querySelector('input:checked').value;
   function select(name, value) {
@@ -42,25 +42,32 @@ export function createSettings({
     theme: selected('theme'),
   });
   const current = () => {
-    if (mode === 'defaults') return { defaultPalette: library.default().id, ...read() };
+    if (mode === 'defaults') return { defaultPalette: savedLibrary.default().id, ...read() };
     const { id: _id, ...values } = readCampaign();
     return values;
   };
+  const palettesChanged = () =>
+    JSON.stringify(library.custom) !== JSON.stringify(savedLibrary.custom);
   function sync() {
-    const unchanged = !pendingImport && JSON.stringify(values()) === JSON.stringify(current());
-    const disabled = reading || saving || regenerating || unchanged;
+    const unchanged =
+      !pendingImport &&
+      !regenerate &&
+      !palettesChanged() &&
+      JSON.stringify(values()) === JSON.stringify(current());
+    const disabled = reading || saving || unchanged;
     if (el('save').disabled !== disabled) el('save').disabled = disabled;
     if (unchanged && !reading && !saving) {
       if (el('save-help').dataset.tooltip !== 'No changes made')
         el('save-help').dataset.tooltip = 'No changes made';
     } else delete el('save-help').dataset.tooltip;
     for (const control of dialog.querySelectorAll('button, select, input'))
-      if (control !== el('save')) control.disabled = saving || regenerating;
+      if (control !== el('save')) control.disabled = saving;
     if (importButton.disabled !== (reading || saving)) importButton.disabled = reading || saving;
-    el('regenerate').disabled = saving || regenerating || (mode === 'campaign' && !canRegenerate());
-    el('regenerate').dataset.tooltip = canRegenerate()
-      ? 'Regenerate this campaign’s props and decorations immediately'
-      : 'Turn off fog of war to regenerate the map';
+    el('regenerate').disabled = saving || (mode === 'campaign' && !canRegenerate());
+    el('regenerate').checked = regenerate;
+    el('regeneration-help').textContent = canRegenerate()
+      ? 'Save reshuffles unlocked scenery and resets unlocked crop choices. You can undo this on the map.'
+      : 'Turn off fog of war to shuffle map details.';
   }
   function palettes(selected = el('palette').value) {
     const entries = library.all();
@@ -89,18 +96,21 @@ export function createSettings({
     const value =
       library.get(selected) || (mode === 'campaign' && selected === 'custom')
         ? selected
-        : library.default().id;
+        : mode === 'campaign'
+          ? current().defaultPalette
+          : library.default().id;
     if (el('palette').value !== value) el('palette').value = value;
   }
   function discard() {
     if (saving) return;
     revision++;
     pendingImport = null;
-    paletteEdited = false;
+    regenerate = false;
     fileInput.value = '';
     dialog.close();
   }
   function open(campaign = false) {
+    library = createPaletteLibrary(savedLibrary.preferences());
     mode = campaign ? 'campaign' : 'defaults';
     dialog.dataset.scope = mode;
     campaignId = campaign ? readCampaign().id : undefined;
@@ -124,7 +134,7 @@ export function createSettings({
     revision++;
     reading = false;
     pendingImport = null;
-    paletteEdited = false;
+    regenerate = false;
     fileInput.value = '';
     palettes(saved.defaultPalette);
     select('time', saved.defaultTimeOfDay);
@@ -137,31 +147,25 @@ export function createSettings({
     el('message').textContent = '';
     sync();
     openDialog(dialog, el('motion').querySelector('input:checked'));
+    dialog.querySelector('.settings-content').scrollTop = 0;
   }
   listen(document.getElementById('open-settings'), 'click', () => open());
   listen(el('palette'), 'change', () => {
-    paletteEdited = true;
+    if (mode === 'defaults') library.setDefault(el('palette').value);
     sync();
   });
   for (const name of ['motion', 'time', 'art-style', 'time-increment', 'panel-order', 'theme'])
     listen(el(name), 'change', sync);
   listen(document.getElementById('palette-manager-dialog'), 'close', () => {
     if (!dialog.open) return;
-    palettes(mode === 'campaign' || paletteEdited ? el('palette').value : library.default().id);
+    palettes(mode === 'campaign' ? el('palette').value : library.default().id);
     sync();
   });
   listen(el('cancel'), 'click', discard);
   listen(el('close'), 'click', discard);
-  listen(el('regenerate'), 'click', async () => {
-    if (mode !== 'campaign' || saving || regenerating || !canRegenerate()) return;
-    regenerating = true;
+  listen(el('regenerate'), 'change', () => {
+    regenerate = mode === 'campaign' && canRegenerate() && el('regenerate').checked;
     sync();
-    try {
-      await onRegenerate(el('regenerate'));
-    } finally {
-      regenerating = false;
-      sync();
-    }
   });
   listen(dialog, 'cancel', (event) => {
     event.preventDefault();
@@ -223,13 +227,25 @@ export function createSettings({
     el('save').classList.add('hp-working');
     sync();
     try {
-      if (mode === 'campaign') await onCampaignSave(values(), campaignId);
+      if (regenerate && !canRegenerate())
+        throw new Error('Turn off fog of war to shuffle map details.');
+      const changed = palettesChanged();
+      if (changed)
+        savedLibrary.custom.splice(
+          0,
+          savedLibrary.custom.length,
+          ...structuredClone(library.custom),
+        );
+      if (mode === 'campaign')
+        await onCampaignSave(values(), campaignId, { regenerate, palettesChanged: changed });
       else await onSave(values(), pendingImport);
       pendingImport = null;
       dialog.close();
     } catch (error) {
+      regenerate = false;
       el('message').textContent = error.message;
       el('message').dataset.kind = 'error';
+      el('message').scrollIntoView({ block: 'nearest' });
     } finally {
       saving = false;
       el('save').removeAttribute('aria-busy');
@@ -238,6 +254,7 @@ export function createSettings({
     }
   });
   return {
+    paletteDraft: () => library,
     openCampaign: () => open(true),
     dispose() {
       revision++;

@@ -75,7 +75,7 @@
     outline: var(--focus-width) solid var(--c-color-focus, currentColor);
     outline-offset: var(--focus-offset);
   }
-  :where(button, select, input[type='text'], a.icon-button) {
+  :where(button, select, input[type='text'], input[type='search'], a.icon-button) {
     height: var(--control-size);
     min-height: var(--control-size);
     padding: 0 var(--space-xs);
@@ -1573,9 +1573,75 @@
     margin-inline-start: auto;
   }
   .settings-regeneration {
-    & button {
-      width: 100%;
+    & label {
+      display: flex;
+      align-items: center;
+      gap: var(--space-2xs);
+      cursor: pointer;
     }
+    & input {
+      width: 1.25rem;
+      height: 1.25rem;
+      margin: 0;
+      accent-color: var(--c-accent);
+    }
+  }
+  #hp-go-to-dialog {
+    --dialog-width: 32rem;
+    &[open] {
+      display: flex;
+      flex-direction: column;
+      gap: var(--space-xs);
+    }
+    margin-block: max(var(--space-xs), 12dvh) auto;
+    max-height: min(36rem, calc(88dvh - var(--space-m)));
+    @media (max-height: 500px) {
+      margin-top: var(--space-2xs);
+      --dialog-padding: var(--space-xs);
+      max-height: calc(100dvh - var(--space-s));
+    }
+    & header {
+      justify-content: space-between;
+    }
+    & h2,
+    & h3 {
+      margin: 0;
+    }
+    & h3 {
+      font: var(--metadata-font);
+      color: var(--c-text-muted);
+      margin-top: var(--space-2xs);
+    }
+    & input {
+      font-size: max(1rem, 16px);
+      min-width: 0;
+      color: var(--c-text);
+      width: 100%;
+      flex-shrink: 0;
+    }
+  }
+  #hp-go-to-results {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-3xs);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    & button {
+      display: block;
+      height: auto;
+      flex-shrink: 0;
+      text-align: left;
+      white-space: normal;
+      overflow-wrap: anywhere;
+      padding: var(--space-2xs);
+    }
+    & small {
+      display: block;
+      color: var(--c-text-muted);
+    }
+  }
+  .hp-note-more {
+    display: none;
   }
   .settings-divider {
     margin: 0;
@@ -1777,7 +1843,7 @@
     overflow-anchor: none;
     scrollbar-width: thin;
     padding: 0;
-    border-block: var(--b-thin) var(--c-border);
+    border-bottom: var(--b-thin) var(--c-border);
     background: var(--c-surface);
   }
   .hp-journal-entry,
@@ -2130,7 +2196,6 @@
     align-items: center;
     gap: var(--space-2xs);
     padding: var(--space-3xs) var(--space-xs);
-    border-bottom: var(--b-thin) var(--c-border);
     & .hp-seed-action {
       --icon-button-size: var(--party-pin-size);
     }
@@ -2516,6 +2581,16 @@
     :is(.hp-map-stage, .hp-scene) {
       min-height: 0;
     }
+    /* Leave room for Expand under Search on short landscape screens. */
+    @media (max-height: 400px) {
+      .hp-zooms {
+        gap: 2px;
+        top: max(var(--space-2xs), env(safe-area-inset-top));
+      }
+      .hp-map-stage .hp-mobile-map-controls {
+        bottom: max(var(--space-2xs), env(safe-area-inset-bottom));
+      }
+    }
     .hp-expand-map {
       display: grid;
     }
@@ -2529,6 +2604,53 @@
       max-width: calc(100% - var(--control-compact-size) - var(--space-2xs) - var(--space-xs) * 2);
       & > :is(button, select) {
         box-shadow: var(--sh-small);
+      }
+    }
+    .hp-tool-panel:not(.hp-party-panel) .hp-panel-bar {
+      cursor: pointer;
+    }
+    .hp-journal-note .hp-note-more {
+      display: grid;
+      min-width: 44px;
+      min-height: 44px;
+      background: transparent;
+      border-color: transparent;
+    }
+    .hp-journal-note .hp-note-more[aria-expanded='false'] + .hp-journal-entry-controls {
+      display: none;
+    }
+    .hp-journal-note .hp-note-more[aria-expanded='true'] + .hp-journal-entry-controls {
+      grid-column: 1/-1;
+      justify-self: end;
+      opacity: 1;
+      pointer-events: auto;
+    }
+    #campaign-workspace[data-multi-edit='true'] .hp-mobile-map-controls {
+      grid-template-columns: minmax(0, 1fr) var(--control-size);
+      & select {
+        display: none;
+      }
+    }
+    #hp-mobile-batch {
+      grid-column: 1;
+      grid-row: 1;
+      justify-self: start;
+      display: flex;
+      align-items: center;
+      gap: var(--space-3xs);
+      pointer-events: auto;
+      border-radius: var(--r-medium);
+      background: var(--c-surface);
+      box-shadow: var(--sh-small);
+      & span {
+        padding-inline: var(--space-2xs);
+        white-space: nowrap;
+        font-size: var(--text-control);
+      }
+      & button {
+        min-width: 44px;
+        min-height: 44px;
+        padding-inline: var(--space-2xs);
       }
     }
     .hp-mobile-map-controls {

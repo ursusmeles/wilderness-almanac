@@ -88,7 +88,13 @@ export function createMapSelection(
     openDialog(dialog);
   }
 
-  function selectHex(key, { additive = false } = {}) {
+  function revealMap() {
+    if (isMobile() && !root.classList.contains('hp-map-expanded'))
+      element('scene')
+        .closest('.hp-map-panel')
+        .scrollIntoView({ block: 'start', behavior: 'instant' });
+  }
+  function selectHex(key, { additive = false, navigate = false } = {}) {
     if (!key) return;
     const renderer = getRenderer();
     if (isBusy()) {
@@ -99,7 +105,8 @@ export function createMapSelection(
     const { selected, multiEdit, partySelected } = session.snapshot();
     const { hex, batch, party } = getInspectors();
     const enableMultiEdit = additive && !multiEdit && !partySelected && Boolean(selected);
-    const proceed = () => renderer.select(key, { additive });
+    const proceed = () =>
+      navigate ? selectHex(key, { navigate }) : renderer.select(key, { additive });
     const ready = enableMultiEdit
       ? activeInspector().beforeLeave(proceed)
       : multiEdit
@@ -122,6 +129,12 @@ export function createMapSelection(
     selection.value = key;
     root.dataset.selected = key;
     onHover(key);
+    if (navigate) {
+      renderer.select(key, { notify: false });
+      revealMap();
+      renderer.focus(key, { animate: true });
+      focusMap();
+    }
     // Reveal the destination panel before its visibility-gated preview refresh.
     syncSelection();
     updateInspector();
@@ -161,7 +174,7 @@ export function createMapSelection(
       return;
     if (
       event.target.closest(
-        '.hp-map-stage, dialog, form, button, a, input, select, textarea, label, [role="separator"], [contenteditable], .hp-discovery-list, .hp-hex-note, .hp-inspector-overview',
+        '.hp-map-stage, .hp-panel-bar, dialog, form, button, a, input, select, textarea, label, [role="separator"], [contenteditable], .hp-discovery-list, .hp-hex-note, .hp-inspector-overview',
       )
     )
       return;
@@ -181,13 +194,15 @@ export function createMapSelection(
     dialog.close();
   }
 
-  listen(element('find-party'), 'click', () => {
+  function findParty() {
     selectParty(() => {
+      revealMap();
       const party = session.snapshot().campaign.partyToken;
       getRenderer().focus(party.key, { hexesWide: PARTY_HEXES_WIDE, animate: true });
       notify(`Showing ${party.name ?? 'Adventurers'} token`);
     });
-  });
+  }
+  listen(element('find-party'), 'click', findParty);
   listen(selection, 'change', () => {
     if (selection.value === PARTY_SELECTION) selectParty();
     else getRenderer()?.select(selection.value, { additive: session.snapshot()?.multiEdit });
@@ -231,6 +246,7 @@ export function createMapSelection(
 
   return {
     selectHex,
+    findParty,
     selectParty,
     requestMove,
     deselect,

@@ -134,6 +134,18 @@ export function createCampaignSession({ persist }) {
       return { ok: false, error: error.message };
     }
   }
+  function regenerate(campaign = state.campaign) {
+    const patches = Object.fromEntries(
+      Object.entries(campaign.hexEdits?.cells ?? {})
+        .filter(([, edit]) => edit.cropStyle && !edit.lock)
+        .map(([key]) => [key, { cropStyle: null }]),
+    );
+    const next = { ...campaign, variant: campaign.variant + 1 };
+    return transition(
+      Object.keys(patches).length ? updateHexes(next, patches, state.baseWorld) : next,
+      { notification: 'Map appearance regenerated', action: 'map appearance regeneration' },
+    );
+  }
   function transition(
     next,
     {
@@ -188,8 +200,8 @@ export function createCampaignSession({ persist }) {
       for (const key of relock) next = lockHex(next, key, world, dressing);
       remember(fogSafe, action, journalEvent ? next.journal.at(-1).id : undefined);
       state = { ...state, campaign: next, world, dressing };
-      save();
-      return result(scope, notification);
+      const persistence = save();
+      return { ...result(scope, notification), persistence };
     } catch (error) {
       return { ok: false, error: error.message };
     }
@@ -243,7 +255,7 @@ export function createCampaignSession({ persist }) {
       save();
       return result('lighting');
     },
-    appearance({ colors, paletteName, timeOfDay, artStyle }) {
+    appearance({ colors, paletteName, timeOfDay, artStyle }, shuffle = false) {
       if (
         !Array.isArray(colors) ||
         colors.length !== 3 ||
@@ -252,10 +264,15 @@ export function createCampaignSession({ persist }) {
         !MAP_ART_STYLES.includes(artStyle)
       )
         return { ok: false, error: 'Choose valid campaign appearance settings.' };
-      state = {
-        ...state,
-        campaign: { ...state.campaign, colors: colors.slice(), paletteName, timeOfDay, artStyle },
+      const campaign = {
+        ...state.campaign,
+        colors: colors.slice(),
+        paletteName,
+        timeOfDay,
+        artStyle,
       };
+      if (shuffle) return regenerate(campaign);
+      state = { ...state, campaign };
       const persistence = save();
       return { ...result('appearance', 'Campaign appearance saved'), persistence };
     },
@@ -646,18 +663,7 @@ export function createCampaignSession({ persist }) {
         action: 'hex appearance regeneration',
       });
     },
-    regenerate() {
-      const patches = Object.fromEntries(
-        Object.entries(state.campaign.hexEdits?.cells ?? {})
-          .filter(([, edit]) => edit.cropStyle && !edit.lock)
-          .map(([key]) => [key, { cropStyle: null }]),
-      );
-      const next = { ...state.campaign, variant: state.campaign.variant + 1 };
-      return transition(
-        Object.keys(patches).length ? updateHexes(next, patches, state.baseWorld) : next,
-        { notification: 'Map appearance regenerated', action: 'map appearance regeneration' },
-      );
-    },
+    regenerate: () => regenerate(),
     reset() {
       if (!selected) return selectionError();
       const visited = state.campaign.hexEdits?.cells[selected]?.visited;

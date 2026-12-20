@@ -60,8 +60,13 @@ export function createPanels(root, preferences, onChange) {
     const disclosure = panel.querySelector('[data-collapse]');
     disclosure.setAttribute('aria-controls', `hp-${id}-body`);
     listen(disclosure, 'click', () => {
-      if (mobile.matches && !(id === 'tracker' && multiEdit)) toggleMobile(id);
+      if (mobile.matches && !(id === 'tracker' && multiEdit))
+        setMobileOpen(id, mobileCollapsed[id]);
     });
+    if (id !== 'party')
+      listen(panel.querySelector('.hp-panel-bar'), 'click', (event) => {
+        if (mobile.matches && !event.target.closest('button')) disclosure.click();
+      });
     handle.setAttribute('aria-controls', `hp-${id}-body`);
     handle.setAttribute('aria-label', `Resize ${title(id)}`);
     panels[id] = panel;
@@ -217,10 +222,11 @@ export function createPanels(root, preferences, onChange) {
     render();
     onChange();
   }
-  function toggleMobile(id) {
-    mobileCollapsed[id] = !mobileCollapsed[id];
+  function setMobileOpen(id, open) {
+    mobileCollapsed[id] = !open;
     render();
     onChange();
+    (open ? panels[id] : map).scrollIntoView({ block: 'start', behavior: 'instant' });
   }
   function bindDivider(handle, panel, id) {
     const axis = id === 'map' ? 'clientX' : 'clientY';
@@ -421,6 +427,9 @@ export function createPanels(root, preferences, onChange) {
     tracker: panels.tracker.querySelector('.hp-panel-body'),
     party: panels.party.querySelector('.hp-panel-body'),
     partyHeader: panels.party.querySelector('.hp-panel-bar'),
+    openInspector() {
+      if (mobile.matches) setMobileOpen('inspector', true);
+    },
     openParty() {
       if (!mobile.matches) folded = false;
       mobileCollapsed.party = false;

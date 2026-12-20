@@ -397,14 +397,16 @@ test('journal selection, week pages, commands, mentions and entry actions work o
   await expect(note).toContainText('<img src=x onerror=alert(1)>');
   const noteId = await note.getAttribute('data-entry-id');
   const actions = note.locator('.hp-journal-entry-controls');
+  const trigger = note.locator(isMobile ? '.hp-note-more' : '.hp-journal-entry-text');
+  if (isMobile) await expect(actions).toBeHidden();
   await expect(actions).toHaveCSS('opacity', '0');
   await expect(actions).toHaveCSS('pointer-events', 'none');
-  await showEntryActions(note.locator('.hp-journal-entry-text'), isMobile);
+  await showEntryActions(trigger, isMobile);
   await expect(actions).toHaveCSS('opacity', '1');
   await expect(actions).toHaveCSS('pointer-events', 'auto');
   await showEntryActions(input, isMobile);
   await expect(actions).toHaveCSS('opacity', '0');
-  await showEntryActions(note.locator('.hp-journal-entry-text'), isMobile);
+  await showEntryActions(trigger, isMobile);
   await expect(note.getByRole('button', { name: 'Reroll journal entry' })).toBeHidden();
   await note.getByRole('button', { name: 'Edit journal entry' }).click();
   await expect(input).toHaveValue('<img src=x onerror=alert(1)>');

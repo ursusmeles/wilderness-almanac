@@ -1,3 +1,4 @@
+import { createMapSearch } from './ui/map-search.js';
 import { revealUI } from './ui/motion.js';
 import { prepareMap } from './generation/presentation.js';
 import { createMapConsole } from './ui/map-console.js';
@@ -123,6 +124,23 @@ export function createCampaignWorkspace({
     notify: (text) => mapConsole.notify(text),
   });
 
+  const mapSearch = createMapSearch({
+    element,
+    listen,
+    read: () => ({
+      campaign: session.snapshot().campaign,
+      visibleLayout: displayView.layout,
+      timeIncrement: campaignTimeIncrement,
+    }),
+    onParty: mapSelection.findParty,
+    onHex: (key) => mapSelection.selectHex(key, { navigate: true }),
+  });
+  listen(element('mobile-done'), 'click', toggleMultiEdit);
+  listen(element('mobile-edit'), 'click', () => {
+    workspaceControls.setExpanded(false);
+    panels.openInspector();
+  });
+
   function refreshPanels() {
     // A panel can close after its RAF has handed off a job to the idle queue.
     if (!panels.inspectorVisible()) deferredMapWork.cancel('hex-inspector');
@@ -155,6 +173,7 @@ export function createCampaignWorkspace({
   }
 
   function suspend() {
+    mapSearch.close();
     journalReveal.close();
     exploration.suspend();
     deferredMapWork.clear();
@@ -185,6 +204,7 @@ export function createCampaignWorkspace({
     if (!renderer)
       throw new Error('This map needs WebGL support. Try again or use another browser.');
     renderer.resume(movement);
+    updatePaletteOptions();
     syncTimeOfDay();
     applyPalette();
     // Suspend drops the old cells. Measure the newly installed layout before
@@ -472,6 +492,10 @@ export function createCampaignWorkspace({
     renderer?.setSelection(state.partySelected ? [] : state.multiEdit ? state.selectedKeys : null);
     renderer?.setPartySelected(state.partySelected);
     root.dataset.multiEdit = String(state.multiEdit);
+    element('mobile-batch').hidden = !state.multiEdit;
+    element('go-to').disabled = state.multiEdit;
+    if (state.multiEdit)
+      element('mobile-count').textContent = state.selectedKeys.length + ' selected';
     root.dataset.selectionCount = String(
       state.multiEdit ? state.selectedKeys.length : Number(activeHex),
     );
@@ -824,7 +848,6 @@ export function createCampaignWorkspace({
       ),
   });
 
-  updatePaletteOptions();
   listen(element('appearance-settings'), 'click', () => {
     const open = () => settings.openCampaign();
     if (!mapAction.isBusy() && activeInspector().beforeLeave(open)) open();
@@ -838,10 +861,6 @@ export function createCampaignWorkspace({
     isBusy: mapAction.isBusy,
     setBackground: (value) => renderer?.setBackground(value),
     beforeLeave: (retry) => activeInspector().beforeLeave(retry),
-    refreshPalettes() {
-      updatePaletteOptions();
-      selectPalette(session.snapshot()?.campaign.colors ?? initialColors);
-    },
     leave() {
       suspend();
       workspaceControls.setExpanded(false);
@@ -860,7 +879,7 @@ export function createCampaignWorkspace({
         theme: uiTheme.current(),
       };
     },
-    async onCampaignSave(values, id) {
+    async onCampaignSave(values, id, { regenerate, palettesChanged }) {
       const campaign = session.snapshot().campaign;
       if (root.hidden || campaign.id !== id)
         throw new Error('Reopen this campaign’s appearance settings.');
@@ -884,18 +903,26 @@ export function createCampaignWorkspace({
           campaign.timeOfDay,
           campaign.artStyle ?? 'low-poly',
         ]);
-      const result = changed ? session.appearance(appearance) : undefined;
+      const result = changed || regenerate ? session.appearance(appearance, regenerate) : undefined;
       if (result && !result.ok) throw new Error(result.error);
-      if (
-        values.motion !== movement ||
-        values.journalFirst !== panels.journalFirst() ||
-        values.timeIncrement !== campaignTimeIncrement
-      )
-        campaignSettings[id] = {
-          motion: values.motion,
-          journalFirst: values.journalFirst,
-          timeIncrement: values.timeIncrement,
-        };
+      if (palettesChanged) {
+        updatePaletteOptions();
+        if (!result) selectPalette(campaign.colors);
+      }
+      if (regenerate) {
+        syncTimeOfDay();
+        applyPalette();
+      }
+      const previous = {
+        motion: movement,
+        journalFirst: panels.journalFirst(),
+        timeIncrement: campaignTimeIncrement,
+      };
+      for (const key of Object.keys(previous)) {
+        if (values[key] === previous[key]) continue;
+        campaignSettings[id] ??= {};
+        campaignSettings[id][key] = values[key];
+      }
       movement = values.motion;
       campaignTimeIncrement = values.timeIncrement;
       panels.setJournalFirst(values.journalFirst);
@@ -908,16 +935,16 @@ export function createCampaignWorkspace({
         mapConsole.notify('Appearance saved');
       }
       const uiSaved = persistPreferences();
-      const stored = result ? await result.persistence : { saved: true };
+      const stored = result
+        ? await result.persistence
+        : palettesChanged
+          ? await session.save()
+          : { saved: true };
       if (!uiSaved || !stored.saved)
         throw new Error(
           'These settings are active but could not be saved. Keep this page open and retry.',
         );
     },
-    onRegenerate(button) {
-      return mapAction.run(button, () => handleAction(session.regenerate()), 'Regenerating…');
-    },
-
     dispose() {
       disposed = true;
       journalReveal.dispose();

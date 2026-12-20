@@ -136,13 +136,27 @@ test('built-in swatches create editable copies and campaign palette selection le
   await expect(page.locator('#settings-palette')).toHaveValue('classic');
 });
 
-test('regeneration lives in the campaign dialog and remains blocked by fog', async ({ page }) => {
+test('regeneration waits for Save, respects fog and leaves other overrides inherited', async ({
+  page,
+}) => {
   await enter(page);
   const initial = await page.locator('#campaign-workspace').getAttribute('data-variant');
   await open(page);
-  await page.locator('#settings-regenerate').click();
-  await expect(page.locator('#campaign-workspace')).not.toHaveAttribute('data-variant', initial);
+  await page.locator('#settings-regenerate').check();
   await page.locator('#settings-cancel').click();
+  await expect(page.locator('#campaign-workspace')).toHaveAttribute('data-variant', initial);
+  await open(page);
+  await expect(page.locator('#settings-regenerate')).not.toBeChecked();
+  await expect(page.locator('.settings-content')).toHaveJSProperty('scrollTop', 0);
+  await choose(page, 'panel-order', 'tracker');
+  await page.locator('#settings-regenerate').check();
+  await page.locator('#settings-save').click();
+  await expect(page.locator('#settings-dialog')).toBeHidden();
+  await expect(page.locator('#campaign-workspace')).toHaveAttribute(
+    'data-variant',
+    String(Number(initial) + 1),
+  );
+  expect(Object.values((await savedUI(page)).campaignSettings)).toEqual([{ journalFirst: true }]);
   await page.locator('#hp-fog').click();
   await open(page);
   await expect(page.locator('#settings-regenerate')).toBeDisabled();

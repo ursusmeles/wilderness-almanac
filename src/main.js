@@ -104,16 +104,6 @@ function persistPreferences() {
   });
 }
 
-async function persistPalettes() {
-  const revision = ++preferencesRevision;
-  const success = await browserStore.save({ palettes: paletteLibrary.preferences() });
-  if (revision === preferencesRevision) {
-    preferencesFailed = !success;
-    saveStatus.update('preferences', success);
-  }
-  return success;
-}
-
 async function persistCampaign(campaign) {
   campaignHistory?.update(campaign);
   persistPreferences();
@@ -307,11 +297,11 @@ campaignCreator = createCampaignCreator({
   },
 });
 const paletteManager = createPaletteManager({
-  library: paletteLibrary,
+  getLibrary: () => settings.paletteDraft(),
   onChoose(id) {
     const picker = document.getElementById('settings-palette');
     if (!picker.querySelector(`option[value="${id}"]`)) {
-      const palette = paletteLibrary.get(id);
+      const palette = settings.paletteDraft().get(id);
       const option = document.createElement('option');
       option.value = id;
       option.textContent = palette.name;
@@ -319,10 +309,6 @@ const paletteManager = createPaletteManager({
     }
     picker.value = id;
     picker.dispatchEvent(new Event('change', { bubbles: true }));
-  },
-  onChange() {
-    workspace?.refreshPalettes();
-    return persistPalettes();
   },
 });
 const settings = createSettings({
@@ -338,8 +324,7 @@ const settings = createSettings({
   }),
 
   readCampaign: () => workspace.readCampaign(),
-  onCampaignSave: (values, id) => workspace.onCampaignSave(values, id),
-  onRegenerate: (button) => workspace.onRegenerate(button),
+  onCampaignSave: (values, id, options) => workspace.onCampaignSave(values, id, options),
   async onSave(values, imported) {
     paletteLibrary.setDefault(values.defaultPalette);
     defaultTimeOfDay = values.defaultTimeOfDay;

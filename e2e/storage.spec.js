@@ -658,9 +658,9 @@ test('retry saving after deleting the last-opened campaign commits deletion and 
   await page.locator('#open-palette-manager').click();
   await page.evaluate(() => sessionStorage.setItem('fail-save', '1'));
   await page.locator('#add-palette').click();
-  await expect(page.locator('#palette-manager-message')).toContainText('aren’t saved');
   await page.locator('#close-palette-manager').click();
-  await page.locator('#settings-cancel').click();
+  await page.locator('#settings-save').click();
+  await expect(page.locator('#campaign-save-warning')).toBeVisible();
   await page.evaluate(() => sessionStorage.removeItem('fail-save'));
   await page.locator('#retry-campaign-save').click();
   await expect(page.locator('#campaign-save-warning')).toBeHidden();

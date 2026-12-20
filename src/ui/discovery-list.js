@@ -150,19 +150,25 @@ export function discoveryDraft(row, state) {
   return { text, mentions };
 }
 
-// Match the number of suggestions in the Party Journal hex picker.
-const suggestionLimit = 8;
-export function discoveryOptions(query, state, excludeId) {
+export function* searchableDiscoveries(state) {
   const visible = references(state);
-  const needle = query.trim().toLocaleLowerCase();
-  const options = [];
   for (const row of visible.rows.values()) {
-    if (row.id === excludeId) continue;
     const cell = visible.byKey.get(row.key);
     const label = discoveryLabel(row, cell);
     const description = descriptionParts(row, row.trail ? relatedRows(row, visible) : [], visible)
       .map((part) => part.label)
       .join('');
+    yield { row, cell, label, category: categoryName(row), description };
+  }
+}
+
+// Match the number of suggestions in the Party Journal hex picker.
+const suggestionLimit = 8;
+export function discoveryOptions(query, state, excludeId) {
+  const needle = query.trim().toLocaleLowerCase();
+  const options = [];
+  for (const { row, cell, label, description } of searchableDiscoveries(state)) {
+    if (row.id === excludeId) continue;
     const search = [label, description, hexAddress(cell), cell.key].join(' ');
     if (!search.toLocaleLowerCase().includes(needle)) continue;
     options.push({ type: 'discovery', key: row.id, label, description });

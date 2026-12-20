@@ -7,11 +7,14 @@ creating the campaign. The same seed and world settings recreate the same map.
 
 Edit terrain, settlements, adventure sites and roads in the Inspector.
 Multiselect applies changes to several hexes at once. Undo restores an edit.
-Regenerate changes the scenery while keeping geography and locations;
-lock hexes whose appearance you want to keep.
+On mobile, hold another hex to start multiselect. Tap **Edit** to open the
+Inspector or **Done** to return to single selection.
 
 Appearance offers palettes, lighting and Low poly or Pixelart models.
-Pixelart uses more resources.
+Pixelart uses more resources. Choose **Shuffle map details on Save** to
+refresh unlocked scenery and reset unlocked crop choices. Geography and
+locations stay put. Lock hexes whose appearance you want to keep.
+**Cancel** discards all pending changes, including palette edits.
 
 ## Run an adventure
 
@@ -22,7 +25,12 @@ The token button appears alone when exploration is unavailable. Zoom in if
 the buttons are hidden. Moving marks the destination visited.
 Fog of war limits what players can see. Turn it off to edit the map.
 
-Use the Party Journal for notes, dice rolls and prompts.
+Tap the magnifying glass under the compass to find the party or return to
+a visited hex. Search by name, coordinates (such as `1,0` or `2/1,0` for
+Region 2), discovery or hex note. Choose a result to centre the map there.
+
+Use the Party Journal for notes, dice rolls and prompts. On mobile, tap
+**•••** beside a note to copy, edit or delete it.
 
 On desktop or in the expanded mobile map, use the dice or fan of cards in
 the upper left to roll the oracle or draw a Major Arcana card. Each shortcut records the result

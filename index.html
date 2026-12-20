@@ -435,12 +435,15 @@
               </fieldset>
               <hr class="settings-divider" />
               <div id="settings-regeneration" class="settings-regeneration" hidden>
-                <button type="button" id="settings-regenerate">
-                  <svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true">
-                    <use href="/icons/pixelarticons.svg#refresh"></use>
-                  </svg>
-                  Regenerate map
-                </button>
+                <label
+                  ><input
+                    type="checkbox"
+                    id="settings-regenerate"
+                    aria-describedby="settings-regeneration-help"
+                  />
+                  Shuffle map details on Save</label
+                >
+                <p class="settings-note" id="settings-regeneration-help"></p>
               </div>
               <div class="settings-group stack">
                 <div class="settings-group stack" id="settings-import-group">
@@ -549,7 +552,10 @@
         </dialog>
         <dialog id="palette-manager-dialog" aria-labelledby="palette-manager-title">
           <header class="palette-manager-header">
-            <h2 id="palette-manager-title">Palette manager</h2>
+            <div>
+              <h2 id="palette-manager-title">Palette manager</h2>
+              <small>Close this panel, then choose Save to keep changes.</small>
+            </div>
             <button
               type="button"
               id="close-palette-manager"
@@ -1151,12 +1157,34 @@
                 <use href="/icons/pixelarticons.svg#compass"></use>
               </svg>
             </button>
+            <button
+              type="button"
+              class="icon-button hp-zoom"
+              id="hp-go-to"
+              aria-label="Search map"
+              data-tooltip="Search map"
+              aria-haspopup="dialog"
+              aria-controls="hp-go-to-dialog"
+            >
+              <svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true">
+                <path
+                  fill="currentColor"
+                  fill-rule="evenodd"
+                  d="M6 2h8v2h2v2h2v8h-2v2h2v2h2v2h2v2h-4v-2h-2v-2h-2v-2H6v-2H4v-2H2V6h2V4h2zm0 4H4v6h2v2h8v-2h2V6h-2V4H6z"
+                />
+              </svg>
+            </button>
           </span>
           <div
             class="hp-mobile-only hp-mobile-map-controls"
             role="group"
             aria-label="Map view controls"
           >
+            <div id="hp-mobile-batch" hidden>
+              <span id="hp-mobile-count" aria-live="polite"></span>
+              <button type="button" id="hp-mobile-edit">Edit</button>
+              <button type="button" id="hp-mobile-done">Done</button>
+            </div>
             <button
               type="button"
               id="hp-expand-map"
@@ -1221,6 +1249,25 @@
             </button>
           </div>
         </section>
+        <dialog id="hp-go-to-dialog" aria-labelledby="hp-go-to-title">
+          <header class="cluster">
+            <h2 id="hp-go-to-title">Go to…</h2>
+            <button class="icon-button" type="button" id="hp-go-to-close" aria-label="Close search">
+              <svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true">
+                <use href="/icons/pixelarticons.svg#close"></use>
+              </svg>
+            </button>
+          </header>
+          <input
+            type="search"
+            id="hp-go-to-query"
+            aria-label="Search coordinates, names, discoveries and notes"
+            placeholder="Search hexes and notes"
+            autocomplete="off"
+            autofocus
+          />
+          <div id="hp-go-to-results"></div>
+        </dialog>
         <dialog
           id="hp-move-party-dialog"
           class="hp-inspector-dialog"

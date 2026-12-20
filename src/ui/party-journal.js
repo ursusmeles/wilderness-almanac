@@ -373,6 +373,15 @@ export function createPartyJournal(
       'abstract',
       'roll',
     ].includes(entry.kind);
+    if (entry.kind === 'note') {
+      const more = document.createElement('button');
+      more.type = 'button';
+      more.className = 'hp-note-more icon-button';
+      more.textContent = '•••';
+      more.setAttribute('aria-label', 'Note actions');
+      more.setAttribute('aria-expanded', 'false');
+      text.after(more);
+    }
     node.querySelector('[data-entry-action="edit"]').hidden = entry.kind !== 'note';
     node.querySelector('[data-entry-action="delete"]').hidden = isAutomatedJournalEntry(entry);
     artworkDisclosure(node, entry, defaultArtworkOpen);
@@ -560,7 +569,35 @@ export function createPartyJournal(
     input.focus();
   }
   listen(el('cancel-edit'), 'click', cancelEdit);
+  let openNote;
+  function closeNote() {
+    openNote?.setAttribute('aria-expanded', 'false');
+    openNote = undefined;
+  }
+  listen(document, 'pointerdown', (event) => {
+    if (openNote && !openNote.parentElement?.contains(event.target)) closeNote();
+  });
+  listen(entriesHost, 'focusout', (event) => {
+    if (openNote && !openNote.parentElement?.contains(event.relatedTarget)) closeNote();
+  });
+  listen(entriesHost, 'keydown', (event) => {
+    if (event.key !== 'Escape' || !openNote) return;
+    event.preventDefault();
+    openNote.focus();
+    closeNote();
+  });
   listen(entriesHost, 'click', async (event) => {
+    const more = event.target.closest('.hp-note-more');
+    if (more) {
+      const opening = openNote !== more;
+      closeNote();
+      if (opening) {
+        openNote = more;
+        more.setAttribute('aria-expanded', 'true');
+        more.nextElementSibling.scrollIntoView({ block: 'nearest' });
+      }
+      return;
+    }
     const button = event.target.closest('button[data-entry-action]');
     if (button && !isBusy()) {
       event.preventDefault();
@@ -761,6 +798,7 @@ export function createPartyJournal(
   resize.observe(log);
   resize.observe(host);
   if (appearance) resize.observe(appearance);
+  listen(mobile, 'change', closeNote);
   listen(mobile, 'change', alignInput);
   function reveal() {
     if (!showing()) return;

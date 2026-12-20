@@ -172,7 +172,13 @@ and restoration position the camera immediately. All party styles land in
 The existing 400 ms party nudge still follows its own reduced-motion check.
 On mobile, entry uses the closer Find party zoom. The Inspector and hex Journal
 start collapsed. The map fills the space above their headers. On short landscape
-screens the headers sit below the first viewport. Opening a tool extends the page below the map.
+screens the headers sit below the first viewport. Tapping the header brings the
+opened tool into view. Closing it returns to the map. Mobile multiselect shows
+the selection count, Edit and Done in place of the location selector.
+Search under the compass opens Party and up to six visited hexes. Recorded
+moves supply visit order. The search uses displayed coordinates, the visible
+layout, public discovery descriptions and visible notes. Explicit navigation
+centres the camera after the selection guard.
 The workspace and expanded map follow the browser's visual viewport height
 as its toolbar moves. Desktop supports remembered sizing and folding.
 Unsaved forms guard navigation and selection changes. Back returns focus to
@@ -181,7 +187,8 @@ and switching tools preserves older Party Journal entries and drafts.
 Entry icons in both Journals appear on hover, tap or keyboard focus. A
 discovery inside a Party Journal event and a note attached to a discovery
 each reveal their own actions. Hidden controls retain their space and tab
-order but ignore pointer input.
+order but ignore pointer input. On mobile a single overflow button replaces the
+three reserved action slots on Party Journal notes.
 Tapping an enabled control skips automatic help. Disabled reasons and
 explicit Pixelart warnings remain available on touch, alongside mouse hover
 and keyboard descriptions. Hover help waits 300 ms and keyboard focus shows it
@@ -288,7 +295,7 @@ Chunking favors early progress and localized visits, not minimum draw calls or
 the shortest full-map reveal. See the
 [renderer ownership contract](DEVELOPMENT.md#incremental-campaign-rendering).
 The UI theme is independent of map palette and lighting. Appearance choices stage
-until Save, except immediate map regeneration. See [design system](DESIGN_SYSTEM.md).
+until Save, including palette edits and shuffling unlocked scenery. See [design system](DESIGN_SYSTEM.md).
 Low poly remains the default; Pixelart carries a resource warning and shares the
 same generation and campaign data. See [art styles](ART_STYLES.md).
 

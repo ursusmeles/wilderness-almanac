@@ -229,3 +229,122 @@ test('touch help keeps adjacent controls clear while warnings and keyboard help 
     'settings-pixelart-warning',
   );
 });
+
+test('search below discovery markers opens Party and visited hexes and navigates by name or coordinates', async ({
+  page,
+  isMobile,
+}, info) => {
+  await page.goto('/?seed=heliotest&generator=10');
+  const search = page.locator('#hp-go-to');
+  const input = page.locator('#hp-go-to-query');
+  const results = page.locator('#hp-go-to-results');
+  const selection = page.locator('#hp-selection');
+  await expect(page.locator('#hp-scene canvas')).toHaveAttribute('data-render-state', 'ready');
+  const pins = await page.locator('#hp-discovery-pins').boundingBox();
+  const box = await search.boundingBox();
+  expect(box.x).toBe(pins.x);
+  expect(box.y).toBeGreaterThanOrEqual(pins.y + pins.height);
+  if (isMobile) await page.locator('#hp-expand-map').tap();
+  await search.click();
+  await expect(input).toBeFocused();
+  await expect(results).toContainText('Party');
+  await expect(results).toContainText('Last visited');
+  await page.screenshot({ path: info.outputPath('search.png'), scale: 'css' });
+  await input.fill('town');
+  await expect(results.locator('button').first()).toContainText(/Town/i);
+  const label = await selection.locator('option[value="1,0"]').textContent();
+  await input.fill(label.split(' · ')[1].replace(' ', ''));
+  await results.getByText(label, { exact: true }).click();
+  await expect(selection).toHaveValue('1,0');
+  await expect(input).toBeHidden();
+  await search.click();
+  await results.getByText(/^Party/).click();
+  await expect(selection).toHaveValue('__party__');
+  if (isMobile) {
+    await page.locator('#hp-expand-map').tap();
+    for (const [width, height] of [
+      [320, 568],
+      [844, 390],
+      [640, 360],
+    ]) {
+      await page.setViewportSize({ width, height });
+      await expect
+        .poll(async () => {
+          const button = await search.boundingBox();
+          return (
+            button.y + button.height + 2 <= (await page.locator('#hp-expand-map').boundingBox()).y
+          );
+        })
+        .toBe(true);
+    }
+    await page.screenshot({ path: info.outputPath('short-landscape.png'), scale: 'css' });
+  }
+});
+
+test('mobile headers reveal content and expanded multiselect offers Edit and Done', async ({
+  page,
+  isMobile,
+}, info) => {
+  test.skip(!isMobile, 'touch layout');
+  await page.goto('/?seed=heliotest&generator=10');
+  const selection = page.locator('#hp-selection');
+  await expect(page.locator('#hp-scene canvas')).toHaveAttribute('data-render-state', 'ready');
+  for (const name of ['inspector', 'tracker']) {
+    await page.locator('#hp-' + name + '-title').tap();
+    await expect(page.locator('#hp-' + name + '-body')).toBeInViewport();
+    await expect(selection).toHaveValue('0,0');
+    await page.locator('#hp-' + name + '-title').tap();
+    await expect(page.locator('#hp-scene canvas')).toBeInViewport({ ratio: 0.99 });
+  }
+  await page.locator('#hp-expand-map').tap();
+  const client = await page.context().newCDPSession(page);
+  await client.send('Input.dispatchTouchEvent', {
+    type: 'touchStart',
+    touchPoints: [{ x: 249, y: 441 }],
+  });
+  await expect(page.locator('#hp-mobile-count')).toHaveText('2 selected');
+  await client.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+  await page.screenshot({ path: info.outputPath('multiselect.png'), scale: 'css' });
+  await expect(selection).toBeHidden();
+  await page.locator('#hp-mobile-edit').tap();
+  await expect(page.locator('#hp-batch-count')).toBeInViewport();
+  await page.locator('#hp-inspector-title').tap();
+  await page.locator('#hp-expand-map').tap();
+  await page.locator('#hp-mobile-done').tap();
+  await expect(selection).toBeVisible();
+  await expect(page.locator('#hp-expand-map')).toHaveAttribute('aria-pressed', 'true');
+});
+
+test('search finds public discoveries and notes while fog protects unvisited hexes', async ({
+  page,
+  isMobile,
+}, info) => {
+  await page.goto('/?seed=heliotest&generator=10');
+  const hex = page.locator('#hp-tracker-body');
+  await page.locator('#hp-selection').selectOption('1,0');
+  if (isMobile) await page.locator('#hp-tracker-title').tap();
+  const dialog = page.locator('.hp-hex-dialog[open]');
+  for (const [action, text] of [
+    ['Add note', 'Sunken barge'],
+    ['Add discovery', 'A lost signet ring.'],
+  ]) {
+    await hex.getByRole('button', { name: action, exact: true }).click();
+    await dialog.locator('textarea').fill(text);
+    await dialog.getByRole('button', { name: action, exact: true }).click();
+    if (action === 'Add discovery') await page.locator('#exploration-continue').click();
+  }
+  await page.locator('#hp-selection').selectOption('0,0');
+  for (const fog of [false, true]) {
+    if (fog) await page.locator('#hp-fog').click();
+    await page.locator('#hp-go-to').click();
+    for (const text of ['barge', 'signet']) {
+      await page.locator('#hp-go-to-query').fill(text);
+      const results = page.locator('#hp-go-to-results');
+      if (fog) await expect(results).toHaveText('No matching hexes.');
+      else await expect(results.locator('button[data-key="1,0"]')).toContainText(text);
+    }
+    if (!fog)
+      await page.screenshot({ path: info.outputPath('search-discovery.png'), scale: 'css' });
+    await page.locator('#hp-go-to-close').click();
+  }
+});
