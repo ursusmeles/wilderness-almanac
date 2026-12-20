@@ -92,7 +92,11 @@ export function createMapSelection(
         .scrollIntoView({ block: 'start', behavior: 'instant' });
     getRenderer().focus(key, { hexesWide: PARTY_HEXES_WIDE, animate: true });
   }
-  function selectHex(key, { additive = false, longPress = false, navigate = false } = {}) {
+  function navigateToHex(key, afterSelect) {
+    selectHex(key, { navigate: true, afterSelect });
+  }
+  function selectHex(key, options = {}) {
+    const { additive = false, longPress = false, navigate, afterSelect } = options;
     if (!key) return;
     const renderer = getRenderer();
     if (isBusy()) {
@@ -104,7 +108,7 @@ export function createMapSelection(
     const { hex, batch, party } = getInspectors();
     const enableMultiEdit = !multiEdit && (longPress || (additive && !partySelected && selected));
     const proceed = () =>
-      navigate ? selectHex(key, { navigate }) : renderer.select(key, { additive, longPress });
+      navigate ? selectHex(key, options) : renderer.select(key, { additive, longPress });
     const ready = enableMultiEdit
       ? activeInspector().beforeLeave(proceed)
       : multiEdit
@@ -127,14 +131,16 @@ export function createMapSelection(
     } else session.select(key);
     root.dataset.selected = key;
     onHover(key);
-    if (navigate) {
-      renderer.select(key, { notify: false });
-      focusDestination(key);
-      focusMap();
-    }
+    if (navigate) renderer.select(key, { notify: false });
     // Reveal the destination panel before its visibility-gated preview refresh.
     syncSelection();
     updateInspector();
+    if (navigate) {
+      focusMap();
+      afterSelect?.();
+      // Syncing selection cancels camera travel. Start it after the panels settle.
+      focusDestination(key);
+    }
   }
 
   function deselect() {
@@ -238,6 +244,7 @@ export function createMapSelection(
 
   return {
     selectHex,
+    navigateToHex,
     findParty,
     selectParty,
     requestMove,

@@ -178,16 +178,19 @@ hexes with a recorded search period. A note or manual discovery alone does
 not count as a search.
 The visited and explored counts toggle the same markers as the map compass.
 The period number is read-only. Location, settlement and POI values select
-their destination with the same camera movement as Go to. Keyboard navigation
-keeps focus on the map without outlining the canvas.
+their destination. Keyboard navigation keeps focus on the map without
+outlining the canvas.
 Clicking empty space clears a single hex selection. Edit mode starts with the
 current hex. Selection changes, closing and navigation guard pending edits.
 Apply and Shuffle appearance each commit one undoable action across the selected
 hexes. Shuffle preserves unselected scenery, stores selected dressing snapshots
 and releases selected crop overrides. The editor offers road exits for one hex.
 
-Party movement marks destinations visited without moving the camera. Find party
-and Go to use the same pan and zoom over 220 ms after the selection guard.
+Party movement marks destinations visited without moving the camera. Find party,
+Search, Party metadata links and journal hex references centre the destination
+at the same zoom over 220 ms. Start camera travel after the selection and panel
+updates, since applying the selection cancels any current pan. Direct map taps
+keep the current framing.
 Input interrupts travel at the current pose. Entry and restoration position
 the camera immediately. All party styles land in 180 ms. Disabling Animation
 or using reduced motion skips the landing and camera travel. The existing

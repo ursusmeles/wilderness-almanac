@@ -93,6 +93,63 @@ async function observeRenderer(page) {
   });
 }
 
+test('Search, Party metadata and journal links pan and zoom like Find party', async ({ page }) => {
+  await observeRenderer(page);
+  await page.clock.install();
+  await page.goto('/?seed=heliotest&generator=10');
+  const canvas = page.locator('#hp-scene canvas');
+  await expect(canvas).toHaveAttribute('data-render-state', 'ready');
+  const findParty = page.locator('#hp-find-party');
+  await findParty.click();
+  const input = page.locator('#hp-journal-input');
+  await input.fill('$1,0');
+  await input.press('Tab');
+  await page.locator('#hp-journal-add').click();
+  const reference = page.locator('#hp-journal-entries [data-mention-type="hex"]');
+  await expect(reference).toBeVisible();
+  const zoom = async () => Number(await canvas.getAttribute('data-zoom'));
+  const partyZoom = await zoom();
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  await expect(canvas).toHaveAttribute('data-motion', 'ambient');
+  // Sample the real camera halfway through travel, even on slow software WebGL.
+  await page.clock.pauseAt(new Date(Date.now() + 60000));
+  /** @param {string} key @param {() => Promise<void>} navigate */
+  async function checkTravel(key, navigate) {
+    const distance = () =>
+      canvas.evaluate((node, key) => {
+        const probe = /** @type {typeof window & {__rendererProbe: Probe}} */ (window)
+          .__rendererProbe;
+        const point = probe.point(key);
+        const rect = node.getBoundingClientRect();
+        return Math.hypot(
+          point.x - rect.left - rect.width / 2,
+          point.y - rect.top - rect.height / 2,
+        );
+      }, key);
+    await page.locator('#hp-out').click();
+    await page.clock.fastForward(32);
+    const before = await distance();
+    const startZoom = await zoom();
+    await navigate();
+    await page.clock.fastForward(110);
+    expect(await distance()).toBeGreaterThan(2);
+    expect(await distance()).toBeLessThan(before);
+    expect(await zoom()).toBeGreaterThan(startZoom);
+    expect(await zoom()).toBeLessThan(partyZoom);
+    await page.clock.fastForward(130);
+    expect(await distance()).toBeLessThan(2);
+    expect(await zoom()).toBeCloseTo(partyZoom);
+  }
+  await checkTravel('1,0', () => goToHex(page, '1,0'));
+  await checkTravel('0,0', () => findParty.click());
+  await checkTravel('-1,0', () => page.locator('#hp-party-locate-poi').click());
+  await checkTravel('0,0', async () => {
+    await page.locator('#hp-go-to').click();
+    await page.locator('#hp-go-to-results [data-key="party"]').click();
+  });
+  await checkTravel('1,0', () => reference.click());
+});
+
 for (const artStyle of ['low-poly', 'pixelart']) {
   test(`moving the party through ${artStyle} fog keeps discovered terrain visible without arrivals`, async ({
     page,

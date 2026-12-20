@@ -134,7 +134,7 @@ export function createCampaignWorkspace({
     }),
     isMobile: workspaceControls.isMobile,
     onParty: mapSelection.findParty,
-    onHex: (key) => mapSelection.selectHex(key, { navigate: true }),
+    onHex: mapSelection.navigateToHex,
   });
   listen(element('hex-edit'), 'click', () => {
     toggleMultiEdit();
@@ -591,14 +591,12 @@ export function createCampaignWorkspace({
   panels.party.append(partyInspectorHost, partyJournalHost);
   function showJournalHex(key, reveal = true, discoveryId) {
     if (!cellsByKey.has(key) || mapAction.isBusy()) return;
-    renderer.select(key);
-    const state = session.snapshot();
-    if (!state.partySelected && !state.multiEdit && state.selected === key) {
-      renderer.focus(key);
+    mapSelection.navigateToHex(key, () => {
+      if (session.snapshot().multiEdit) return;
       exploration.highlight(key);
       if (reveal) panels.openJournal();
       if (discoveryId) hexJournal.focusDiscovery(discoveryId);
-    }
+    });
   }
   function followReference(type, key, reveal = true) {
     if (mapAction.isBusy()) return;
@@ -630,8 +628,6 @@ export function createCampaignWorkspace({
     },
     onNavigate(key) {
       showJournalHex(key, false);
-      if (workspaceControls.isMobile())
-        element('scene').scrollIntoView({ block: 'center', behavior: 'instant' });
     },
     onAction: editHex,
     onError: (text) => mapConsole.error(text),
@@ -715,11 +711,9 @@ export function createCampaignWorkspace({
     onToggleMarkers: exploration.toggleMarkers,
     onChange: (patch) => handleAction(session.partyDetails(patch)),
     onNavigate(key) {
-      if (mapAction.isBusy()) return;
-      mapSelection.selectHex(key, { navigate: true });
-      const state = session.snapshot();
-      if (!state.partySelected && !state.multiEdit && state.selected === key)
+      mapSelection.navigateToHex(key, () => {
         mapConsole.notify(`Showing ${hexAddress(cellsByKey.get(key))}`);
+      });
     },
     preview: (party, colors, color) => {
       const artStyle = session.snapshot()?.campaign.artStyle;
