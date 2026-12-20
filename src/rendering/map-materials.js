@@ -3,7 +3,8 @@ import { palettes, DEFAULT_PALETTE, paletteTheme } from '../palette.js';
 import { createMapPalette, materialRoles } from '../map-palette.js';
 import { installTreeSway, installWaveDrift } from './ambient-motion.js';
 import { applyNightColor } from './daylight.js';
-import { timeOfDay, windForTimeOfDay } from '../application/time-of-day.js';
+import { DAYLIGHT, timeOfDay, windForTimeOfDay } from '../application/time-of-day.js';
+import { createSurfaceLighting } from './surface-lighting.js';
 import { createPixelFoliageMaterials } from './pixel-foliage-materials.js';
 import { createPixelDressingMaterials } from './pixel-dressing-materials.js';
 import { createPixelModelMaterials } from './pixel-model-materials.js';
@@ -13,6 +14,7 @@ export function createMapMaterials(foliageKeys) {
   let color = createMapPalette(palettes[DEFAULT_PALETTE]);
   let theme = paletteTheme(palettes[DEFAULT_PALETTE]);
   let mode = 'day';
+  const surfaces = createSurfaceLighting(DAYLIGHT[mode]);
   const fogMaterials = new Map();
   const materials = {};
   Object.keys(materialRoles)
@@ -26,6 +28,8 @@ export function createMapMaterials(foliageKeys) {
           flatShading: true,
         })),
     );
+  surfaces.apply(materials.water, 'water');
+  surfaces.apply(materials.road, 'road');
   materials.riverGround.flatShading = false;
   materials.riverCliff.flatShading = false;
   materials.grass.side = THREE.DoubleSide;
@@ -49,6 +53,7 @@ export function createMapMaterials(foliageKeys) {
   const ambientTime = { value: 0 };
   const wind = { strength: { value: 1.2 }, gustPeriod: { value: 18 } };
   const pixelOptions = {
+    lightSurface: surfaces.apply,
     getColor: (...args) => new THREE.Color(color.role(...args)),
     shadeColor: (color) => applyNightColor(color, mode),
     getHiddenColor: (role) => {
@@ -93,6 +98,7 @@ export function createMapMaterials(foliageKeys) {
     const key = `${role}:${temperature}:${colorTone}`;
     if (!tintedMaterials.has(key)) {
       const material = materials[role].clone();
+      surfaces.apply(material, role);
       if (materials[role].userData.treeSway) installTreeSway(material, ambientTime, wind);
       material.color.set(color.role(role, temperature, colorTone));
       applyNightColor(material.color, mode);
@@ -143,6 +149,8 @@ export function createMapMaterials(foliageKeys) {
     const variants = fogMaterials.get(base);
     if (!variants.has(state)) {
       const material = base.clone();
+      // Cloning copies the current emissive colour, even for concealed roads.
+      material.emissive?.set(0);
       if (base.userData.treeSway) installTreeSway(material, ambientTime, wind);
       if (base === materials.wave) installWaveDrift(material, ambientTime, waveDirection);
       updateFogMaterial(base, material, state);
@@ -169,6 +177,7 @@ export function createMapMaterials(foliageKeys) {
     setTimeOfDay(value) {
       const wasNight = mode === 'night';
       mode = timeOfDay(value);
+      surfaces.setProfile(DAYLIGHT[mode]);
       const profile = windForTimeOfDay(mode);
       wind.strength.value = profile.strength;
       wind.gustPeriod.value = profile.gustPeriod;

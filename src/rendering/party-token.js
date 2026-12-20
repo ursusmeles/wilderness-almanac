@@ -263,7 +263,19 @@ export function createPartyToken({
     cancel: () => land(moved),
     deselect: () => select(false),
     setSelected: select,
-    setTimeOfDay: daylight.setMode,
+    setTimeOfDay(value) {
+      // The token has a separate scene. Lift its colours in moonlight
+      // without illuminating the hex or losing the party's chosen accent.
+      const mode = daylight.setMode(value);
+      if (mode === 'night') {
+        daylight.ambient.color.set('#e5deff');
+        daylight.ambient.groundColor.set('#b19cc0');
+        daylight.ambient.intensity = 2.1;
+        daylight.sun.color.set('#c2e6ff');
+        daylight.sun.intensity = 2.3;
+      }
+      return mode;
+    },
     render(renderer, camera) {
       if (piece && state) {
         renderer.clearDepth();

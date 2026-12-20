@@ -45,15 +45,15 @@ test('both UI schemes keep text readable across bundled and extreme custom palet
   }
 });
 
-test('the shared numeric night tint exactly preserves the original Three.js calculation', () => {
-  const navy = new Color('#8295d5');
+test('the shared night tint matches the moonlit material calculation in linear RGB', () => {
+  const tint = new Color('#c8ddff');
   for (const hex of Object.values(palettes).flat()) {
     const expected = new Color(hex);
     const gray = expected.r * 0.2126 + expected.g * 0.7152 + expected.b * 0.0722;
     expected
-      .lerp(new Color().setRGB(gray, gray, gray), 0.72)
-      .multiply(navy)
-      .multiplyScalar(0.72);
+      .lerp(new Color().setRGB(gray, gray, gray), 0.36)
+      .multiply(tint)
+      .multiplyScalar(0.85);
     assert.deepEqual(applyNightColor(new Color(hex), 'night'), expected);
   }
 });

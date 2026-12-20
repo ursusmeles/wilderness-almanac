@@ -51,7 +51,12 @@ function pattern(kind) {
 }
 
 // Shared, opaque surfaces: no extra scatter meshes or transparent water pass.
-export function createPixelTerrainMaterials({ getColor, shadeColor, getHiddenColor }) {
+export function createPixelTerrainMaterials({
+  getColor,
+  shadeColor,
+  getHiddenColor,
+  lightSurface,
+}) {
   const variants = new Map();
   const patterns = new Map();
   function repaint(entry) {
@@ -106,6 +111,7 @@ export function createPixelTerrainMaterials({ getColor, shadeColor, getHiddenCol
           metalness: 0,
           vertexColors: kind === 'water' && ['visited', 'unvisited'].includes(state),
         });
+        lightSurface(material, kind, state);
         material.userData.pixelTerrain = { kind, temperature, light };
         const entry = {
           kind,

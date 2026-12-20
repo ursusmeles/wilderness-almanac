@@ -5,6 +5,31 @@ import { terrainFootingGeometry } from './geometry.js';
 export const settlementRoofTone = (prop) =>
   prop.detailSeed === undefined ? 0 : (prop.detailSeed % 5) - 2;
 
+// Window centres in house-local coordinates, just outside the plaster.
+// The same house lights the same rooms at dusk and at night.
+function litWindows(storeys, detailSeed = 0) {
+  const candidates = [
+    [-0.058, 0.162, -0.23, Math.PI],
+    [0.185, 0.144, 0.09, Math.PI / 2],
+    [-0.185, 0.176, -0.04, -Math.PI / 2],
+  ];
+  if (storeys === 1) candidates.push([-0.088, 0.17, 0.23, 0]);
+  for (let floor = 1; floor < storeys; floor++) {
+    const y = 0.17 + floor * 0.27;
+    candidates.push([floor % 2 ? -0.1 : 0.1, y, 0.243, 0], [0.06, y, -0.23, Math.PI]);
+    if (detailSeed % 3 !== 0)
+      candidates.push([0.185, y, -0.1, Math.PI / 2], [-0.185, y, 0.072, -Math.PI / 2]);
+  }
+  const windows = [];
+  for (const [i, [x, y, z, angle]] of candidates.entries()) {
+    const variant = ((detailSeed ^ Math.imul(i + 1, 0x9e3779b1)) >>> 0) % 31;
+    // Keep dense, multi-storey settlements from lighting every facade.
+    if (variant < (storeys === 1 ? 6 : 14)) continue;
+    windows.push({ position: [x, y, z], angle, strength: 0.82 + variant * 0.009 });
+  }
+  return windows;
+}
+
 // Settlement models share building components and palette roles.
 export function createSettlementBuilder({
   addMesh,
@@ -105,7 +130,12 @@ export function createSettlementBuilder({
           0.232,
         );
     }
-    registerLight(g, { kind: 'warm', position: [0.06, 0.125, 0.241], size: [0.06, 0.075] });
+    registerLight(g, {
+      kind: 'warm',
+      position: [0.06, 0.125, 0.241],
+      size: [0.06, 0.075],
+      windows: litWindows(storeys, prop.detailSeed),
+    });
     parent.add(g);
   }
   function makeTower(parent, prop) {

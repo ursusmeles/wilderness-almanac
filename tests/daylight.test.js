@@ -11,15 +11,15 @@ import { createDaylight, applyNightColor } from '../src/rendering/daylight.js';
 import { createMapMaterials } from '../src/rendering/map-materials.js';
 import { createAmbientLoop } from '../src/rendering/ambient-motion.js';
 
-test('day retains the standard rig; dawn rises in the east and dusk has the longest shadows', () => {
+test('day lights from the side, dawn rises in the east and dusk casts the longest shadows', () => {
   assert.deepEqual(TIMES_OF_DAY, ['dawn', 'day', 'dusk', 'night']);
   assert.equal(timeOfDay('invalid'), 'day');
   assert.deepEqual(TIMES_OF_DAY.map(nextTimeOfDay), ['day', 'dusk', 'night', 'dawn']);
   const scene = new THREE.Scene(),
     rig = createDaylight(scene);
-  assert.deepEqual(rig.sun.position.toArray(), [-15, 30, -18]);
-  assert.equal(rig.ambient.intensity, 1.8);
-  assert.equal(rig.sun.intensity, 2.6);
+  assert.deepEqual(rig.sun.position.toArray(), [-27, 30, 7]);
+  assert.equal(rig.ambient.intensity, 1.75);
+  assert.equal(rig.sun.intensity, 3.72);
   const east = new THREE.Vector3(Math.sqrt(3) / 2, 0, -0.5);
   const altitude = ({ position: [x, y, z] }) => y / Math.hypot(x, z);
   assert.ok(altitude(DAYLIGHT.dusk) < altitude(DAYLIGHT.dawn));
@@ -32,12 +32,55 @@ test('day retains the standard rig; dawn rises in the east and dusk has the long
   assert.ok(rig.sun.position.dot(east) < 0);
   assert.equal(rig.patch.intensity, 0);
   rig.setMode('night');
-  assert.equal(rig.sun.castShadow, false);
+  assert.equal(rig.sun.castShadow, true);
+  assert.ok(rig.ambient.intensity < DAYLIGHT.dusk.ambient);
   rig.setMode('day');
   assert.equal(rig.sun.castShadow, true);
   assert.equal(rig.sun.shadow.camera.far, 90);
   rig.dispose();
   assert.equal(scene.children.length, 0);
+  const overlay = createDaylight(scene, { shadows: false, sunPatch: false });
+  overlay.setMode('night');
+  assert.equal(overlay.sun.castShadow, false);
+  overlay.dispose();
+});
+
+test('roads and water share lighting across cached and newly built materials without tinting fog', () => {
+  const registry = createMapMaterials();
+  try {
+    const water = registry.materials.water;
+    const road = registry.propMaterial('road', 0, 1);
+    const fogged = [water, road].map((material) => registry.fogMaterial(material, 'unvisited'));
+    registry.setTimeOfDay('night');
+    const pixelWater = registry.pixelTerrainMaterial('water');
+    const pixelRoad = registry.pixelModelMaterial('road');
+    fogged.push(
+      registry.fogMaterial(pixelWater, 'unvisited'),
+      registry.fogMaterial(pixelRoad, 'unvisited'),
+    );
+    const shaders = [water, pixelWater].map((material) => {
+      const shader = {
+        uniforms: {},
+        vertexShader: THREE.ShaderLib.standard.vertexShader,
+        fragmentShader: THREE.ShaderLib.standard.fragmentShader,
+      };
+      material.onBeforeCompile(shader);
+      assert.match(shader.fragmentShader, /outgoingLight \+= skyTint/);
+      return shader;
+    });
+    for (const mode of ['night', 'dawn', 'day', 'dusk', 'night']) {
+      registry.setTimeOfDay(mode);
+      for (const material of [water, pixelWater])
+        assert.deepEqual(material.emissive, new THREE.Color(DAYLIGHT[mode].water));
+      for (const material of [road, pixelRoad])
+        assert.deepEqual(material.emissive, new THREE.Color(DAYLIGHT[mode].road));
+      for (const shader of shaders)
+        assert.deepEqual(shader.uniforms.skyTint.value, new THREE.Color(DAYLIGHT[mode].glints));
+      for (const material of fogged) assert.equal(material.emissive.getHex(), 0);
+    }
+  } finally {
+    registry.dispose();
+  }
 });
 
 test('night colour changes are reversible across cached tints, fog and palette changes', () => {

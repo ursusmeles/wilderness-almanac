@@ -31,6 +31,35 @@ export function addGlowTiming(geometry, { phase, rate, strength = 1 }) {
   return geometry;
 }
 
+// A pane samples the bright centre of the same radial texture as its halo.
+// Both join the existing window batch and share the house's pulse.
+export function addWindowGlows(source, timing, add) {
+  for (const { position, angle, strength } of source.windows) {
+    const halo = new THREE.PlaneGeometry(0.43, 0.4);
+    const pane = new THREE.PlaneGeometry(0.055, 0.084);
+    const uv = pane.attributes.uv;
+    for (let i = 0; i < uv.count; i++) uv.setXY(i, 0.5, 0.5);
+    for (const geometry of [halo, pane]) {
+      geometry
+        .rotateY(angle)
+        .translate(...position)
+        .applyMatrix4(source.matrix);
+      addGlowTiming(geometry, { ...timing, strength: geometry === halo ? 0.72 : strength });
+      add('warm:window', geometry, source.tile.key);
+    }
+  }
+}
+
+// Projected pools use horizontal distance. On a steep ridge the surface
+// can fall far below the lamp while still directly underneath it.
+export function attenuateSlopeGlow(geometry, height) {
+  const { position, glowStrength } = geometry.attributes;
+  for (let i = 0; i < position.count; i++) {
+    const drop = Math.max(0, Math.abs(position.getY(i) - height) - 0.1);
+    glowStrength.setX(i, glowStrength.getX(i) / (1 + drop * drop * 64));
+  }
+}
+
 // Per-emitter timings survive merging, retaining six shared glow draw calls.
 export function installGlowPulse(material, time) {
   material.customProgramCacheKey = () => 'feature-glow-pulse-v2';

@@ -4,7 +4,14 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { TOP_RADIUS } from '../generation/math.js';
 import { worldPosition } from '../generation/hex.js';
 import { DAYLIGHT, timeOfDay } from '../application/time-of-day.js';
-import { addGlowTiming, glowTiming, glowPulse, installGlowPulse } from './feature-glow.js';
+import {
+  addGlowTiming,
+  addWindowGlows,
+  attenuateSlopeGlow,
+  glowTiming,
+  glowPulse,
+  installGlowPulse,
+} from './feature-glow.js';
 import { tagRevealGeometry, lightRevealRanges } from './hex-reveal-geometry.js';
 import {
   lighthouseSweep,
@@ -17,7 +24,7 @@ import {
 export { lighthouseTarget } from './lighthouse-beams.js';
 
 /** @typedef {{key: string, reveal: {value: number}, position: THREE.Vector3, kind: string, radiusScale: number, strength: number, phase: number, rate: number}} LightSource */
-const COLORS = { warm: '#ffd269', mystic: '#9b79ff', dungeon: '#f65b49' };
+const COLORS = { warm: '#ff911f', mystic: '#9b79ff', dungeon: '#f65b49' };
 const POINT_LIMIT = 4,
   BEAM_LIMIT = 2;
 const GLOW_RADIUS = {
@@ -266,6 +273,7 @@ export function createFeatureLighting(scene) {
       const window = new THREE.PlaneGeometry(...source.size.map((size) => size * radiusScale));
       window.translate(...source.position).applyMatrix4(source.matrix);
       add(`${kind}:window`, addGlowTiming(window, record), source.tile.key);
+      if (source.windows) addWindowGlows(source, record, add);
       const targets = [source.tile];
       if (pixel && feature === 'city') {
         built.usesLayout = true;
@@ -291,11 +299,9 @@ export function createFeatureLighting(scene) {
         (GLOW_RADIUS[feature] ?? GLOW_RADIUS[kind]) * radiusScale,
         pixel && feature === 'city',
       );
-      add(
-        `${kind}:ground`,
-        addGlowTiming(halo, pixel && feature === 'city' ? { ...record, strength: 0.35 } : record),
-        source.tile.key,
-      );
+      addGlowTiming(halo, pixel && feature === 'city' ? { ...record, strength: 0.35 } : record);
+      if (source.tile.surface) attenuateSlopeGlow(halo, position.y);
+      add(`${kind}:ground`, halo, source.tile.key);
       if (source.kind === 'lighthouse') {
         built.usesLayout = true;
         const sweep = lighthouseSweep(position, cells, { artStyle });
@@ -330,14 +336,23 @@ export function createFeatureLighting(scene) {
     }
     return built;
   }
-  function update(time, camera) {
-    const strength = DAYLIGHT[mode].glow;
+  // Apply the preset before arriving hexes copy these materials for their fade.
+  function setMode(value) {
+    mode = timeOfDay(value);
+    const { glow: strength, windows, pools } = DAYLIGHT[mode];
     group.visible = strength > 0;
     beamGroup.visible = strength > 0;
+    materials.get('warm:window').opacity = strength * windows;
+    materials.get('warm:ground').opacity = strength * pools;
+    materials.get('mystic:window').opacity = strength;
+    materials.get('mystic:ground').opacity = strength * 0.55;
+    materials.get('dungeon:window').opacity = strength;
+    materials.get('dungeon:ground').opacity = strength * 0.35;
+  }
+  setMode(mode);
+  function update(time, camera) {
+    const strength = DAYLIGHT[mode].glow;
     clock.value = time;
-    for (const [key, material] of materials)
-      material.opacity =
-        strength * (key.endsWith('ground') ? (key.startsWith('dungeon') ? 0.35 : 0.55) : 1);
     camera.getWorldDirection(direction);
     focus
       .copy(camera.position)
@@ -409,9 +424,7 @@ export function createFeatureLighting(scene) {
     show,
     release,
     setSources,
-    setMode(value) {
-      mode = timeOfDay(value);
-    },
+    setMode,
     update,
     dispose() {
       release(show(null));

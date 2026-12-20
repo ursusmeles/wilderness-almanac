@@ -6,6 +6,7 @@ import { applyNightTint, NIGHT_TINT } from '../night-color.js';
 export function createDaylight(scene, { shadows = true, sunPatch = true, shadowSize = 2048 } = {}) {
   const ambient = new THREE.HemisphereLight();
   const sun = new THREE.DirectionalLight();
+  sun.castShadow = shadows;
   const patch = sunPatch ? new THREE.SpotLight('#ffe0e8', 0, 0, 0.65, 1, 0) : null;
   sun.shadow.mapSize.set(shadowSize, shadowSize);
   sun.shadow.normalBias = 0.035;
@@ -26,7 +27,6 @@ export function createDaylight(scene, { shadows = true, sunPatch = true, shadowS
     sun.color.set(profile.sun);
     sun.intensity = profile.intensity;
     sun.position.fromArray(profile.position);
-    sun.castShadow = shadows && mode !== 'night';
     // Fixed scenes cover a smaller area at the same world units per texel.
     const extent = (profile.shadowExtent * shadowSize) / 2048;
     Object.assign(sun.shadow.camera, {
@@ -62,8 +62,8 @@ export function createDaylight(scene, { shadows = true, sunPatch = true, shadowS
   };
 }
 
-const navy = new THREE.Color(NIGHT_TINT);
+const nightTint = new THREE.Color(NIGHT_TINT);
 export function applyNightColor(color, mode) {
-  if (mode === 'night') applyNightTint(color, navy);
+  if (mode === 'night') applyNightTint(color, nightTint);
   return color;
 }

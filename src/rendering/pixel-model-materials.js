@@ -89,7 +89,7 @@ function ramp(role, mapHex, tone, temperature) {
   );
 }
 
-export function createPixelModelMaterials({ getColor, shadeColor, getHiddenColor }) {
+export function createPixelModelMaterials({ getColor, shadeColor, getHiddenColor, lightSurface }) {
   const variants = new Map(),
     patterns = new Map();
   function repaint({ role, temperature, tone, state, texture, indices }) {
@@ -133,6 +133,7 @@ export function createPixelModelMaterials({ getColor, shadeColor, getHiddenColor
             ? THREE.DoubleSide
             : THREE.FrontSide,
         });
+        lightSurface(material, role, state);
         material.userData.pixelModel = { role, temperature, tone };
         const entry = {
           material,

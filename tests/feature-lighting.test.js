@@ -13,6 +13,8 @@ import { surfaceHeight } from '../src/generation/math.js';
 
 const land = { key: '0,0', q: 0, r: 0, top: 0.5, terrain: 'meadow' };
 const sea = { key: '1,0', q: 1, r: 0, top: 0.2, terrain: 'open water', water: 'ocean' };
+// Night pool opacity, minimum pulse and the filtered centre of the glow texture.
+const minTownGlow = 0.45 * 0.4 * 0.9;
 const source = (kind = 'warm', tile = land) => ({
   kind,
   tile,
@@ -65,7 +67,12 @@ function glowAt(mesh, x, z, time = 0) {
     if (sampled.has(key)) continue;
     sampled.add(key);
     const pulse = phase === undefined ? 1 : glowPulse(time, { phase, rate });
-    const strength = mesh.geometry.attributes.glowStrength?.getX(a) ?? 1;
+    const { glowStrength } = mesh.geometry.attributes;
+    const strength = glowStrength
+      ? glowStrength.getX(a) * weights.x +
+        glowStrength.getX(b) * weights.y +
+        glowStrength.getX(c) * weights.z
+      : 1;
     result += opacity * mesh.material.opacity * pulse * strength;
   }
   return result;
@@ -181,7 +188,7 @@ test('lighthouse reach stops before a far bank, hidden water or the map boundary
   }
 });
 
-test('each building has its own stronger glow instead of one settlement-wide pool', () => {
+test('each building has its own bright window and soft pool of light', () => {
   const lighting = createFeatureLighting(new THREE.Scene());
   const tile = { ...land, pointOfLight: { type: 'town' } };
   const entries = [-0.46, 0.46].map((x) => ({
@@ -191,13 +198,15 @@ test('each building has its own stronger glow instead of one settlement-wide poo
   }));
   lighting.setSources(entries, [tile]);
   lighting.setMode('night');
-  lighting.update(0, camera());
   const ground = lighting.group.getObjectByName('warm:ground');
+  // Hex arrival copies these materials before the first animation frame.
+  assert.equal(ground.material.opacity, 0.45);
+  assert.equal(lighting.group.getObjectByName('warm:window').material.opacity, 1.44);
+  lighting.update(0, camera());
   assert.equal(lighting.group.getObjectByName('warm:window').geometry.attributes.position.count, 8);
   assert.equal(new Set(ground.geometry.attributes.glowPhase.array).size, 2);
   assert.equal(glowAt(ground, 0, 0.05), 0, 'there is no blanket glow at the settlement centre');
-  for (const x of [-0.46, 0.46]) assert.ok(glowAt(ground, x, 0.05) > 0.18);
-  assert.ok(ground.material.opacity > 0.22 * 2, 'peak glow is over twice the original intensity');
+  for (const x of [-0.46, 0.46]) assert.ok(glowAt(ground, x, 0.05) > minTownGlow);
   assert.equal(glowAt(ground, 0.9, 0.05), 0);
   assert.ok(lighting.points.every((light) => !light.visible));
   const spread = [];
@@ -277,7 +286,8 @@ test('all settlement glows stay bright away from the camera centre through the e
   );
   for (let time = 0; time < 15; time += 0.25) {
     lighting.update(time, view);
-    for (const tile of tiles) assert.ok(glowAt(ground, worldPosition(tile).wx, 0.05, time) > 0.18);
+    for (const tile of tiles)
+      assert.ok(glowAt(ground, worldPosition(tile).wx, 0.05, time) > minTownGlow);
   }
   lighting.dispose();
 });
@@ -298,6 +308,13 @@ test('ground glows follow exact relief and road tops, and do not bridge river wa
     lighting.update(0, camera());
     const ground = lighting.group.getObjectByName('warm:ground');
     const positions = ground.geometry.attributes.position;
+    if (field === 'surface') {
+      const strengths = ground.geometry.attributes.glowStrength.array;
+      assert.ok(
+        Math.min(...strengths) < 0.8 && Math.max(...strengths) > 0.95,
+        'light fades down a slope',
+      );
+    }
     for (let i = 0; i < positions.count; i++) {
       const expected =
         surfaceHeight(surface, positions.getX(i), positions.getZ(i)) +
@@ -371,7 +388,22 @@ test('source positions follow actual model transforms and the fog projection wit
       'source metadata distinguishes settlement population from co-located landmarks',
     );
   }
-  const key = meshes.lightSources[0].tile.key;
+  const house = meshes.lightSources.find((light) => light.windows?.length);
+  assert.ok(house);
+  const lighting = createFeatureLighting(new THREE.Scene());
+  try {
+    lighting.setSources([house], [house.tile]);
+    const windows = lighting.group.getObjectByName('warm:window');
+    assert.equal(lighting.group.children.length, 2, 'all panes share the existing window batch');
+    assert.equal(windows.geometry.attributes.position.count, 4 + 8 * house.windows.length);
+    assert.equal(new Set(windows.geometry.attributes.glowPhase.array).size, 1);
+    const hidden = { ...house.tile, fogState: 'unvisited' };
+    lighting.setSources([{ ...house, tile: hidden }], [hidden]);
+    assert.equal(lighting.group.children.length, 0);
+  } finally {
+    lighting.dispose();
+  }
+  const key = house.tile.key;
   const states = new Map(
     world.cells.map((cell) => [cell.key, cell.key === key ? 'visited' : 'undiscovered']),
   );
