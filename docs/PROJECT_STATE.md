@@ -13,6 +13,12 @@ The generation rules below describe the checked-in implementation. They do not
 claim validation of every seed, palette or physical device. Names and rule data
 come from `src/data/world-rules.json`; there is no runtime spreadsheet connection.
 
+New browser libraries start with **Demo campaign**, a generator 10 replay
+of seed `0b714c40-af61c879` in Copperwood and Pixelart at dawn. The Mighty Five
+start in the city at `1,0`. The library stores the usual campaign record
+with its starting visit and cover key. A bundled Pixelart image of the cover
+hex at `-4,-3` fills in until its thumbnail is cached. It only applies to the
+original map, colour scheme and art style. New campaign defaults are independent.
 Saved campaigns and their actions appear as soon as browser storage opens.
 Visible cards fill in missing water ratios in a worker. The optional local
 summary cache excludes journals, visits and dressing. Direct map links skip

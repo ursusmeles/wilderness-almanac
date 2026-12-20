@@ -735,7 +735,7 @@ test('the app reloads, reports failed saves and downloads unsaved changes', asyn
   expect(errors).toEqual([]);
 });
 
-test('fresh and simultaneous startup initialize once and ignore historical localStorage data', async ({
+test('fresh and simultaneous startup create one demo and ignore historical localStorage data', async ({
   page,
 }) => {
   await prepare(page);
@@ -756,11 +756,34 @@ test('fresh and simultaneous startup initialize once and ignore historical local
     };
   });
   expect(result.initial).toEqual(result.after);
-  expect(result.initial.campaigns).toEqual([]);
-  expect(result.initial.settings.filter(({ id }) => id === 'library')).toHaveLength(1);
+  expect(result.initial.campaigns).toHaveLength(1);
+  const demo = result.initial.campaigns[0].value;
+  expect(demo.name).toBe('Demo campaign');
+  expect(result.initial.settings.find(({ id }) => id === 'library').value).toEqual([demo.id]);
   expect(result.initial.settings.find(({ id }) => id === 'migration')).toBeUndefined();
   expect(result.status.every(({ readOnly }) => !readOnly)).toBe(true);
   expect(result.source).toBe('{untouched');
+});
+
+test('the demo can be renamed and deleted without returning on reload', async ({ page }) => {
+  await page.goto('/');
+  const name = page.locator('#campaign-list .campaign-name');
+  await expect(name).toHaveValue('Demo campaign');
+  await name.fill('Our adventure');
+  await name.press('Enter');
+  await expect(page.locator('#campaign-message')).toHaveText('Campaign name saved');
+  await page.reload();
+  await expect(name).toHaveValue('Our adventure');
+  await page.getByRole('button', { name: 'Delete Our adventure' }).click();
+  await page
+    .locator('#delete-campaign-dialog')
+    .getByRole('button', { name: 'Delete campaign' })
+    .click();
+  await expect(page.locator('#campaign-message')).toHaveText('Deleted “Our adventure”');
+  await page.reload();
+  await expect(page.locator('#campaign-count')).toHaveText('0');
+  await page.locator('#undo-delete-campaign').click();
+  await expect(name).toHaveValue('Our adventure');
 });
 
 test('unsupported generators stay recoverable while current campaigns remain writable', async ({

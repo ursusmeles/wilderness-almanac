@@ -2,6 +2,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { generateWorld, generateDressing, GENERATOR_VERSION } from '../src/generation/world.js';
 import { prepareMap } from '../src/generation/presentation.js';
+import { initialPartyToken } from '../src/application/party-token.js';
+import { createDemoCampaign, hasDemoCover } from '../src/application/demo-campaign.js';
+import { mapLink } from '../src/ui/map-link.js';
 import {
   createCampaign,
   validateCampaign,
@@ -23,6 +26,32 @@ const campaign = {
   name: 'My campaign',
   nameEdited: true,
 };
+
+test('the demo replays the shared map with its original cover and starting visit', () => {
+  const demo = createDemoCampaign();
+  assert.equal(
+    mapLink('https://the.wilderness.al/', demo),
+    'https://the.wilderness.al/?art=pixelart&generator=10&world=2%2C2%2C2%2C0&seed=0b714c40-af61c879&variant=0&colors=351923-248e93-ff8928',
+  );
+  const world = generateWorld(demo.seed, demo);
+  const party = initialPartyToken(world);
+  assert.equal(demo.iconKey, chooseCampaignIcon(world));
+  assert.deepEqual(demo.partyToken, { ...party, name: 'The Mighty Five' });
+  assert.deepEqual(demo.hexEdits.cells, { [party.key]: { visited: true } });
+  assert.equal(demo.timeOfDay, 'dawn');
+  assert.equal(demo.paletteName, 'Copperwood');
+  assert.deepEqual(importCampaign(exportCampaign(demo)), demo);
+});
+
+test('the bundled demo cover follows the original map and artwork, independent of its name', () => {
+  const demo = createDemoCampaign();
+  assert.ok(hasDemoCover({ ...demo, name: 'Renamed' }));
+  assert.ok(!hasDemoCover({ ...demo, artStyle: 'low-poly' }));
+  assert.ok(!hasDemoCover({ ...demo, colors }));
+  assert.ok(!hasDemoCover({ ...demo, iconKey: '0,0' }));
+  demo.hexEdits.cells[demo.iconKey] = { terrain: 'meadow' };
+  assert.ok(!hasDemoCover(demo));
+});
 
 test('campaign JSON replays the exact world, dressing and palette across devices', () => {
   const source = exportCampaign(campaign);

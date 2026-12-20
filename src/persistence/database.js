@@ -1,3 +1,4 @@
+import { createDemoCampaign } from '../application/demo-campaign.js';
 import { DEFAULT_PALETTE } from '../palette.js';
 
 export const DATABASE_NAME = 'wilderness-almanac:campaigns';
@@ -22,10 +23,12 @@ export async function openDatabase(factory) {
         });
         if (name === 'journal') store.createIndex('campaign', 'campaignId');
       }
-      // Seed metadata only when creating the database. Existing stores are
-      // validated on read, never reset because a row is missing or unreadable.
+      // Only a new database gets a demo. Deleting the last campaign must
+      // leave an empty library, including across simultaneous starts.
+      const demo = createDemoCampaign();
+      request.transaction.objectStore('campaigns').add({ id: demo.id, revision: 1, value: demo });
       const settings = request.transaction.objectStore('settings');
-      settings.add({ id: 'library', revision: 1, value: [] });
+      settings.add({ id: 'library', revision: 1, value: [demo.id] });
       settings.add({
         id: 'palettes',
         revision: 1,

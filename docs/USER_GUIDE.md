@@ -2,8 +2,12 @@
 
 ## Build your campaign
 
-Create a world from a seed. Adjust water, elevation, forests and settlements before
-creating the campaign. The same seed and world settings recreate the same map.
+Your first library includes **Demo campaign**. Open it to explore with
+The Mighty Five. You can rename, edit or delete it like any other campaign.
+
+Choose **New campaign** to create a world from a seed. Adjust water, elevation,
+forests and settlements before creating the campaign. The same seed and world
+settings recreate the same map.
 
 Select a hex to see its name in the panel bar. On mobile, tap the bar to
 open it. **Region** and **Status** appear first in the hex details.

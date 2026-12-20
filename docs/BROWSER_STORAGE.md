@@ -16,11 +16,13 @@ The database is `wilderness-almanac:campaigns`, version 1, with five stores:
 | `settings`  | Setting ID         | Library order, palette defaults, active campaign, revision clock and account acknowledgments |
 | `recovery`  | Recovery ID        | Deleted campaign for Undo and any existing preserved raw records                             |
 
-Creating a database initializes empty library/palette metadata in the schema-creation
-transaction. Simultaneous starts share that initialization. Existing databases are
-read and validated; missing or malformed primary metadata does not initialize over
-existing data. Existing migration markers and archived source rows are left intact,
-but startup no longer depends on them.
+The schema-creation transaction writes one **Demo campaign**, its library entry
+and the initial palette settings together. Simultaneous starts share that
+initialization. The demo has an ordinary campaign ID and follows the same edit,
+delete and Undo paths as any other campaign. An empty library stays empty after
+deletion. Existing databases are read and validated. Missing or malformed
+primary metadata never triggers a reset. Startup leaves existing migration
+markers and archived source rows intact and no longer depends on them.
 
 Built-in palette IDs persist in the library defaults. On read, the retired
 `sand` ID resolves to Forbidden lands and `ember` to High spring. Other unknown

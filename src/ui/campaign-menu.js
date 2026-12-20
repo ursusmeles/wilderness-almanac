@@ -4,6 +4,7 @@ import { openDialog } from './dialog-focus.js';
 import { createLibrarySummaries, validIcon } from './library-summaries.js';
 import { cloneTemplate } from './templates.js';
 import { loadThumbnails } from './thumbnail-cache.js';
+import { hasDemoCover } from '../application/demo-campaign.js';
 import { campaignWeek } from '../application/party-token.js';
 import { timeIncrementLabels } from '../application/campaign-time.js';
 import { copyText, mapLink } from './map-link.js';
@@ -223,6 +224,9 @@ export function createCampaignMenu({
       const card =
         existing.get(campaign.id) ?? cloneTemplate('campaign-template').firstElementChild;
       card.dataset.id = campaign.id;
+      card
+        .querySelector('.campaign-icon-placeholder')
+        .toggleAttribute('data-demo', hasDemoCover(campaign));
       const name = card.querySelector('.campaign-name');
       name.value = campaign.name;
       name.setAttribute('aria-label', `Campaign name: ${campaign.name}`);

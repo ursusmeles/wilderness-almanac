@@ -574,6 +574,9 @@
     width: 100%;
     height: 100%;
     background: url('/images/default-campaign.png') center top / cover;
+    &[data-demo] {
+      background-image: url('/images/demo-campaign.png');
+    }
     scale: 1.13;
     transform-origin: top center;
     @media (max-width: 640px) {
@@ -2557,8 +2560,8 @@
       display: block;
       position: absolute;
       left: max(var(--space-xs), env(safe-area-inset-left));
-      right: calc(var(--control-size) + var(--space-m));
-      bottom: calc(var(--control-size) + var(--space-m) + env(safe-area-inset-bottom));
+      right: calc(var(--map-edge) + var(--control-size) + var(--space-xs));
+      bottom: var(--map-bottom);
       border: var(--b-thin) var(--c-border);
       border-radius: var(--r-medium);
       background: var(--c-surface);
@@ -2567,6 +2570,9 @@
       box-shadow: var(--sh-small);
       pointer-events: none;
       font-size: var(--text-control);
+    }
+    .hp-mobile-map-controls:has(#hp-mobile-batch:not([hidden])) + .hp-mobile-notice {
+      bottom: calc(var(--map-bottom) + var(--control-size) + var(--space-2xs));
     }
   }
   @media (max-width: 760px), (max-width: 1024px) and (max-height: 500px) {
@@ -2621,6 +2627,7 @@
     }
     .hp-map-stage {
       --map-edge: max(var(--space-2xs), env(safe-area-inset-right));
+      --map-bottom: max(var(--space-xs), env(safe-area-inset-bottom));
       & .hp-zooms {
         right: var(--map-edge);
         & button {
@@ -2641,9 +2648,7 @@
       }
       .hp-map-stage {
         --map-control-columns: 2;
-      }
-      .hp-map-stage .hp-mobile-map-controls {
-        bottom: max(var(--space-2xs), env(safe-area-inset-bottom));
+        --map-bottom: max(var(--space-2xs), env(safe-area-inset-bottom));
       }
     }
     .hp-expand-map {
@@ -2704,7 +2709,7 @@
     }
     .hp-mobile-map-controls {
       position: absolute;
-      bottom: max(var(--space-xs), env(safe-area-inset-bottom));
+      bottom: var(--map-bottom);
       left: max(var(--space-2xs), env(safe-area-inset-left));
       right: var(--map-edge);
       display: grid;
