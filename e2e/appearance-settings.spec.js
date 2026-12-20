@@ -36,7 +36,7 @@ test('campaign settings stage changes and persist separately on desktop and mobi
   await expect(page.locator('#hp-preset option[value="save-new"]')).toHaveCount(0);
   await open(page);
   await expect(page.locator('#settings-title')).toHaveText('Appearance');
-  await expect(page.locator('#settings-import-group')).toBeHidden();
+  await expect(page.locator('#settings-dialog input[type=file]')).toHaveCount(0);
   await expect(page.locator('#settings-regenerate, #settings-panel-order')).toHaveCount(0);
   await expect(page.locator('#settings-motion')).toBeChecked();
   const surface = (node) => getComputedStyle(node).getPropertyValue('--c-surface');
@@ -86,7 +86,7 @@ test('campaign settings stage changes and persist separately on desktop and mobi
   await expect(page.locator('#settings-time input[value="dawn"]')).toBeChecked();
   await expect(page.locator('#settings-art-style input[value="low-poly"]')).toBeChecked();
   await expect(page.locator('#settings-motion')).toBeChecked();
-  await expect(page.locator('#settings-import-group')).toBeVisible();
+  await expect(page.locator('#settings-title')).toHaveText('Appearance');
   await page.locator('#settings-cancel').click();
   await enter(page, 2);
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');

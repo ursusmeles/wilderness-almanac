@@ -19,7 +19,7 @@ const importFile = {
   ),
 };
 
-test('Settings stages defaults and imports, Cancel discards, and Save persists new-campaign defaults', async ({
+test('Appearance saves defaults separately from library imports and Cancel discards changes', async ({
   page,
 }, testInfo) => {
   await page.goto('/');
@@ -31,32 +31,21 @@ test('Settings stages defaults and imports, Cancel discards, and Save persists n
   await page.locator('#settings-palette').selectOption('glacial');
   await page.locator('#settings-time input[value="night"]').check();
   await page.locator('#settings-motion').uncheck();
-  await page.locator('#campaign-file').setInputFiles(importFile);
-  await expect(page.locator('#settings-filename')).toHaveText('adventure.json');
-  await expect(page.locator('#settings-message')).toContainText('Ready to import');
-  expect((await library(page)).campaigns).toHaveLength(1);
   await page.locator('#settings-cancel').click();
   await page.locator('#open-settings').click();
   await expect(page.locator('#settings-save')).toBeDisabled();
   await expect(page.locator('#settings-palette')).toHaveValue('classic');
   await expect(page.locator('#settings-time input[value="dawn"]')).toBeChecked();
   await expect(page.locator('#settings-motion')).toBeChecked();
-  await expect(page.locator('#settings-filename')).toHaveText('No file selected');
-  await page.locator('#campaign-file').setInputFiles({
-    name: 'bad.json',
-    mimeType: 'application/json',
-    buffer: Buffer.from('{broken'),
-  });
-  await expect(page.locator('#settings-message')).toContainText('not valid JSON');
-  await expect(page.locator('#settings-save')).toBeDisabled();
   await page.locator('#settings-palette').selectOption('glacial');
   await page.locator('#settings-time input[value="night"]').check();
   await page.locator('#settings-motion').uncheck();
-  await page.locator('#campaign-file').setInputFiles(importFile);
   await expect(page.locator('#settings-save')).toBeEnabled();
   await page.screenshot({ path: testInfo.outputPath('settings.png') });
   await page.locator('#settings-save').click();
   await expect(page.locator('#settings-dialog')).toBeHidden();
+  await expect(page.locator('.campaign-card')).toHaveCount(1);
+  await page.locator('#campaign-file').setInputFiles(importFile);
   await expect(page.locator('.campaign-card')).toHaveCount(2);
   await expect(page.locator('.campaign-week')).toHaveText(['1', '3']);
   expect((await library(page)).campaigns[1].id).not.toBe(campaign.id);

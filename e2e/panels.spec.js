@@ -117,7 +117,7 @@ test('desktop map divider resizes both columns, folds rails and restores default
   expect(errors).toEqual([]);
 });
 
-test('Party replaces Hex Explorer, edits its header, navigates calendar and retains drafts', async ({
+test('Party replaces Hex Explorer, edits its header, toggles markers and retains drafts', async ({
   page,
 }, info) => {
   const errors = [];
@@ -142,22 +142,27 @@ test('Party replaces Hex Explorer, edits its header, navigates calendar and reta
   if (info.project.name === 'mobile') {
     const name = await page.locator('#hp-party-name-form').boundingBox(),
       disclosure = await page
-        .getByRole('button', { name: 'Close Party panel', exact: true })
+        .getByRole('button', { name: 'Collapse Party panel', exact: true })
         .boundingBox();
     expect(name.x + name.width).toBeLessThanOrEqual(disclosure.x);
   }
   await expect(page.locator('.hp-party-overview input')).toHaveCount(0);
-  await expect(page.locator('.hp-party-overview dt > span')).toHaveText([
+  await expect(page.locator('.hp-party-overview dt')).toHaveText([
     'Location',
     'Nearest settlement',
     'Nearest POI',
     'Hexes visited / explored',
     'Week',
   ]);
-  const rows = await page
-    .locator('.hp-party-overview dl > div')
-    .evaluateAll((nodes) => nodes.map((node) => node.getBoundingClientRect().height));
-  expect(Math.max(...rows) - Math.min(...rows)).toBeLessThan(1);
+  await expect(page.locator('.hp-party-overview dl .icon-button')).toHaveCount(0);
+  const coverage = page.locator('#hp-party-locate-visited');
+  const markers = page.locator('#hp-discovery-pins');
+  await coverage.click();
+  await expect(markers).toHaveAttribute('aria-pressed', 'true');
+  await expectSelection(page, '__party__');
+  await markers.click();
+  await expect(coverage).toHaveAttribute('aria-pressed', 'false');
+  await expect(page.locator('#campaign-workspace')).toHaveAttribute('data-multi-edit', 'false');
   await page.locator('#hp-party-name').fill('Ash walkers');
   await page.locator('#hp-party-name').press('Enter');
   await expect(page.locator('.hp-journal-rename')).toContainText(
@@ -167,9 +172,10 @@ test('Party replaces Hex Explorer, edits its header, navigates calendar and reta
   await page.locator('#hp-journal-start').click();
   await page.locator('[data-week-page="first"]').click();
   await expect(page.locator('#hp-journal-week')).toHaveText('Week 1');
-  await page.locator('#hp-party-show-week').click();
+  await page.locator('#hp-party-weeks').click();
+  await expect(page.locator('#hp-journal-week')).toHaveText('Week 1');
+  await page.locator('[data-week-page="next"]').click();
   await expect(page.locator('#hp-journal-week')).toHaveText('Week 2');
-  await expect(page.locator('#hp-party-show-week use')).toHaveAttribute('href', /#calendar$/);
   await page.locator('#hp-journal-input').fill('A draft to keep');
   if (info.project.name === 'desktop') {
     const input = page.locator('#hp-journal-input');
@@ -232,8 +238,13 @@ test('party links replace the previous Inspector tile with the destination previ
     ['position', '0,0'],
   ]) {
     const previous = await showPreviousTile();
+    const canvas = page.locator('#hp-scene canvas');
+    const partyZoom = await canvas.getAttribute('data-zoom');
+    await page.locator('#hp-out').click();
+    await expect(canvas).not.toHaveAttribute('data-zoom', partyZoom);
     await page.locator(`#hp-party-locate-${control}`).click();
     await expectDestination(key, previous);
+    await expect(canvas).toHaveAttribute('data-zoom', partyZoom);
   }
   const previous = await showPreviousTile();
   const input = page.locator('#hp-journal-input');

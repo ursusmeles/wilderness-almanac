@@ -27,7 +27,7 @@ body:has(#account-dialog[open]) .save-progress {
   padding-block: var(--space-3xs);
 }
 
-#settings-import-group:not([hidden]) + #settings-message {
+#settings-message:not(:empty) {
   margin: 0;
   scroll-margin-block-end: var(--space-xs);
   text-align: start;

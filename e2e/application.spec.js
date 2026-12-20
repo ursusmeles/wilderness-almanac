@@ -137,7 +137,6 @@ test('campaign JSON export/import preserves edits and creates an independent sav
   const exported = JSON.parse(source).campaign;
   expect(exported.hexEdits.cells['0,0'].visited).toBe(true);
   expect(exported.hexEdits.cells['0,0'].dressing.props).toBeInstanceOf(Array);
-  await page.locator('#open-settings').click();
   const importButton = page.getByRole('button', { name: 'Import campaign', exact: true });
   const invalid = page.waitForEvent('filechooser');
   await importButton.click();
@@ -148,16 +147,15 @@ test('campaign JSON export/import preserves edits and creates an independent sav
     mimeType: 'application/json',
     buffer: Buffer.from('{'),
   });
-  await expect(page.locator('#settings-message')).toContainText('not valid JSON');
-  await expect(page.locator('#settings-save')).toBeDisabled();
+  await expect(page.locator('#campaign-message')).toContainText('not valid JSON');
+  await expect(page.locator('#settings-dialog')).toBeHidden();
   expect((await library(page)).campaigns).toHaveLength(1);
   const chooser = page.waitForEvent('filechooser');
   await importButton.click();
   await (
     await chooser
   ).setFiles({ name: 'campaign.json', mimeType: 'application/json', buffer: Buffer.from(source) });
-  await expect(page.locator('#settings-save')).toBeEnabled();
-  await page.locator('#settings-save').click();
+  await expect(page.locator('#campaign-message')).toContainText('Imported');
   await expect(page.locator('.campaign-card')).toHaveCount(2);
   const records = (await library(page)).campaigns;
   expect(records[1].id).not.toBe(records[0].id);

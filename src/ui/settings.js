@@ -1,6 +1,5 @@
 import { createPaletteLibrary } from '../application/palette-library.js';
 import { openDialog } from './dialog-focus.js';
-import { MAX_CAMPAIGN_BYTES } from '../application/campaign-records.js';
 
 export function createSettings({
   library: savedLibrary,
@@ -12,16 +11,11 @@ export function createSettings({
   const dialog = document.getElementById('settings-dialog');
   document.body.append(dialog);
   const el = (name) => dialog.querySelector(`#settings-${name}`);
-  const fileInput = document.getElementById('campaign-file');
-  const importButton = document.getElementById('import-campaign');
   const listeners = new AbortController();
   const listen = (target, type, callback) =>
     target.addEventListener(type, callback, { signal: listeners.signal });
-  let pendingImport = null,
-    library,
-    reading = false,
-    saving = false,
-    revision = 0;
+  let library,
+    saving = false;
   let mode = 'defaults',
     campaignId;
 
@@ -46,19 +40,15 @@ export function createSettings({
   const palettesChanged = () =>
     JSON.stringify(library.custom) !== JSON.stringify(savedLibrary.custom);
   function sync() {
-    const unchanged =
-      !pendingImport &&
-      !palettesChanged() &&
-      JSON.stringify(values()) === JSON.stringify(current());
-    const disabled = reading || saving || unchanged;
+    const unchanged = !palettesChanged() && JSON.stringify(values()) === JSON.stringify(current());
+    const disabled = saving || unchanged;
     if (el('save').disabled !== disabled) el('save').disabled = disabled;
-    if (unchanged && !reading && !saving) {
+    if (unchanged && !saving) {
       if (el('save-help').dataset.tooltip !== 'No changes made')
         el('save-help').dataset.tooltip = 'No changes made';
     } else delete el('save-help').dataset.tooltip;
     for (const control of dialog.querySelectorAll('button, select, input'))
       if (control !== el('save')) control.disabled = saving;
-    if (importButton.disabled !== (reading || saving)) importButton.disabled = reading || saving;
   }
   function palettes(selected = el('palette').value) {
     const entries = library.all();
@@ -94,9 +84,6 @@ export function createSettings({
   }
   function discard() {
     if (saving) return;
-    revision++;
-    pendingImport = null;
-    fileInput.value = '';
     dialog.close();
   }
   function open(campaign = false) {
@@ -104,8 +91,6 @@ export function createSettings({
     mode = campaign ? 'campaign' : 'defaults';
     dialog.dataset.scope = mode;
     campaignId = campaign ? readCampaign().id : undefined;
-    el('title').textContent = campaign ? 'Appearance' : 'Settings';
-    el('import-group').hidden = campaign;
     const labels = {
       time: campaign ? 'Time of day' : 'Default time of day',
       'time-increment': campaign ? 'Time increment' : 'Default campaign time increment',
@@ -118,17 +103,12 @@ export function createSettings({
       ? 'Palette'
       : 'Default palette';
     const saved = current();
-    revision++;
-    reading = false;
-    pendingImport = null;
-    fileInput.value = '';
     palettes(saved.defaultPalette);
     select('time', saved.defaultTimeOfDay);
     select('art-style', saved.defaultMapArtStyle);
     select('time-increment', saved.timeIncrement);
     el('motion').checked = saved.motion;
     select('theme', saved.theme);
-    el('filename').textContent = 'No file selected';
     el('message').textContent = '';
     sync();
     openDialog(dialog, el('theme').querySelector('input:checked'));
@@ -167,39 +147,6 @@ export function createSettings({
     if (backdropPress && isBackdrop(event)) discard();
     backdropPress = false;
   });
-  listen(importButton, 'click', () => fileInput.click());
-  listen(fileInput, 'change', async () => {
-    const file = fileInput.files[0];
-    if (!file || saving) return;
-    const request = ++revision;
-    pendingImport = null;
-    reading = true;
-    el('filename').textContent = file.name;
-    el('message').textContent = 'Reading and validating campaign…';
-    el('message').dataset.kind = 'status';
-    sync();
-    try {
-      if (file.size > MAX_CAMPAIGN_BYTES)
-        throw new Error('Choose a campaign JSON file smaller than 16 MB.');
-      const { importCampaign } = await import('../application/campaigns.js');
-      const campaign = importCampaign(await file.text());
-      if (request !== revision || listeners.signal.aborted) return;
-      campaign.id = crypto.randomUUID();
-      pendingImport = campaign;
-      el('message').textContent = `Ready to import “${campaign.name}”. Choose Save to import.`;
-    } catch (error) {
-      if (request !== revision || listeners.signal.aborted) return;
-      el('message').textContent = error.message;
-      el('message').dataset.kind = 'error';
-    } finally {
-      if (request === revision && !listeners.signal.aborted) {
-        reading = false;
-        fileInput.value = '';
-        sync();
-        el('message').scrollIntoView({ block: 'nearest', behavior: 'instant' });
-      }
-    }
-  });
   listen(el('form'), 'submit', async (event) => {
     event.preventDefault();
     if (el('save').disabled) return;
@@ -217,8 +164,7 @@ export function createSettings({
         );
       if (mode === 'campaign')
         await onCampaignSave(values(), campaignId, { palettesChanged: changed });
-      else await onSave(values(), pendingImport);
-      pendingImport = null;
+      else await onSave(values());
       dialog.close();
     } catch (error) {
       el('message').textContent = error.message;
@@ -235,7 +181,6 @@ export function createSettings({
     paletteDraft: () => library,
     openCampaign: () => open(true),
     dispose() {
-      revision++;
       listeners.abort();
       dialog.close();
     },

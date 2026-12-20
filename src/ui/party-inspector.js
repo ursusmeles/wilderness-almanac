@@ -14,8 +14,7 @@ export function createPartyInspector(
   {
     onChange,
     onNavigate,
-    onSelectVisited,
-    onShowWeek,
+    onToggleMarkers,
     nameHost,
     preview,
     colorFor,
@@ -77,8 +76,7 @@ export function createPartyInspector(
   listen(el('locate-position'), 'click', () => onNavigate(metadata.cell.key));
   listen(el('locate-settlement'), 'click', () => onNavigate(metadata.settlementKey));
   listen(el('locate-poi'), 'click', () => onNavigate(metadata.poi.key));
-  listen(el('locate-visited'), 'click', (event) => onSelectVisited(event.currentTarget));
-  listen(el('show-week'), 'click', () => onShowWeek(metadata.weeks));
+  listen(el('locate-visited'), 'click', onToggleMarkers);
   return {
     update(next) {
       state = next;
@@ -102,12 +100,10 @@ export function createPartyInspector(
       el('explored-percent').textContent = `(${metadata.exploredPercent}%)`;
       el('locate-settlement').disabled = metadata.settlementKey === null;
       el('locate-poi').disabled = metadata.poi === null;
-      el('locate-visited').disabled = metadata.visited === 0;
       el('locate-settlement').dataset.tooltip =
         metadata.settlementKey === null ? '' : 'Show nearest settlement';
       el('locate-poi').dataset.tooltip =
         metadata.poi === null ? '' : 'Show nearest point of interest';
-      el('locate-visited').dataset.tooltip = metadata.visited ? 'Select all visited hexes' : '';
       const color = next.campaign.partyToken.color ?? colorFor(next.campaign.colors);
       const nextColor = PARTY_COLORS[(PARTY_COLORS.indexOf(color) + 1) % PARTY_COLORS.length];
       el('color').dataset.tooltip = `Change colour to ${PARTY_COLOR_NAMES[nextColor]}`;
@@ -116,10 +112,7 @@ export function createPartyInspector(
       el('type').dataset.tooltip =
         `Change shape to ${nextStyle[0].toUpperCase() + nextStyle.slice(1)}`;
       el('weeks').textContent = String(metadata.weeks);
-      const { label, unit } = timeIncrementLabels(getTimeIncrement());
-      el('time-label').textContent = label;
-      el('show-week').setAttribute('aria-label', `Show current ${unit}`);
-      el('show-week').dataset.tooltip = `Show current ${unit}`;
+      el('time-label').textContent = timeIncrementLabels(getTimeIncrement()).label;
       el('preview').alt =
         `${next.campaign.partyToken.style[0].toUpperCase() + next.campaign.partyToken.style.slice(1)} party token`;
       refreshPreview();

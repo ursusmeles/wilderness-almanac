@@ -179,8 +179,10 @@ export function createExploration({
   }
   function toggleMarkers() {
     const enabled = markers.getAttribute('aria-pressed') !== 'true';
-    markers.setAttribute('aria-pressed', String(enabled));
-    markers.dataset.tooltip = (enabled ? 'Hide' : 'Show') + ' discoveries and notes';
+    for (const control of [markers, root.querySelector('#hp-party-locate-visited')]) {
+      control.setAttribute('aria-pressed', String(enabled));
+      control.dataset.tooltip = (enabled ? 'Hide' : 'Show') + ' discoveries and notes';
+    }
     overlay.setMarkers(enabled);
   }
   function cancelReveal(event) {
@@ -194,6 +196,7 @@ export function createExploration({
 
   return {
     render: overlay.render,
+    toggleMarkers,
     close: resultWindow.close,
     edit,
     present,

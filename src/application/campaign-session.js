@@ -28,7 +28,6 @@ import {
 } from './party-journal.js';
 import {
   initialPartyToken,
-  partyMetadata,
   PARTY_STYLES,
   PARTY_COLOR_NAMES,
   validatePartyToken,
@@ -516,15 +515,6 @@ export function createCampaignSession({ persist }) {
     },
     selectAll() {
       if (multiEdit) selectedKeys = new Set(state.world.cells.map((cell) => cell.key));
-    },
-    selectVisited() {
-      const keys = partyMetadata(state.world, state.campaign).visitedKeys;
-      if (!keys.length) return false;
-      partySelected = false;
-      multiEdit = true;
-      selectedKeys = new Set(keys);
-      selected = keys[0];
-      return true;
     },
     clearSelection() {
       selectedKeys = new Set();

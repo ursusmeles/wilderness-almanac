@@ -316,6 +316,7 @@
     }
   }
   [data-theme-toggle],
+  #open-settings,
   #menu-home {
     --icon-size: var(--icon-small);
   }
@@ -381,10 +382,8 @@
     overflow-y: auto;
     overscroll-behavior: contain;
   }
-  .settings-note {
-    margin: 0;
-    color: var(--c-text-muted);
-    font-size: var(--text-control);
+  #settings-message:empty {
+    display: none;
   }
   .settings-save-control {
     display: inline-flex;
@@ -408,11 +407,32 @@
     }
   }
   .settings-toggle {
+    position: relative;
     display: grid;
     grid-auto-flow: column;
     grid-auto-columns: minmax(0, 1fr);
     border: var(--b-thin) var(--c-border);
     border-radius: var(--r-medium);
+    /* The highlight occupies one grid cell regardless of the number of options. */
+    &::before {
+      content: '';
+      position: absolute;
+      grid-area: 1 / 1 / 2 / 2;
+      inset: 0;
+      pointer-events: none;
+      background: var(--c-accent);
+      border-radius: inherit;
+      translate: var(--selected-offset, 0%) 0;
+    }
+    &:has(label:nth-child(2) input:checked) {
+      --selected-offset: 100%;
+    }
+    &:has(label:nth-child(3) input:checked) {
+      --selected-offset: 200%;
+    }
+    &:has(label:nth-child(4) input:checked) {
+      --selected-offset: 300%;
+    }
     & label {
       position: relative;
       display: grid;
@@ -432,6 +452,9 @@
         border-inline-end: 0;
         border-start-end-radius: var(--r-medium);
         border-end-end-radius: var(--r-medium);
+      }
+      & span {
+        pointer-events: none;
       }
     }
     & input {
@@ -454,14 +477,6 @@
     }
     & button {
       flex-shrink: 0;
-    }
-  }
-  .settings-import {
-    --cluster-gap: var(--space-2xs);
-    & span {
-      min-width: 0;
-      overflow-wrap: anywhere;
-      font-size: var(--text-control);
     }
   }
   .campaign-list {
@@ -740,6 +755,17 @@
       }
     }
   }
+  .new-campaign-row {
+    position: relative;
+    --import-offset: calc(var(--control-size) + var(--space-2xs));
+    & #import-campaign {
+      position: absolute;
+      inset-inline-start: calc(1px + var(--space-xs) + var(--import-offset));
+      top: 50%;
+      translate: 0 -50%;
+      color: var(--c-accent);
+    }
+  }
   .new-campaign {
     --cluster-gap: var(--space-s);
     flex-wrap: nowrap;
@@ -762,6 +788,7 @@
       font-size: var(--text-control);
     }
     & .new-campaign-symbol {
+      margin-inline-end: var(--import-offset);
       width: var(--control-size);
       height: var(--control-size);
       padding: calc((var(--control-size) - var(--icon-size)) / 2 - 1px);
@@ -1566,8 +1593,10 @@
       appearance: none;
       display: grid;
       align-items: center;
-      width: 2.75rem;
-      height: 1.6rem;
+      --track-width: 2.75rem;
+      --track-height: 1.6rem;
+      width: var(--track-width);
+      height: var(--track-height);
       margin: 0;
       padding: 3px;
       border: var(--b-thin) var(--c-border-strong);
@@ -1588,7 +1617,7 @@
       }
       &:checked::before {
         background: var(--c-color-on-accent);
-        justify-self: end;
+        translate: calc(var(--track-width) - var(--track-height)) 0;
       }
     }
   }
@@ -1741,8 +1770,10 @@
   .hp-tool-panel {
     position: relative;
   }
-  .hp-inspector-panel {
+  :is(.hp-inspector-panel, .hp-party-panel) {
     container: inspector / inline-size;
+  }
+  .hp-inspector-panel {
     & .hp-panel-bar h2 {
       margin-right: auto;
       min-width: 0;
@@ -2034,6 +2065,7 @@
     font-family: var(--f-display);
   }
   .hp-journal-divider {
+    min-height: calc(var(--control-compact-size) + 2 * var(--space-2xs));
     padding-inline: var(--space-xs);
     display: flex;
     align-items: center;
@@ -2214,7 +2246,8 @@
       min-height: 26rem;
     }
   }
-  .hp-inspector-overview {
+  .hp-inspector-overview,
+  .hp-party-overview {
     position: relative;
     display: grid;
     grid-template-columns: clamp(6.5rem, 36%, 10rem) minmax(0, 1fr);
@@ -2249,52 +2282,36 @@
       }
     }
   }
-  .hp-party-overview {
-    /* Five stacked shortcuts share space with the Party Journal. */
-    --party-pin-size: 1.5rem;
-    @media (pointer: coarse) {
-      --party-pin-size: 1.875rem;
-    }
-    display: grid;
-    grid-template-columns: calc(2 * var(--control-compact-size) + 3 * var(--space-3xs)) minmax(
-        0,
-        1fr
-      );
-    align-items: center;
-    gap: var(--space-2xs);
-    padding: var(--space-3xs) var(--space-xs);
-    & .hp-seed-action {
-      --icon-button-size: var(--party-pin-size);
-    }
-    & dd {
-      min-width: 0;
-      overflow-wrap: anywhere;
-    }
-  }
-  #hp-party-name {
+  #hp-party-name,
+  .hp-inspector-panel .hp-panel-bar h2 {
     min-width: 0;
     font: var(--f-regular) var(--text-heading)/var(--lh-medium) var(--f-display);
+    letter-spacing: -0.02em;
   }
   .hp-party-overview .hp-hex-distances {
     container: party-facts / inline-size;
-    margin: 0;
-    gap: 0;
-    & > div {
-      display: grid;
-      grid-template-columns: fit-content(55%) minmax(0, 1fr);
-      gap: var(--space-3xs);
-      align-items: center;
+    /* Reserve the sixth row so switching panels keeps the first row in place. */
+    min-block-size: calc(6lh + 5 * var(--space-3xs));
+    align-content: start;
+  }
+  .hp-party-value {
+    display: block;
+    margin-inline-start: auto;
+    max-width: 100%;
+    height: auto;
+    min-height: 0;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    text-align: inherit;
+    overflow-wrap: anywhere;
+    &:disabled {
+      opacity: 1;
     }
-    & dt {
-      display: flex;
-      align-items: center;
-      gap: var(--space-3xs);
-    }
-    & > .hp-party-coverage {
-      grid-template-columns: minmax(0, 1fr) max-content;
-      & dd {
-        white-space: nowrap;
-      }
+    &:enabled:is(:hover, :focus-visible) {
+      color: var(--c-accent);
     }
     & .hp-coverage-percent {
       color: var(--c-text-muted);
@@ -2302,6 +2319,12 @@
         display: none;
       }
     }
+    &:is(:hover, :focus-visible) .hp-coverage-percent {
+      color: inherit;
+    }
+  }
+  .hp-party-coverage dd {
+    white-space: nowrap;
   }
   .hp-party-portrait {
     grid-row: 1;
@@ -2329,9 +2352,6 @@
       padding: 0;
       --icon-size: var(--icon-small);
     }
-  }
-  .hp-inspector-overview .hp-hex-distances {
-    margin: 0;
   }
   :is(.hp-hex-preview-frame, .exploration-tile):has(> img[hidden]) {
     background: var(--blank-tile) center / contain no-repeat;
@@ -2472,19 +2492,20 @@
   }
   .hp-hex-distances {
     display: grid;
+    font-size: var(--text-control);
+    line-height: var(--lh-medium);
     gap: var(--space-3xs);
-    margin: var(--space-2xs) 0 0;
+    margin: 0;
     & div {
       display: flex;
       justify-content: space-between;
       gap: var(--space-2xs);
     }
     & dt {
-      font-size: var(--text-control);
-      line-height: var(--lh-medium);
       color: var(--c-text-muted);
     }
     & dd {
+      min-width: 0;
       font: var(--control-font);
       text-align: right;
     }
@@ -2778,7 +2799,6 @@
   }
   .settings-toggle label {
     &:has(input:checked) {
-      background: var(--c-accent);
       color: var(--c-color-on-accent);
     }
     &:has(input:focus-visible) {
@@ -2849,7 +2869,6 @@
   #palette-manager-message[data-kind='error'] {
     color: var(--c-error);
   }
-  :root[data-map-input='keyboard'] .hp-scene canvas:focus,
   .cc-scene canvas:focus-visible {
     outline: var(--focus-width) solid var(--c-color-focus, var(--c-accent));
     outline-offset: calc(-2 * var(--focus-width));

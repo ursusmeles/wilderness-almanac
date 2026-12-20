@@ -72,18 +72,11 @@ export function createWorkspaceControls(
   listen(view, 'pageshow', syncViewportHeight);
   if (viewport) listen(viewport, 'resize', syncViewportHeight);
   listen(document, 'pointerdown', () => {
-    if (document.documentElement.dataset.mapInput !== 'pointer')
-      document.documentElement.dataset.mapInput = 'pointer';
     keyboardNavigation = false;
     if (!root.hidden) getRenderer()?.setPartyKeys(false);
   });
   listen(document, 'keydown', (event) => {
     const renderer = getRenderer();
-    if (
-      !['+', '=', '-', 'Shift', 'Control', 'Alt', 'Meta'].includes(event.key) &&
-      document.documentElement.dataset.mapInput !== 'keyboard'
-    )
-      document.documentElement.dataset.mapInput = 'keyboard';
     if (event.key === 'Tab' && !root.hidden && !document.querySelector('dialog[open]')) {
       keyboardNavigation = true;
       syncPartyKeys();

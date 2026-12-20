@@ -163,8 +163,10 @@ Until then the count is pending and the list reserves space. A direct campaign
 route keeps the library out of layout, including its footer images.
 
 Keep the startup graph small. The library uses `application/campaign-records.js`
-for validation, creation and export. Importing a file loads `application/campaigns.js`
-to replay edits and validate dressing. The generator number lives in
+for validation, creation and export. The library import action loads
+`application/campaigns.js` to replay edits and validate dressing. Valid files
+are saved as separate campaigns with new IDs, independently of Appearance.
+The generator number lives in
 `generation/generator-version.js`. Library validation uses the IDs in
 `data/exploration-ids.json` without loading encounter generators. Regenerate
 them with `node tools/generate-exploration-ids.mjs` after changing animal or

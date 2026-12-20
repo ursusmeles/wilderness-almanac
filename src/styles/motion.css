@@ -9,6 +9,17 @@
   }
 
   @media (prefers-reduced-motion: no-preference) {
+    .settings-toggle::before,
+    .settings-motion input::before {
+      transition:
+        translate var(--d-surface) var(--ease-out-3),
+        background-color var(--d-fast) var(--ease-out-3);
+    }
+    .settings-motion input {
+      transition:
+        background-color var(--d-fast) var(--ease-out-3),
+        border-color var(--d-fast) var(--ease-out-3);
+    }
     a:not(.icon-button) {
       transition: var(--t-color);
     }
@@ -51,6 +62,7 @@
         [aria-disabled='true'],
         .campaign-icon-toggle,
         .hp-party-reveal,
+        .hp-party-value,
         :where(#hp-hex-reveal),
         .hp-journal-mention,
         .button

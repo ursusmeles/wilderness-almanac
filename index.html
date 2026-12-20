@@ -159,33 +159,47 @@
                   type="button"
                   id="open-settings"
                   class="icon-button menu-icon-button"
-                  aria-label="Settings"
-                  data-tooltip="Settings"
+                  aria-label="Appearance"
+                  data-tooltip="Appearance"
                   aria-haspopup="dialog"
                   aria-controls="settings-dialog"
                 >
                   <svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true">
-                    <use href="/icons/pixelarticons.svg#settings-cog"></use>
+                    <use href="/icons/pixelarticons.svg#colors-swatch"></use>
                   </svg>
                 </button>
               </div>
             </header>
             <ul id="campaign-list" class="campaign-list stack" aria-label="Saved campaigns"></ul>
-            <button
-              type="button"
-              id="new-campaign"
-              class="new-campaign cluster"
-              aria-haspopup="dialog"
-              aria-controls="create-campaign-dialog"
-            >
-              <svg class="ui-icon new-campaign-symbol" viewBox="0 0 24 24" aria-hidden="true">
-                <use href="/icons/pixelarticons.svg#plus"></use>
-              </svg>
-              <span><strong>New campaign</strong><span>An unexplored world</span></span>
-              <svg class="ui-icon new-campaign-arrow" viewBox="0 0 24 24" aria-hidden="true">
-                <use href="/icons/pixelarticons.svg#arrow-right"></use>
-              </svg>
-            </button>
+            <div class="new-campaign-row">
+              <button
+                type="button"
+                id="new-campaign"
+                class="new-campaign cluster"
+                aria-haspopup="dialog"
+                aria-controls="create-campaign-dialog"
+              >
+                <svg class="ui-icon new-campaign-symbol" viewBox="0 0 24 24" aria-hidden="true">
+                  <use href="/icons/pixelarticons.svg#plus"></use>
+                </svg>
+                <span><strong>New campaign</strong><span>An unexplored world</span></span>
+                <svg class="ui-icon new-campaign-arrow" viewBox="0 0 24 24" aria-hidden="true">
+                  <use href="/icons/pixelarticons.svg#arrow-right"></use>
+                </svg>
+              </button>
+              <button
+                type="button"
+                id="import-campaign"
+                class="icon-button menu-icon-button"
+                aria-label="Import campaign"
+                data-tooltip="Import campaign"
+              >
+                <svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true">
+                  <use href="/icons/pixelarticons.svg#download"></use>
+                </svg>
+              </button>
+              <input type="file" id="campaign-file" accept=".json,application/json" hidden />
+            </div>
             <p class="campaign-storage-note">
               Campaigns stay on this device. Export a campaign to take it with you.
             </p>
@@ -292,12 +306,12 @@
         <dialog id="settings-dialog" aria-labelledby="settings-title">
           <form id="settings-form" method="dialog">
             <header class="palette-manager-header">
-              <h2 id="settings-title">Settings</h2>
+              <h2 id="settings-title">Appearance</h2>
               <button
                 type="button"
                 id="settings-close"
                 class="icon-button menu-icon-button"
-                aria-label="Close Settings"
+                aria-label="Close Appearance"
               >
                 <svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true">
                   <use href="/icons/pixelarticons.svg#close"></use>
@@ -403,32 +417,12 @@
                 <span>Animation</span>
                 <input type="checkbox" role="switch" id="settings-motion" checked />
               </label>
-              <div class="settings-group stack">
-                <div class="settings-group stack" id="settings-import-group">
-                  <p class="settings-note" id="settings-import-note">
-                    Choose an exported campaign JSON file. Save imports it as a separate campaign.
-                  </p>
-                  <div class="settings-import cluster">
-                    <button
-                      type="button"
-                      id="import-campaign"
-                      aria-describedby="settings-import-note settings-filename settings-message"
-                    >
-                      <svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true">
-                        <use href="/icons/pixelarticons.svg#upload"></use></svg
-                      >Import campaign
-                    </button>
-                    <span id="settings-filename">No file selected</span>
-                    <input type="file" id="campaign-file" accept=".json,application/json" hidden />
-                  </div>
-                </div>
-                <output
-                  id="settings-message"
-                  class="campaign-message"
-                  role="status"
-                  aria-live="polite"
-                ></output>
-              </div>
+              <output
+                id="settings-message"
+                class="campaign-message"
+                role="status"
+                aria-live="polite"
+              ></output>
             </div>
             <footer class="dialog-actions cluster">
               <button type="button" id="settings-cancel">Cancel</button>
@@ -920,7 +914,7 @@
               aria-label="Download campaign JSON"
             >
               <svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true">
-                <use href="/icons/pixelarticons.svg#download"></use>
+                <use href="/icons/pixelarticons.svg#upload"></use>
               </svg>
             </button>
             <button
@@ -1508,96 +1502,56 @@
           </div>
         </div>
         <div class="hp-inspector-heading">
-          <dl class="hp-hex-distances">
+          <dl class="hp-hex-distances" aria-label="Party details">
             <div>
-              <dt>
+              <dt>Location</dt>
+              <dd>
                 <button
                   type="button"
+                  class="hp-party-value"
                   id="hp-party-locate-position"
-                  class="icon-button hp-seed-action"
-                  aria-label="Locate party hex"
                   data-tooltip="Show party location"
                 >
-                  <svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true">
-                    <use href="/icons/pixelarticons.svg#compass"></use>
-                  </svg>
+                  <span id="hp-party-address"></span>
                 </button>
-                <span>Location</span>
-              </dt>
-              <dd id="hp-party-address"></dd>
-            </div>
-            <div>
-              <dt>
-                <button
-                  type="button"
-                  id="hp-party-locate-settlement"
-                  class="icon-button hp-seed-action"
-                  aria-label="Locate nearest settlement"
-                  data-tooltip="Show nearest settlement"
-                >
-                  <svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true">
-                    <use href="/icons/pixelarticons.svg#map-pin"></use>
-                  </svg>
-                </button>
-                <span>Nearest settlement</span>
-              </dt>
-              <dd id="hp-party-settlement"></dd>
-            </div>
-            <div>
-              <dt>
-                <button
-                  type="button"
-                  id="hp-party-locate-poi"
-                  class="icon-button hp-seed-action"
-                  aria-label="Locate nearest point of interest"
-                  data-tooltip="Show nearest point of interest"
-                >
-                  <svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true">
-                    <use href="/icons/pixelarticons.svg#map-pin"></use>
-                  </svg>
-                </button>
-                <span>Nearest POI</span>
-              </dt>
-              <dd id="hp-party-poi"></dd>
-            </div>
-            <div class="hp-party-coverage">
-              <dt>
-                <button
-                  type="button"
-                  id="hp-party-locate-visited"
-                  class="icon-button hp-seed-action"
-                  aria-label="Select visited hexes"
-                  data-tooltip="Select all visited hexes"
-                >
-                  <svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true">
-                    <use href="/icons/pixelarticons.svg#grid-2x2-2"></use>
-                  </svg>
-                </button>
-                <span>Hexes visited / explored</span>
-              </dt>
-              <dd>
-                <span id="hp-party-visited"></span>
-                <span class="hp-coverage-percent" id="hp-party-visited-percent"></span>
-                /
-                <span id="hp-party-explored"></span>
-                <span class="hp-coverage-percent" id="hp-party-explored-percent"></span>
               </dd>
             </div>
             <div>
-              <dt>
+              <dt>Nearest settlement</dt>
+              <dd>
+                <button type="button" class="hp-party-value" id="hp-party-locate-settlement">
+                  <span id="hp-party-settlement"></span>
+                </button>
+              </dd>
+            </div>
+            <div>
+              <dt>Nearest POI</dt>
+              <dd>
+                <button type="button" class="hp-party-value" id="hp-party-locate-poi">
+                  <span id="hp-party-poi"></span>
+                </button>
+              </dd>
+            </div>
+            <div class="hp-party-coverage">
+              <dt>Hexes visited / explored</dt>
+              <dd>
                 <button
                   type="button"
-                  id="hp-party-show-week"
-                  class="icon-button hp-seed-action"
-                  aria-label="Show current week"
-                  data-tooltip="Show current week"
+                  class="hp-party-value"
+                  id="hp-party-locate-visited"
+                  aria-pressed="false"
+                  data-tooltip="Show discoveries and notes"
                 >
-                  <svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true">
-                    <use href="/icons/pixelarticons.svg#calendar"></use>
-                  </svg>
+                  <span id="hp-party-visited"></span>
+                  <span class="hp-coverage-percent" id="hp-party-visited-percent"></span>
+                  /
+                  <span id="hp-party-explored"></span>
+                  <span class="hp-coverage-percent" id="hp-party-explored-percent"></span>
                 </button>
-                <span id="hp-party-time-label">Week</span>
-              </dt>
+              </dd>
+            </div>
+            <div>
+              <dt id="hp-party-time-label">Week</dt>
               <dd id="hp-party-weeks"></dd>
             </div>
           </dl>

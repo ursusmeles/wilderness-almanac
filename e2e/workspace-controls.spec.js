@@ -104,6 +104,10 @@ test('Find party retains the dirty-draft guard and viewport controls restore foc
   await dialog.getByRole('button', { name: 'Discard changes', exact: true }).click();
   await expectSelection(page, '__party__');
   await expect(canvas).toBeFocused();
+  for (const key of ['+', '-', 'ArrowLeft']) {
+    await page.keyboard.press(key);
+    await expect(canvas).toHaveCSS('outline-style', 'none');
+  }
 
   const time = page.locator('#hp-time-of-day');
   await expect(page.locator('.hp-palette #hp-time-of-day')).toBeVisible();

@@ -70,14 +70,6 @@
     padding-bottom: var(--space-xs);
   }
 
-  .hp-inspector-empty {
-    display: grid;
-    place-items: center;
-    min-height: 100%;
-    text-align: center;
-    padding: var(--space-m);
-  }
-
   .hp-hex-hint,
   .hp-hex-period {
     margin: 0;

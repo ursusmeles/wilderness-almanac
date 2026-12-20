@@ -24,8 +24,8 @@ import { prepareCampaignEntry } from './ui/prepare-campaign-entry.js';
 import { describeHex, shortCoordinates } from './ui/map-link.js';
 import { campaignIconCandidates } from './application/campaign-records.js';
 
-function hexCount(count, qualifier = '') {
-  return `${count} ${qualifier}${count === 1 ? 'hex' : 'hexes'}`;
+function hexCount(count) {
+  return `${count} ${count === 1 ? 'hex' : 'hexes'}`;
 }
 
 // One workspace per page. Campaign state and all map tools stay behind entry.
@@ -485,8 +485,8 @@ export function createCampaignWorkspace({
       panels.inspector.scrollTop = 0;
     workspaceControls.syncPartyKeys();
     singleInspectorHost.hidden = !activeHex;
-    journalHost.hidden = explorationHeading.hidden = !activeHex;
-    emptyInspector.hidden = !empty;
+    explorationHeading.hidden = !activeHex;
+    journalHost.hidden = state.partySelected || state.multiEdit;
     if (empty) panels.setHexName('');
     batchInspectorHost.hidden = state.partySelected || !state.multiEdit;
     partyInspectorHost.hidden = !state.partySelected;
@@ -583,9 +583,6 @@ export function createCampaignWorkspace({
   const journalHost = document.createElement('section');
   journalHost.id = 'hp-tracker-body';
   journalHost.setAttribute('aria-label', 'Exploration');
-  const emptyInspector = document.createElement('p');
-  emptyInspector.className = 'hp-hex-hint hp-inspector-empty';
-  emptyInspector.textContent = 'Select a hex to inspect it.';
   const batchInspectorHost = document.createElement('div');
   const partyInspectorHost = document.createElement('div');
   const partyJournalHost = document.createElement('div');
@@ -711,43 +708,19 @@ export function createCampaignWorkspace({
   });
   partyInspectorHost.hidden = true;
   batchInspectorHost.hidden = true;
-  panels.inspector.append(
-    singleInspectorHost,
-    explorationHeading,
-    journalHost,
-    batchInspectorHost,
-    emptyInspector,
-  );
+  panels.inspector.append(singleInspectorHost, explorationHeading, journalHost, batchInspectorHost);
   partyInspector = createPartyInspector(partyInspectorHost, {
     getTimeIncrement: () => campaignTimeIncrement,
     nameHost: panels.partyHeader,
-    onShowWeek: (week) => partyJournal.showWeek(week),
+    onToggleMarkers: exploration.toggleMarkers,
     onChange: (patch) => handleAction(session.partyDetails(patch)),
     onNavigate(key) {
       if (mapAction.isBusy()) return;
-      renderer.select(key);
+      mapSelection.selectHex(key, { navigate: true });
       const state = session.snapshot();
-      if (!state.partySelected && !state.multiEdit && state.selected === key) {
-        renderer.focus(key);
+      if (!state.partySelected && !state.multiEdit && state.selected === key)
         mapConsole.notify(`Showing ${hexAddress(cellsByKey.get(key))}`);
-      }
     },
-    onSelectVisited: (button) =>
-      mapAction.run(
-        button,
-        () => {
-          if (!session.selectVisited()) return;
-          inspector.reset();
-          batchInspector.reset();
-          renderer.select(session.snapshot().selected, { notify: false });
-          syncSelection();
-          updateInspector();
-          mapConsole.notify(
-            `${hexCount(session.snapshot().selectedKeys.length, 'visited ')} selected`,
-          );
-        },
-        'Selecting…',
-      ),
     preview: (party, colors, color) => {
       const artStyle = session.snapshot()?.campaign.artStyle;
       const identity = [party.style, colors.join(','), color, artStyle];

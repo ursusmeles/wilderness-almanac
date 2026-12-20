@@ -170,6 +170,10 @@ The party overview pairs visited and explored counts, with percentages of
 land coverage when space permits. Explored hexes are visited land or river
 hexes with a recorded search period. A note or manual discovery alone does
 not count as a search.
+The visited and explored counts toggle the same markers as the map compass.
+The period number is read-only. Location, settlement and POI values select
+their destination with the same camera movement as Go to. Keyboard navigation
+keeps focus on the map without outlining the canvas.
 Clicking empty space clears a single hex selection. Edit mode starts with the
 current hex. Selection changes, closing and navigation guard pending edits.
 Apply and Shuffle appearance each commit one undoable action across the selected
@@ -304,7 +308,8 @@ the current viewport each slice without culling offscreen dependencies. Optional
 party, hex and gallery previews wait for the visible map to settle and run
 one at a time. Hex Explorer and the discovery window reuse matching previews
 immediately, otherwise showing a bare tile in the map palette at the visible
-elevation until the detailed image loads. Visible previews take priority.
+elevation until the detailed image loads. Fog also applies to the temporary
+tile, including unknown shells and grayscale land. Visible previews take priority.
 Gestures and exploration reveals delay new work. Alternate covers wait for a
 quiet interval. Back cancels
 pending previews and chunk builds and suspends map rendering until re-entry.

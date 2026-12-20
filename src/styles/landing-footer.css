@@ -46,10 +46,6 @@
     font-size: var(--step-m1);
     line-height: var(--lh-large);
     color: var(--c-text-muted);
-
-    & a {
-      text-decoration-line: underline;
-    }
   }
 
   & .container {

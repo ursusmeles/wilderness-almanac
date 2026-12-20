@@ -41,6 +41,10 @@ a visited hex. Search by name, coordinates (such as `1,0` or `2/1,0` for
 Region 2), discovery or hex note. Choose a result to centre and zoom the map
 just like **Find party**.
 
+In the Party panel, select the location, nearest settlement or nearest POI
+value to centre and zoom the map there. Select the visited and explored
+counts to show or hide discoveries and notes.
+
 Use the Party Journal for notes, dice rolls and prompts. On mobile, tap
 **•••** beside a note to copy, edit or delete it.
 
@@ -151,7 +155,8 @@ No, and… / No / No, but… / Yes, but… / Yes / Yes, and….
 
 Campaigns save automatically in this browser and work offline after loading.
 Export campaign JSON regularly: clearing browser storage can erase local work.
-Import that file to continue on another device. Share-map links contain the
+To import a copy, use the down arrow beside the plus in the **New campaign**
+row and choose the exported file. Share-map links contain the
 generated world, without your edits, journal or visited hexes. Separate campaigns
 on the same map roll their own discoveries.
 

@@ -9,6 +9,7 @@ import { timeIncrementLabels } from '../application/campaign-time.js';
 import { copyText, mapLink } from './map-link.js';
 import {
   createCampaign,
+  MAX_CAMPAIGN_BYTES,
   exportCampaign,
   campaignFilename,
   findCampaignReplay,
@@ -520,6 +521,40 @@ export function createCampaignMenu({
       .querySelectorAll('[data-action="delete"]')
       .item(Math.min(index, campaigns.length - 1))
       ?.focus({ preventScroll: true });
+  });
+  const importButton = document.getElementById('import-campaign');
+  const fileInput = document.getElementById('campaign-file');
+  listen(importButton, 'click', () => fileInput.click());
+  listen(fileInput, 'change', async () => {
+    const file = fileInput.files[0];
+    fileInput.value = '';
+    if (!file || opening || library.inert || menu.hidden) return;
+    library.inert = true;
+    importButton.setAttribute('aria-busy', 'true');
+    setMessage('Reading and validating campaign…');
+    try {
+      if (file.size > MAX_CAMPAIGN_BYTES)
+        throw new Error('Choose a campaign JSON file smaller than 16 MB.');
+      const { importCampaign } = await import('../application/campaigns.js');
+      const campaign = importCampaign(await file.text());
+      if (listeners.signal.aborted) return;
+      campaign.id = crypto.randomUUID();
+      const saved = await add(campaign);
+      if (listeners.signal.aborted) return;
+      render();
+      if (saved) setMessage(`Imported “${campaign.name}”.`);
+      else
+        setMessage('Campaign imported but not saved. Keep this page open and retry saving.', true);
+    } catch (error) {
+      if (!listeners.signal.aborted) setMessage(error.message, true);
+    } finally {
+      library.inert = false;
+      importButton.removeAttribute('aria-busy');
+      if (!listeners.signal.aborted && !menu.hidden) {
+        importButton.focus({ preventScroll: true });
+        status.scrollIntoView({ block: 'nearest', behavior: 'instant' });
+      }
+    }
   });
   listen(newButton, 'click', () => (onNewCampaign ? onNewCampaign() : enter()));
 

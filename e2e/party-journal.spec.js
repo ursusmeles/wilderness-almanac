@@ -388,11 +388,6 @@ test('journal selection, week pages, commands, mentions and entry actions work o
     await page.locator('#settings-cancel').click();
     await expect.poll(aligned).toBeLessThan(2);
   }
-  await page.keyboard.press('+');
-  await expect(page.locator('html')).toHaveAttribute('data-map-input', 'pointer');
-  await page.keyboard.press('-');
-  await expect(page.locator('html')).toHaveAttribute('data-map-input', 'pointer');
-
   await input.fill('/');
   const suggested = await page.locator('#hp-journal-suggestions [role="option"]').allTextContents();
   expect(suggested.map((text) => text.split(' · ')[0])).toEqual(commands);
@@ -608,7 +603,12 @@ test('the map action follows hex and party selection and clears on empty clicks'
   if (isMobile) await canvas.tap({ position });
   else await canvas.click({ position });
   await clear();
-  await page.screenshot({ path: info.outputPath('no-active-hex.png') });
+  if (isMobile) await page.locator('#hp-inspector-title').tap();
+  const empty = page.locator('#hp-tracker-body .hp-hex-empty');
+  await expect(empty.locator('h3')).toHaveText('No hex selected');
+  await expect(empty.locator('p')).toHaveText('Select a hex to inspect it.');
+  await page.screenshot({ path: info.outputPath('no-active-hex.png'), scale: 'css' });
+  if (isMobile) await page.locator('#hp-inspector-title').tap();
   await goToHex(page, '0,0');
   await action.click();
   await page.locator('#exploration-continue').click();

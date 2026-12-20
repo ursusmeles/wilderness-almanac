@@ -48,8 +48,11 @@ export function createHexJournal(
   const title = node('h3');
   const message = node('p');
   intro.append(title, message);
-  const unselected = node('div', 'hp-hex-intro hp-journal-landscape hp-hex-empty');
-  unselected.append(node('p', '', 'Select a hex to see its discoveries and notes.'));
+  const unselected = node('div', 'hp-hex-intro hp-hex-empty');
+  unselected.append(
+    node('h3', '', 'No hex selected'),
+    node('p', '', 'Select a hex to inspect it.'),
+  );
   const locked = node('div', 'hp-hex-intro hp-hex-empty');
   locked.append(
     icon('lock'),

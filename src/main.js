@@ -320,7 +320,7 @@ const settings = createSettings({
 
   readCampaign: () => workspace.readCampaign(),
   onCampaignSave: (values, id, options) => workspace.onCampaignSave(values, id, options),
-  async onSave(values, imported) {
+  async onSave(values) {
     paletteLibrary.setDefault(values.defaultPalette);
     defaultTimeOfDay = values.defaultTimeOfDay;
     defaultMapArtStyle = values.defaultMapArtStyle;
@@ -329,9 +329,7 @@ const settings = createSettings({
     uiTheme.choose(values.theme);
     const uiSaved = persistPreferences();
     const revision = ++preferencesRevision;
-    const saved = imported
-      ? await campaignMenu.add(imported, paletteLibrary.preferences())
-      : await campaignMenu.save(paletteLibrary.preferences());
+    const saved = await campaignMenu.save(paletteLibrary.preferences());
     if (revision === preferencesRevision) {
       preferencesFailed = !saved || !uiSaved;
       saveStatus.update('preferences', saved && uiSaved);
@@ -342,9 +340,7 @@ const settings = createSettings({
     message.textContent =
       !saved || !uiSaved
         ? 'Some settings could not be saved in this browser. Keep this page open and retry saving.'
-        : imported
-          ? `Settings saved. Imported “${imported.name}”.`
-          : 'Settings saved.';
+        : 'Appearance saved.';
   },
 });
 const accountButton = document.getElementById('open-account');
