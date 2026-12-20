@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { goToHex } from './map-navigation.js';
+import { goToHex, setVisited } from './map-navigation.js';
 test('Hex Explorer merges metadata and exploration, and edits one or more hexes', async ({
   page,
   isMobile,
@@ -9,14 +9,26 @@ test('Hex Explorer merges metadata and exploration, and edits one or more hexes'
   await page.goto('/?seed=heliotest&generator=10');
   const root = page.locator('#campaign-workspace');
   await expect(page.locator('#hp-scene canvas')).toHaveAttribute('data-render-state', 'ready');
+  await expect(page.locator('#hp-message')).toBeEmpty();
+  await expect(page.locator('.hp-panel-bar #hp-hex-edit')).toHaveText('Edit mode');
   if (isMobile) await page.locator('#hp-inspector-title').tap();
   await expect(page.locator('#hp-inspector-title')).toHaveText(/Town/i);
+  await expect(page.locator('#hp-hex-address')).toHaveText('#1 · 0, 0');
+  await expect(page.locator('#hp-hex-status')).toHaveText('Visited');
   await expect(page.locator('#hp-hex-elevation')).toHaveText(/\d/);
   await expect(page.locator('#hp-inspector-body .hp-journal-divider')).toHaveText('Exploration');
   await expect(page.locator('#hp-tracker-body')).toBeVisible();
   await expect(page.locator('#hp-hex-preview')).toBeVisible();
   await page.screenshot({ path: info.outputPath('explorer.png'), scale: 'css' });
-  await page.locator('#hp-hex-reveal').click();
+  if (isMobile) await page.locator('#hp-hex-reveal').tap();
+  else {
+    await page.emulateMedia({ reducedMotion: 'no-preference' });
+    await page.locator('#hp-hex-reveal').hover();
+    await expect(page.locator('#hp-hex-reveal')).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
+    await expect(page.locator('#hp-hex-reveal')).toHaveCSS('padding-top', '0px');
+    await page.screenshot({ path: info.outputPath('hover.png'), scale: 'css' });
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+  }
   await expect(page.locator('#hp-hex-icon')).toBeVisible();
   await page.locator('#hp-hex-edit').click();
   await expect(page.locator('#hp-inspector-title')).toHaveText('Edit mode');
@@ -55,4 +67,28 @@ test('Party Journal shows and hides discoveries in place without replacing map V
   await expect(list).toBeHidden();
   await page.locator('#hp-explore-map').click();
   await expect(page.locator('#exploration-window')).toBeVisible();
+});
+
+test('hex status tracks exploration, visits and fog without exposing hidden terrain', async ({
+  page,
+  isMobile,
+}) => {
+  await page.goto('/?seed=heliotest&generator=10');
+  await expect(page.locator('#hp-scene canvas')).toHaveAttribute('data-render-state', 'ready');
+  await page.locator('#hp-explore-map').click();
+  await page.locator('#exploration-continue').click();
+  if (isMobile) await page.locator('#hp-inspector-title').tap();
+  const status = page.locator('#hp-hex-status');
+  await expect(status).toHaveText('Explored');
+  await setVisited(page, false);
+  await expect(status).toHaveText('Unvisited');
+  await page.locator('#hp-fog').click();
+  await expect(status).toHaveText('Undiscovered');
+  await expect(page.locator('#hp-hex-address')).toBeVisible();
+  await expect(page.locator('#hp-hex-elevation')).toBeHidden();
+  await expect(page.locator('#hp-hex-distance-water')).toBeHidden();
+  await setVisited(page, true);
+  await expect(status).toHaveText('Explored');
+  await expect(page.locator('#hp-hex-elevation')).toBeVisible();
+  await expect(page.locator('#hp-announcement')).toContainText('1 hex updated');
 });

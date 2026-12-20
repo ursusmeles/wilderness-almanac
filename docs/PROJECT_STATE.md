@@ -156,8 +156,11 @@ Single-hex road controls in Edit mode edit reciprocal connections and reject imp
 ## Interaction and rendering contracts
 
 Hex and party selections are exclusive. Hex Explorer shows the selected hex
-name in its bar, then the image, coordinates, Visited and Edit, elevation and
-distances. The image reveals the campaign icon action on hover, focus or tap.
+name and Edit mode action in its bar. Region (including coordinates) and
+Status precede elevation and distances. Undiscovered hexes hide those last
+fields. Visible hexes are Unvisited, Visited or, for a visited hex with a
+recorded search period, Explored. Edit mode handles manual visit changes.
+The image reveals the campaign icon action on hover, focus or tap.
 The Exploration divider introduces the hex Journal in the same scrolling panel.
 Selecting the party opens the Party panel and shows the map action for the
 party's current hex when eligible. Each Party Journal exploration starts with
@@ -182,8 +185,12 @@ or using reduced motion skips the landing and camera travel. The existing
 On mobile, entry uses the closer Find party zoom. Hex Explorer starts collapsed.
 The map fills the space above its header. Short landscape screens keep the
 header below the first viewport. Tapping the header brings the opened tool
-into view. Collapsing it returns to the map. Mobile Edit mode shows the
-selection count, Edit and Done.
+into view. Collapsing it returns to the map. A mobile long press starts Edit
+mode with only the held hex selected. Further taps toggle individual hexes.
+The map shows the selection count, Edit and Done.
+On mobile the Appearance action sits directly above Expand in both map views.
+Desktop retains the appearance bar. The map console shows hover coordinates
+and transient feedback, with no idle map count.
 Search under the compass opens Party and up to six visited hexes. Recorded
 moves supply visit order. Search uses displayed coordinates, the visible
 layout, public discovery descriptions and visible notes. The mobile dialog

@@ -20,9 +20,9 @@ The additional inland view reveals only water. It does not uncover the skipped l
 
 ## Presentation and editing
 
-- **Undiscovered:** a complete blank elevation-1 hex in the palette's UI-background family, retaining borders and shadows. Its Inspector and dropdown expose only “Undiscovered hex” and coordinates, plus the action to mark it visited. Proximity rows and terrain/feature fields are hidden.
+- **Undiscovered:** a complete blank elevation-1 hex in the palette's UI-background family, retaining borders and shadows. Hex Explorer shows “Undiscovered hex”, Region with coordinates and Status. Elevation, proximity rows and terrain/feature fields are hidden. Edit mode can mark the hex visited.
 - **Unvisited:** visible lakes and oceans retain their full palette colours without granting sight or counting as visits. Land and river hexes show real terrain, elevation, natural props and settlements in grayscale. Only watchtowers/lighthouses, abbeys, ruins, strongholds and crossings are visible. Other POI models, foundations and labels are omitted.
-- **Visited:** ordinary full-colour geometry and information.
+- **Visited:** ordinary full-colour geometry and information. Hex Explorer shows **Explored** for a visited hex with a recorded search period. This does not change sight.
 
 With fog on, **Show discoveries and notes** also outlines visited areas in gold. Adjacent visited hexes share a single perimeter, including across elevation changes. The party's current visited hex is brightest. Earlier stops fade with the number of moves since the last visit recorded in the Party Journal. Visited hexes without a recorded move keep a faint outline. This works before the first discovery and does not change sight or saved data.
 
@@ -30,7 +30,7 @@ While fog is on, Hex and Party Inspector proximity calculations consider only di
 
 Fog mode supports single/batch visited marking, selection and party movement. Terrain/feature editing, Join, Reset, dressing actions and setting world icons require fog off. Undo of visits and party moves remains available; structural Undo requires fog off. Toggling fog does not enter Undo history and uses the existing dirty-form guard. Fog toggles use the status light without changing the button label, showing loading feedback or dimming unrelated controls.
 
-Drag-and-drop party placement works on desktop and mobile in either fog mode. Mobile taps select a hex. A separate token button opens a confirmation even when fog hides the exploration action. Cancel leaves the destination selected. Confirmation names come from the filtered dropdown, so unknown destinations remain unnamed. Unknown shells also supply the heights used for selection, focus, picking and the landing preview.
+Drag-and-drop party placement works on desktop and mobile in either fog mode. Mobile taps select a hex. A separate token button opens a confirmation even when fog hides the exploration action. Cancel leaves the destination selected. Confirmation names come from the visible map layout, so unknown destinations remain unnamed. Unknown shells also supply the heights used for selection, focus, picking and the landing preview.
 
 ## Implementation boundaries
 

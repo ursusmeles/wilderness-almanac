@@ -92,7 +92,7 @@ export function createMapSelection(
         .scrollIntoView({ block: 'start', behavior: 'instant' });
     getRenderer().focus(key, { hexesWide: PARTY_HEXES_WIDE, animate: true });
   }
-  function selectHex(key, { additive = false, navigate = false } = {}) {
+  function selectHex(key, { additive = false, longPress = false, navigate = false } = {}) {
     if (!key) return;
     const renderer = getRenderer();
     if (isBusy()) {
@@ -102,9 +102,9 @@ export function createMapSelection(
     }
     const { selected, multiEdit, partySelected } = session.snapshot();
     const { hex, batch, party } = getInspectors();
-    const enableMultiEdit = additive && !multiEdit && !partySelected && Boolean(selected);
+    const enableMultiEdit = !multiEdit && (longPress || (additive && !partySelected && selected));
     const proceed = () =>
-      navigate ? selectHex(key, { navigate }) : renderer.select(key, { additive });
+      navigate ? selectHex(key, { navigate }) : renderer.select(key, { additive, longPress });
     const ready = enableMultiEdit
       ? activeInspector().beforeLeave(proceed)
       : multiEdit
@@ -118,11 +118,13 @@ export function createMapSelection(
       return;
     }
     if (enableMultiEdit) {
+      // A hold starts with the pressed hex. Ctrl/Cmd-click extends the current selection.
+      if (longPress) session.select(key);
       session.setMultiEdit(true);
+      if (!longPress && key !== selected) session.select(key);
       hex.reset();
       batch.reset();
-    }
-    if (!enableMultiEdit || key !== selected) session.select(key);
+    } else session.select(key);
     root.dataset.selected = key;
     onHover(key);
     if (navigate) {

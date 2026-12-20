@@ -5,13 +5,11 @@ export function createMapConsole({
   setTimer = setTimeout,
   clearTimer = clearTimeout,
 }) {
-  let summary = '';
   let hover = '';
   let notice = '';
   let noticeKind = 'action';
   let timer;
-  const render = () =>
-    write(notice || hover || summary, notice ? noticeKind : hover ? 'coordinates' : 'summary');
+  const render = () => write(notice || hover, notice ? noticeKind : 'coordinates');
   function clearNotice() {
     clearTimer(timer);
     timer = undefined;
@@ -31,9 +29,8 @@ export function createMapConsole({
       }, duration);
   }
   return {
-    reset(text) {
+    reset() {
       clearNotice();
-      summary = text;
       hover = '';
       render();
     },

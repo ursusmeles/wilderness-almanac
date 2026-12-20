@@ -548,32 +548,35 @@ test('input, another selection and suspension stop Find party at the displayed p
   }
 });
 
-test('touch hold adds an unselected hex once while keeping the previous selection', (t) => {
+test('holding a hex requests Edit mode once, even with no previous selection or the same hex selected', (t) => {
   t.mock.timers.enable({ apis: ['setTimeout'] });
   const { pointer, controls, selections } = fixture(t);
-  controls.select('1,0');
-  selections.length = 0;
-  pointer('pointerdown', { pointerType: 'touch' });
-  t.mock.timers.tick(549);
-  assert.deepEqual(selections, []);
-  t.mock.timers.tick(1);
-  assert.deepEqual(selections, [{ key: '0,0', additive: true, fromMap: true }]);
-  pointer('pointerup', { pointerType: 'touch' });
-  assert.equal(selections.length, 1, 'release does not replace the additive selection');
+  for (const selected of [null, '0,0', '1,0']) {
+    controls.select(selected, { notify: false });
+    pointer('pointerdown', { pointerType: 'touch' });
+    t.mock.timers.tick(549);
+    assert.deepEqual(selections, []);
+    t.mock.timers.tick(1);
+    assert.deepEqual(selections.pop(), {
+      key: '0,0',
+      additive: false,
+      longPress: true,
+      fromMap: true,
+    });
+    pointer('pointerup', { pointerType: 'touch' });
+    assert.equal(selections.length, 0, 'release does not select twice');
+  }
 });
 
-test('touch holds on selected hexes or without a selection remain ordinary taps', (t) => {
+test('holding an existing batch member leaves it selected', (t) => {
   t.mock.timers.enable({ apis: ['setTimeout'] });
   const { pointer, controls, selections } = fixture(t);
-  for (const keys of [[], ['0,0']]) {
-    controls.setSelection(keys);
-    pointer('pointerdown', { pointerType: 'touch' });
-    t.mock.timers.tick(600);
-    assert.equal(selections.length, 0);
-    pointer('pointerup', { pointerType: 'touch' });
-    t.mock.timers.tick(300);
-    assert.deepEqual(selections.pop(), { key: '0,0', additive: false, fromMap: true });
-  }
+  controls.setSelection(['0,0']);
+  pointer('pointerdown', { pointerType: 'touch' });
+  t.mock.timers.tick(600);
+  pointer('pointerup', { pointerType: 'touch' });
+  t.mock.timers.tick(300);
+  assert.deepEqual(selections, []);
 });
 
 test('pan, pinch, cancellation and disposal cancel a pending touch hold', (t) => {

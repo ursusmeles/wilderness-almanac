@@ -52,13 +52,13 @@ The map’s ground-shadow catcher sits just below tile bases at y=0 to retain co
 
 ## Campaign settings
 
-The fixed appearance bar contains the palette picker, Time and a right-aligned Appearance action using the 16px swatches icon. Mobile and narrow map containers show its icon only. The magnifying glass beneath the discovery compass opens **Go to**. On mobile the map controls match the size and right edge of the expand button. Search focuses the close button on mobile and the text field on desktop.
+The desktop appearance bar contains the palette picker, Time and a right-aligned Appearance action using the 16px swatches icon. Narrow desktop maps show just the icon for this action. On mobile the icon sits above Expand in both map views and the bar is hidden. The magnifying glass beneath the discovery compass opens **Go to**. Compact landscape layouts place zoom controls beside this pair. Search focuses the close button on mobile and the text field on desktop.
 
 `ui/settings.js` reuses one dialog for library defaults and campaign settings. Both contexts list App theme, map art style, time of day, palette, time increment and the Animation switch. Only library Settings offers **Import campaign**. Changes stay in the draft until Save. Cancel, Escape and backdrop dismissal discard the draft.
 
 Palette, time of day and art style are applied together through `campaign-session.appearance`, preserving geography, edits and Undo history. Motion and time increment are validated under `campaignSettings[id]` in browser-local UI preferences. Unset choices inherit library defaults. The theme is global under `wilderness-theme`. Theme-only saves create no campaign UI overrides. Changing UI choices alone does not write campaign content.
 
-Hex Explorer uses the selected hex name in the bar. The Exploration divider shares its type and rules with the Party Journal period heading. The edit form replaces the contents and changes the bar to **Edit mode**. Both selection and form actions use three equal columns.
+Hex Explorer pairs the selected hex name with **Edit mode** on the right of the bar. Region and Status start the metadata list. The Exploration divider shares its type and rules with the Party Journal period heading. The edit form replaces the contents and changes the bar to **Edit mode** with a close button. Both selection and form actions use three equal columns.
 
 Built-in swatches are native colour inputs. A committed colour change creates a named custom copy while preserving the source; opening/cancelling creates none. Library mode retains custom-palette editing and default selection. Campaign mode uses **Use palette**, forks edits to existing presets, and permits rename/delete only for copies created in the current Appearance draft. The manager edits a copy of the palette library. Closing the manager returns to the draft and only the outer Save commits it.
 

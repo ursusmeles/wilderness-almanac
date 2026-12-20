@@ -47,7 +47,7 @@ test('renderer controls preserve selection during pan/pinch, clamp zoom and resp
   page,
 }, testInfo) => {
   await page.emulateMedia({ reducedMotion: 'reduce' });
-  await openCampaign(page);
+  await openCampaign(page, { expandInspector: false });
   const canvas = page.locator('#hp-scene canvas');
   const selection = page.locator('#campaign-workspace');
   const selected = await selection.getAttribute('data-selected');
@@ -70,9 +70,13 @@ test('renderer controls preserve selection during pan/pinch, clamp zoom and resp
   await expect(canvas).toHaveAttribute('data-zoom', '0.7');
   await page.keyboard.press('=');
   await expect(canvas).toHaveAttribute('data-zoom', '0.84');
-  await page.locator('#hp-preset').focus();
+  if (testInfo.project.name === 'mobile') {
+    await page.locator('#hp-go-to').tap();
+    await page.locator('#hp-go-to-query').focus();
+  } else await page.locator('#hp-preset').focus();
   await page.keyboard.press('-');
   await expect(canvas).toHaveAttribute('data-zoom', '0.84');
+  if (testInfo.project.name === 'mobile') await page.locator('#hp-go-to-close').tap();
   await page.locator(testInfo.project.name === 'mobile' ? '#hp-expand-map' : '#hp-fog').focus();
   await page.keyboard.press('-');
   await expect(canvas).toHaveAttribute('data-zoom', '0.7');

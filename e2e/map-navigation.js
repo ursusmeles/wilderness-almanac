@@ -14,3 +14,11 @@ export async function expectSelection(page, key) {
     await expect(root).toHaveAttribute('data-selected', key);
   }
 }
+
+export async function setVisited(page, visited) {
+  await page.locator('#hp-hex-edit').click();
+  await page.locator('#hp-batch-visited').selectOption(String(visited));
+  await page.locator('#hp-batch-apply').click();
+  await expect(page.locator('#campaign-workspace')).not.toHaveAttribute('aria-busy', 'true');
+  await page.locator('#hp-batch-off').click();
+}

@@ -84,7 +84,7 @@ export function createCampaignWorkspace({
   const message = element('message');
   const mapConsole = createMapConsole({
     write(text, kind) {
-      message.textContent = kind === 'summary' ? text.replace(' · ', '\n· ') : text;
+      message.textContent = text;
       message.title = text;
       message.dataset.kind = kind;
       const notice = element('mobile-notice');
@@ -135,6 +135,10 @@ export function createCampaignWorkspace({
     isMobile: workspaceControls.isMobile,
     onParty: mapSelection.findParty,
     onHex: (key) => mapSelection.selectHex(key, { navigate: true }),
+  });
+  listen(element('hex-edit'), 'click', () => {
+    toggleMultiEdit();
+    panels.openInspector();
   });
   listen(element('close-edit'), 'click', toggleMultiEdit);
   listen(element('mobile-done'), 'click', toggleMultiEdit);
@@ -220,10 +224,7 @@ export function createCampaignWorkspace({
     root.dataset.mapName = world.name;
     root.dataset.seed = campaign.seed;
     root.dataset.hexCount = String(world.cells.length);
-    const regions = world.regions.length;
-    mapConsole.reset(
-      `${hexCount(world.cells.length)} · ${regions} ${regions === 1 ? 'region' : 'regions'}`,
-    );
+    mapConsole.reset();
     scheduleCampaignIcons();
   }
 
@@ -568,6 +569,7 @@ export function createCampaignWorkspace({
       colors,
       artStyle: campaign.artStyle ?? 'low-poly',
       visited: edit?.visited ?? false,
+      explored: Boolean(campaign.exploration?.hexes[selected]?.week),
       isIcon: campaign.iconKey === selected,
     });
   }
@@ -774,13 +776,7 @@ export function createCampaignWorkspace({
         () => inspector.refreshPreview(),
       );
     },
-    onVisit: (event) =>
-      mapAction.run(event.currentTarget, () => handleAction(session.visit()), 'Updating visit…'),
     onSetIcon: () => handleAction(session.icon()),
-    onEdit() {
-      toggleMultiEdit();
-      panels.openInspector();
-    },
   });
   batchInspector = createBatchInspector(batchInspectorHost, {
     onNotify: (text) => mapConsole.notify(text),

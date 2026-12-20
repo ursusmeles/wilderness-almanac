@@ -61,7 +61,7 @@ test('failed writes remain visible through action notices, hovering and map/menu
     assert.equal(warning.campaigns, true);
   }
   console.hover('1/0,2');
-  console.reset('469 hexes · 6 regions');
+  console.reset();
   assert.equal(warning, failure);
   status.update('campaigns', true);
   assert.equal(warning.message, '');

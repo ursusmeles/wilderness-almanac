@@ -51,6 +51,7 @@
         [aria-disabled='true'],
         .campaign-icon-toggle,
         .hp-party-reveal,
+        :where(#hp-hex-reveal),
         .hp-journal-mention,
         .button
       ) {
@@ -106,6 +107,7 @@
       .icon-button,
       .hp-journal-mention,
       .hp-party-reveal,
+      :where(#hp-hex-reveal),
       .campaign-icon-toggle
     ) {
       --press-inset: 1px;

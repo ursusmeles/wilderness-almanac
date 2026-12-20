@@ -6,21 +6,24 @@ Create a world from a seed. Adjust water, elevation, forests and settlements bef
 creating the campaign. The same seed and world settings recreate the same map.
 
 Select a hex to see its name in the panel bar. On mobile, tap the bar to
-open it. **Exploration** below the hex details holds discoveries and notes.
+open it. **Region** and **Status** appear first in the hex details.
+**Exploration** below the details holds discoveries and notes.
 Hover over the hex image or tap it to reveal **Use as campaign icon**.
 
-Choose **Edit** beside **Visited** to enter **Edit mode** with that hex selected.
-Tap more hexes to add or remove them. On mobile, holding another hex also
-starts a selection. On the expanded map, **Edit** opens the controls and
-**Done** ends editing.
+Choose **Edit mode** in the panel bar to edit that hex. On mobile you can
+also press and hold a hex to start with just that hex selected. Tap more
+hexes to add or remove them. **Edit** opens the controls and **Done** ends
+editing.
 
-Change terrain, settlements or adventure sites, then choose **Apply**.
+Change **Visited**, terrain, settlements or adventure sites, then choose **Apply**.
 Select one hex to adjust its road exits. **Discard** clears pending changes.
 **Shuffle appearance** refreshes scenery on the selected hexes and releases
 their crop choices. **Undo** reverses the last action for the whole selection.
 Use **Close** or the × in the bar to leave Edit mode.
 
-Appearance offers palettes, lighting, animation and Low poly or Pixelart models.
+Open **Appearance** from the bar beneath the map on desktop or the swatches
+icon above Expand on mobile. It offers palettes, lighting, animation and
+Low poly or Pixelart models.
 Pixelart uses more resources. **Cancel** discards all pending changes, including
 palette edits.
 

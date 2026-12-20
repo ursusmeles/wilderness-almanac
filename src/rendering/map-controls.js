@@ -99,7 +99,7 @@ export function createMapControls({
     activeRing.position.set(0, 0, 0);
   }
   /** @param {string | null} key @param {import('./map-renderer-types.js').SelectionOptions} [options] */
-  function choose(key, { notify = true, additive = false, fromMap = false } = {}) {
+  function choose(key, { notify = true, additive = false, ...source } = {}) {
     cancelFocus();
     cancelTap();
     cancelHover();
@@ -109,7 +109,7 @@ export function createMapControls({
     selected = key;
     hoverRing.visible = false;
     if (selectionKeys === null) showSelection();
-    if (notify && key !== null) onSelect(key, { additive, ...(fromMap ? { fromMap } : {}) });
+    if (notify && key !== null) onSelect(key, { additive, ...source });
     draw();
   }
   activeRing.visible = false;
@@ -483,11 +483,10 @@ export function createMapControls({
         touchMultiSelect && e.pointerType === 'touch' && !slideZoom
           ? hit(e.clientX, e.clientY)
           : null;
-      const hasSelection = selectionKeys ? selectionKeys.size > 0 : selected !== null;
-      if (key && hasSelection && !isSelected(key)) {
+      if (key) {
         longPressTimer = setTimeout(() => {
           longPressed = true;
-          choose(key, { additive: true, fromMap: true });
+          if (!selectionKeys?.has(key)) choose(key, { longPress: true, fromMap: true });
         }, LONG_PRESS_MS);
       }
     } else {

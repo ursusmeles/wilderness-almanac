@@ -1,4 +1,4 @@
-import { goToHex } from './map-navigation.js';
+import { setVisited, goToHex } from './map-navigation.js';
 import { seedCampaigns } from './data.js';
 import { test, expect } from '@playwright/test';
 import { readFile } from 'node:fs/promises';
@@ -696,7 +696,7 @@ test('the app reloads, reports failed saves and downloads unsaved changes', asyn
   await goToHex(page, '0,0');
   await expect(page.locator('#hp-scene canvas')).toBeVisible();
   await expect(page.locator('#campaign-workspace')).not.toHaveAttribute('inert');
-  await page.getByRole('switch', { name: 'Visited', exact: true }).click();
+  await setVisited(page, true);
   await page.locator('#hp-back-menu').click();
   await page.reload();
   await page.getByRole('button', { name: 'Enter Test campaign', exact: true }).click();
@@ -704,12 +704,9 @@ test('the app reloads, reports failed saves and downloads unsaved changes', asyn
   await expect(page.locator('#campaign-menu')).toBeHidden();
   await goToHex(page, '0,0');
   await expect(page.locator('#campaign-workspace')).not.toHaveAttribute('inert');
-  await expect(page.getByRole('switch', { name: 'Visited', exact: true })).toHaveAttribute(
-    'aria-checked',
-    'true',
-  );
+  await expect(page.locator('#hp-hex-status')).toHaveText('Visited');
   await page.evaluate(() => sessionStorage.setItem('fail-save', '1'));
-  await page.getByRole('switch', { name: 'Visited', exact: true }).click();
+  await setVisited(page, false);
   await expect(page.locator('#hp-save-warning')).toBeVisible();
   const recoveryEvent = page.waitForEvent('download');
   await page.getByRole('button', { name: 'Download unsaved data', exact: true }).click();
@@ -730,10 +727,7 @@ test('the app reloads, reports failed saves and downloads unsaved changes', asyn
   await expect(page.locator('#campaign-menu')).toBeHidden();
   await goToHex(page, '0,0');
   await expect(page.locator('#campaign-workspace')).not.toHaveAttribute('inert');
-  await expect(page.getByRole('switch', { name: 'Visited', exact: true })).toHaveAttribute(
-    'aria-checked',
-    'false',
-  );
+  await expect(page.locator('#hp-hex-status')).toHaveText('Unvisited');
   const local = await page.evaluate(() => Object.fromEntries(Object.entries(localStorage)));
   expect(local[key]).toBeUndefined();
   expect(local[preferencesKey]).toBeUndefined();

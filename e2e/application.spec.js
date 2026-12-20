@@ -1,4 +1,4 @@
-import { goToHex, expectSelection } from './map-navigation.js';
+import { setVisited, goToHex, expectSelection } from './map-navigation.js';
 import { seedCampaigns } from './data.js';
 import { readFile } from 'node:fs/promises';
 import { test, expect, campaign, library, openCampaign, exportFromMenu } from './fixtures.js';
@@ -121,7 +121,7 @@ test('campaign JSON export/import preserves edits and creates an independent sav
   page,
 }) => {
   await openCampaign(page);
-  await page.getByRole('switch', { name: 'Visited', exact: true }).click();
+  await setVisited(page, true);
   await page.locator('#hp-hex-edit').click();
   await page.locator('#hp-batch-shuffle').click();
   await expect
@@ -171,7 +171,7 @@ test('unapplied edits can be kept or applied before changing selection; Undo res
 }) => {
   await openCampaign(page);
   const initialEdits = (await library(page)).campaigns[0].hexEdits;
-  await page.getByRole('button', { name: 'Edit', exact: true }).click();
+  await page.getByRole('button', { name: 'Edit mode', exact: true }).click();
   await page.getByRole('combobox', { name: 'Terrain', exact: true }).selectOption('meadow');
   await goToHex(page, '1,0');
   const dialog = page.getByRole('dialog', { name: 'Unsaved edits', exact: true });
@@ -189,7 +189,7 @@ test('unapplied edits can be kept or applied before changing selection; Undo res
 
 test('leaving the map protects a draft and retains saved edits', async ({ page }) => {
   await openCampaign(page);
-  await page.getByRole('button', { name: 'Edit', exact: true }).click();
+  await page.getByRole('button', { name: 'Edit mode', exact: true }).click();
   await page.getByRole('combobox', { name: 'Terrain', exact: true }).selectOption('meadow');
   await page.locator('#hp-back-menu').click();
   const dialog = page.getByRole('dialog', { name: 'Unsaved edits', exact: true });
@@ -201,16 +201,13 @@ test('leaving the map protects a draft and retains saved edits', async ({ page }
   await goToHex(page, '0,0');
   const expand = page.getByRole('button', { name: 'Open Hex Explorer', exact: true });
   if (await expand.isVisible()) await expand.click();
-  await page.getByRole('switch', { name: 'Visited', exact: true }).click();
+  await setVisited(page, true);
   await page.locator('#hp-back-menu').click();
   await page.getByRole('button', { name: 'Enter Test campaign', exact: true }).click();
   await expect(page.locator('#campaign-menu')).toBeHidden();
   await goToHex(page, '0,0');
   if (await expand.isVisible()) await expand.click();
-  await expect(page.getByRole('switch', { name: 'Visited', exact: true })).toHaveAttribute(
-    'aria-checked',
-    'true',
-  );
+  await expect(page.locator('#hp-hex-status')).toHaveText('Visited');
   expect((await library(page)).campaigns[0].seed).toBe('7');
   expect((await library(page)).campaigns[0].hexEdits.cells['0,0'].visited).toBe(true);
 });
@@ -220,7 +217,7 @@ test('storage errors remain visible, exports contain unsaved changes, and succes
 }) => {
   await openCampaign(page);
   await page.evaluate(() => sessionStorage.setItem('test:blocked-target', 'all'));
-  await page.getByRole('switch', { name: 'Visited', exact: true }).click();
+  await setVisited(page, true);
   await expect(page.locator('#hp-save-warning')).toBeVisible();
   await page.locator('#hp-appearance-settings').click();
   await page.locator('#settings-motion').uncheck();
@@ -234,7 +231,7 @@ test('storage errors remain visible, exports contain unsaved changes, and succes
   const exported = JSON.parse(await readFile(await (await event).path(), 'utf8'));
   expect(exported.campaign.hexEdits.cells['0,0'].visited).toBe(true);
   await page.evaluate(() => sessionStorage.removeItem('test:blocked-target'));
-  await page.getByRole('switch', { name: 'Visited', exact: true }).click();
+  await setVisited(page, false);
   await expect(page.locator('#hp-save-warning')).toBeHidden();
   expect((await library(page)).campaigns[0].hexEdits.cells['0,0'].visited).toBe(false);
 });
@@ -274,7 +271,7 @@ test('unreadable saved records survive normal campaign actions and recovery down
   await page.goto('/');
   await expect(page.locator('#campaign-recovery')).toBeVisible();
   await openCampaign(page);
-  await page.getByRole('switch', { name: 'Visited', exact: true }).click();
+  await setVisited(page, true);
   await page.locator('#hp-back-menu').click();
   const event = page.waitForEvent('download');
   await page.getByRole('button', { name: 'Download recovery file', exact: true }).click();

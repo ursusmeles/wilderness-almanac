@@ -36,6 +36,10 @@ export function createPanels(root, preferences, onChange) {
   const panels = {};
   let selectedName = '';
   const title = (id) => (id === 'party' ? 'Party panel' : multiEdit ? 'Edit mode' : 'Hex Explorer');
+  const edit = document.createElement('button');
+  edit.type = 'button';
+  edit.id = 'hp-hex-edit';
+  edit.textContent = 'Edit mode';
   const desktopPreferences = () => ({
     sidePanelsFolded: folded,
     ...(mapSplit !== undefined ? { mapSplit } : {}),
@@ -61,7 +65,7 @@ export function createPanels(root, preferences, onChange) {
       close.setAttribute('aria-label', 'Close edit mode');
       close.append(disclosure.querySelector('svg').cloneNode(true));
       close.querySelector('use').setAttribute('href', '/icons/pixelarticons.svg#close');
-      disclosure.after(close);
+      disclosure.after(edit, close);
     }
     panels[id] = panel;
     side.append(panel);
@@ -236,6 +240,7 @@ export function createPanels(root, preferences, onChange) {
     disclosure
       .querySelector('use')
       .setAttribute('href', `/icons/pixelarticons.svg#${closed ? 'expand' : 'collapse'}`);
+    edit.hidden = !selectedName || multiEdit || rail;
     panels.inspector.querySelector('#hp-close-edit').hidden = !multiEdit || rail;
     if (changeInspector || entering) body.scrollTop = 0;
     mapHandle.hidden = mobile.matches;
@@ -306,6 +311,7 @@ export function createPanels(root, preferences, onChange) {
     },
     setHexName(name) {
       selectedName = name;
+      edit.hidden = !name || multiEdit || (!mobile.matches && folded);
       if (!multiEdit) panels.inspector.querySelector('h2').textContent = name || title('inspector');
     },
     setMultiEdit(enabled) {
@@ -324,6 +330,7 @@ export function createPanels(root, preferences, onChange) {
       finishResize();
       if (campaignId) campaignLayouts.set(campaignId, desktopPreferences());
       campaignId = id;
+      selectedName = '';
       const layout = campaignLayouts.get(id) ?? {};
       folded = layout.sidePanelsFolded ?? false;
       mapSplit = layout.mapSplit;

@@ -140,23 +140,26 @@ test('Hex Explorer shows elevation above distances and offers Undo only while ed
   page,
 }, testInfo) => {
   await openCampaign(page);
-  await expect(page.locator('.hp-hex-distances dt')).toHaveText([
+  await expect(page.locator('.hp-inspector-overview .hp-hex-distances dt')).toHaveText([
+    'Region',
+    'Status',
     'Elevation',
     'Nearest settlement',
     'Nearest river',
     'Nearest open water',
   ]);
   await expect(page.locator('#hp-hex-distance-settlement')).toBeVisible();
-  await expect(page.locator('#hp-hex-visited + #hp-hex-edit')).toBeVisible();
+  await expect(page.locator('.hp-panel-bar #hp-hex-edit')).toBeVisible();
   await expect(page.locator('#hp-batch-undo')).toBeHidden();
   await page.screenshot({ path: testInfo.outputPath('inspector.png'), fullPage: true });
-  await page.locator('#hp-hex-visited').click();
   await page.locator('#hp-hex-edit').click();
+  await page.locator('#hp-batch-visited').selectOption('true');
+  await page.locator('#hp-batch-apply').click();
   await expect(page.locator('#hp-batch-undo')).toBeEnabled();
   await page.locator('#hp-batch-undo').click();
   await expect(page.locator('#hp-batch-form')).toBeVisible();
   await page.locator('#hp-batch-off').click();
-  await expect(page.locator('#hp-hex-visited')).toHaveAttribute('aria-checked', 'false');
+  await expect(page.locator('#hp-hex-status')).toHaveText('Unvisited');
   await expect(page.locator('#hp-batch-undo')).toBeHidden();
   await page.locator('#hp-find-party').click();
   await expect(page.locator('#hp-party-weeks')).toHaveText('1');

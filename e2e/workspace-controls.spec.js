@@ -109,8 +109,8 @@ test('Find party retains the dirty-draft guard and viewport controls restore foc
   await expect(page.locator('.hp-palette #hp-time-of-day')).toBeVisible();
   await time.focus();
   await page.setViewportSize({ width: 390, height: 844 });
-  await expect(page.locator('.hp-palette #hp-time-of-day')).toBeVisible();
-  await expect(time).toBeFocused();
+  await expect(time).toBeHidden();
+  await expect(page.locator('.hp-mobile-map-controls #hp-appearance-settings')).toBeFocused();
   await page.locator('#hp-expand-map').click();
   await expect(page.locator('.hp-side-panels')).toBeHidden();
   await page.keyboard.press('Escape');
@@ -297,7 +297,7 @@ test('search below discovery markers opens Party and visited hexes and navigates
   }
 });
 
-test('mobile headers reveal content and expanded multiselect offers Edit and Done', async ({
+test('mobile headers reveal content and a long press starts Edit mode with one hex', async ({
   page,
   isMobile,
 }, info) => {
@@ -315,12 +315,14 @@ test('mobile headers reveal content and expanded multiselect offers Edit and Don
     type: 'touchStart',
     touchPoints: [{ x: 249, y: 441 }],
   });
-  await expect(page.locator('#hp-mobile-count')).toHaveText('2 selected');
+  await expect(page.locator('#hp-mobile-count')).toHaveText('1 selected');
+  await expect(page.locator('#campaign-workspace')).not.toHaveAttribute('data-selected', '0,0');
   await client.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
   await page.screenshot({ path: info.outputPath('multiselect.png'), scale: 'css' });
   await expect(page.locator('#hp-mobile-batch')).toBeVisible();
   await page.locator('#hp-mobile-edit').tap();
   await expect(page.locator('#hp-batch-count')).toBeInViewport();
+  await expect(page.locator('#hp-batch-count')).toHaveText('1 hex selected');
   await page.locator('#hp-inspector-title').tap();
   await page.locator('#hp-expand-map').tap();
   await page.locator('#hp-mobile-done').tap();

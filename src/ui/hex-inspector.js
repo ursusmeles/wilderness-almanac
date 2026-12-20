@@ -6,10 +6,7 @@ import { hexAddress } from '../generation/hex.js';
 import { hexName } from '../application/hex-description.js';
 import { explainDisabled } from './control-help.js';
 
-export function createHexInspector(
-  host,
-  { onVisit, onSetIcon, onEdit, setHexName, visible, preview },
-) {
+export function createHexInspector(host, { onSetIcon, setHexName, visible, preview }) {
   const listeners = new AbortController();
   const listen = (target, event, handler) =>
     target.addEventListener(event, handler, { signal: listeners.signal });
@@ -33,8 +30,6 @@ export function createHexInspector(
     onSetIcon();
     reveal(false);
   });
-  listen(el('visited'), 'click', onVisit);
-  listen(el('edit'), 'click', onEdit);
   function refreshPreview() {
     if (!state) return;
     const { tile, colors, artStyle } = state;
@@ -49,24 +44,32 @@ export function createHexInspector(
       state = next;
       const name = hexName(next.tile);
       setHexName(name);
-      el('elevation').textContent =
-        next.cell.fogState === 'undiscovered' ? '' : String(next.cell.elevation);
-      el('address').textContent = hexAddress(next.cell);
+      const undiscovered = next.cell.fogState === 'undiscovered';
+      el('address').textContent = hexAddress(next.cell).replace(/^Region /, '');
+      el('status').textContent = undiscovered
+        ? 'Undiscovered'
+        : !next.visited
+          ? 'Unvisited'
+          : next.explored
+            ? 'Explored'
+            : 'Visited';
+      el('elevation').parentElement.hidden = undiscovered;
+      el('elevation').textContent = undiscovered ? '' : String(next.cell.elevation);
       el('preview').alt = `Isometric view of ${name}`;
       host.dataset.hexKey = next.cell.key;
-      const distances = inspectDistances(next.world, next.cell);
-      for (const [name, value] of Object.entries(distances))
-        el(`distance-${name}`).textContent =
-          value === null
+      const distances = undiscovered ? null : inspectDistances(next.world, next.cell);
+      for (const field of ['settlement', 'river', 'water']) {
+        const output = el(`distance-${field}`);
+        output.parentElement.hidden = undiscovered;
+        const value = distances?.[field];
+        output.textContent = undiscovered
+          ? ''
+          : value === null
             ? next.fogOfWar
               ? 'None discovered'
               : 'None on map'
             : `${value} ${value === 1 ? 'hex' : 'hexes'}`;
-      el('visited').setAttribute('aria-checked', String(next.visited));
-
-      el('visited').dataset.tooltip = next.visited ? 'Mark as unvisited' : 'Mark as visited';
-      host.querySelector('.hp-hex-distances').hidden = next.cell.fogState === 'undiscovered';
-      el('edit').hidden = Boolean(next.fogOfWar);
+      }
       el('reveal').disabled = el('icon').hidden = Boolean(next.fogOfWar);
       explainDisabled(
         el('icon'),

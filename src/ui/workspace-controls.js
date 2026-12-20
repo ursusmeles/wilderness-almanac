@@ -47,12 +47,21 @@ export function createWorkspaceControls(
   function syncMobileLayout() {
     syncViewportHeight();
     const viewControls = element('view-controls');
+    const appearance = element('appearance-settings');
+    const bar = element('map-options');
+    const refocus =
+      document.activeElement === appearance ||
+      (mobileLayout.matches && bar.contains(document.activeElement));
+    bar.hidden = mobileLayout.matches;
     if (mobileLayout.matches) {
+      element('expand-map').before(appearance);
       root.querySelector('.hp-map-stage').append(viewControls);
     } else {
       root.querySelector('.hp-tools').prepend(viewControls);
+      root.querySelector('.hp-palette').append(appearance);
     }
     if (!mobileLayout.matches) setExpanded(false);
+    if (refocus) appearance.focus({ preventScroll: true });
   }
 
   listen(element('expand-map'), 'click', () => setExpanded(!expanded));

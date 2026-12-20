@@ -260,15 +260,14 @@
   }
 }
 
-/* A landscape phone has room for the map and its controls in the first
-   viewport. Keep the two journal/inspector headers in the scroll below. */
+/* Keep the map controls in the first viewport and the panel header below it. */
 @layer exceptions {
   @media (max-width: 1024px) and (max-height: 500px) {
     #campaign-workspace:not(.hp-map-expanded) {
       height: auto;
       & .hp-map-panel {
         flex: none;
-        height: max(23rem, var(--mobile-viewport-height, 100dvh));
+        height: var(--mobile-viewport-height, 100dvh);
       }
     }
   }

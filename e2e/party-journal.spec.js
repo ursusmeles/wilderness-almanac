@@ -613,7 +613,10 @@ test('the map action follows hex and party selection and clears on empty clicks'
   await action.click();
   await page.locator('#exploration-continue').click();
   await expect(action).toHaveAccessibleName('View discoveries');
-  await page.locator('#hp-time-of-day').click();
+  if (isMobile) {
+    await page.locator('#hp-appearance-settings').tap();
+    await page.locator('#settings-cancel').tap();
+  } else await page.locator('#hp-time-of-day').click();
   await expect(action).toBeVisible();
   await outside.click();
   await clear();

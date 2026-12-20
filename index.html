@@ -1621,22 +1621,15 @@
           </button>
         </div>
         <div class="hp-inspector-heading">
-          <span id="hp-hex-address" class="hp-metadata"></span>
-          <div class="hp-inspector-title-row cluster">
-            <button
-              type="button"
-              id="hp-hex-visited"
-              class="hp-motion hp-hex-visited"
-              role="switch"
-              aria-label="Visited"
-              data-tooltip="Mark as visited"
-            >
-              <span class="hp-motion-light" aria-hidden="true"></span>
-              <span id="hp-hex-visited-state">Visited</span>
-            </button>
-            <button type="button" id="hp-hex-edit">Edit</button>
-          </div>
           <dl class="hp-hex-distances" aria-label="Hex details">
+            <div>
+              <dt>Region</dt>
+              <dd id="hp-hex-address"></dd>
+            </div>
+            <div>
+              <dt>Status</dt>
+              <dd id="hp-hex-status"></dd>
+            </div>
             <div>
               <dt>Elevation</dt>
               <dd id="hp-hex-elevation"></dd>

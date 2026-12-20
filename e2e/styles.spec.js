@@ -77,34 +77,48 @@ test('Edit mode keeps two rows of three equal-width actions', async ({ page, isM
   await expect(page.locator('#campaign-workspace')).toHaveAttribute('data-panel-rails', '1');
 });
 
-test('mobile fixed appearance bar survives viewport boundaries', async ({ page }, testInfo) => {
-  test.skip(testInfo.project.name !== 'mobile', 'touch workspace geometry');
-  await page.emulateMedia({ reducedMotion: 'reduce' });
-  await openCampaign(page, { expandInspector: false });
+test('mobile Appearance sits directly above Expand in normal and expanded views', async ({
+  page,
+  isMobile,
+}, info) => {
+  test.skip(!isMobile, 'touch workspace geometry');
+  await page.goto('/?seed=heliotest&generator=10');
+  const appearance = page.locator('#hp-appearance-settings');
+  const expand = page.locator('#hp-expand-map');
+  await expect(page.locator('#hp-scene canvas')).toHaveAttribute('data-render-state', 'ready');
   for (const [width, height] of [
-    [320, 844],
+    [320, 568],
     [390, 844],
-    [640, 900],
-    [760, 900],
+    [568, 320],
+    [640, 360],
+    [844, 390],
     [1024, 500],
   ]) {
     await page.setViewportSize({ width, height });
-    {
-      const palette = await page.locator('.hp-palette').boundingBox();
-      for (const selector of ['#hp-preset', '#hp-time-of-day', '#hp-appearance-settings']) {
-        const box = await page.locator(selector).boundingBox();
-        expect(box.x, selector).toBeGreaterThanOrEqual(palette.x);
-        expect(box.x + box.width, selector).toBeLessThanOrEqual(palette.x + palette.width);
-      }
-      await expectSquareControls(page);
-      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
-    }
+    await expect(page.locator('#hp-map-options')).toBeHidden();
+    await expect(appearance).toBeInViewport({ ratio: 1 });
+    await expect(expand).toBeInViewport({ ratio: 1 });
+    await expect(appearance.locator('span')).toBeHidden();
+    const settings = await appearance.boundingBox();
+    const full = await expand.boundingBox();
+    const search = await page.locator('#hp-go-to').boundingBox();
+    expect(settings.x).toBe(full.x);
+    expect(settings.width).toBe(full.width);
+    expect(settings.height).toBe(full.height);
+    expect(settings.y + settings.height).toBeLessThan(full.y);
+    expect(search.y + search.height).toBeLessThan(settings.y);
+    await expectSquareControls(page);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
+    if (width === 320 || width === 640)
+      await page.screenshot({ path: info.outputPath('mobile-' + width + '.png'), scale: 'css' });
   }
-  await page.locator('#hp-expand-map').click();
+  await expand.tap();
   await expect(page.locator('.hp-side-panels')).toBeHidden();
-  await expect(page.locator('.hp-map-options')).toBeHidden();
-  await expect(page.locator('#hp-expand-map')).toBeVisible();
-  await page.keyboard.press('Escape');
+  await appearance.tap();
+  await expect(page.locator('#settings-dialog')).toBeVisible();
+  await page.locator('#settings-cancel').tap();
+  await expect(expand).toHaveAttribute('aria-pressed', 'true');
+  await expand.tap();
   await expect(page.locator('.hp-side-panels')).toBeVisible();
 });
 

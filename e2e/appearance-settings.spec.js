@@ -24,7 +24,7 @@ async function alphaAtCorner(image) {
   });
 }
 
-test('campaign settings stage changes, persist separately and keep the fixed appearance bar', async ({
+test('campaign settings stage changes and persist separately on desktop and mobile', async ({
   page,
 }, info) => {
   const errors = [];
