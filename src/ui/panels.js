@@ -36,10 +36,7 @@ export function createPanels(root, preferences, onChange) {
   const panels = {};
   let selectedName = '';
   const title = (id) => (id === 'party' ? 'Party panel' : multiEdit ? 'Edit mode' : 'Hex Explorer');
-  const edit = document.createElement('button');
-  edit.type = 'button';
-  edit.id = 'hp-hex-edit';
-  edit.textContent = 'Edit mode';
+  const edit = cloneTemplate('hex-panel-edit-template').firstElementChild;
   const desktopPreferences = () => ({
     sidePanelsFolded: folded,
     ...(mapSplit !== undefined ? { mapSplit } : {}),
@@ -65,7 +62,8 @@ export function createPanels(root, preferences, onChange) {
       close.setAttribute('aria-label', 'Close edit mode');
       close.append(disclosure.querySelector('svg').cloneNode(true));
       close.querySelector('use').setAttribute('href', '/icons/pixelarticons.svg#close');
-      disclosure.after(edit, close);
+      disclosure.before(edit);
+      disclosure.after(close);
     }
     panels[id] = panel;
     side.append(panel);

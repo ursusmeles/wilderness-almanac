@@ -2230,6 +2230,24 @@
     flex: none;
     white-space: nowrap;
     padding-inline: var(--space-2xs);
+    & svg {
+      display: none;
+    }
+    @media (max-width: 760px), (max-width: 1024px) and (max-height: 500px) {
+      width: var(--control-size);
+      padding: 0;
+      border-color: transparent;
+      background: transparent;
+      & span {
+        display: none;
+      }
+      & svg {
+        display: block;
+        --icon-size: var(--icon-small);
+        color: var(--c-text-muted);
+        opacity: 0.6;
+      }
+    }
   }
   .hp-party-overview {
     /* Five stacked shortcuts share space with the Party Journal. */
