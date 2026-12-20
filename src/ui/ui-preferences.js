@@ -8,28 +8,12 @@ export const UI_PREFERENCES_KEY = 'wilderness-almanac:ui-v1';
 function pickPanels(value) {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return {};
   return {
-    ...(Number.isFinite(value.panelSplit) && value.panelSplit >= 0 && value.panelSplit <= 1
-      ? { panelSplit: value.panelSplit }
-      : {}),
     ...(Number.isFinite(value.mapSplit) && value.mapSplit >= 0 && value.mapSplit <= 1
       ? { mapSplit: value.mapSplit }
       : {}),
     ...(typeof value.sidePanelsFolded === 'boolean'
       ? { sidePanelsFolded: value.sidePanelsFolded }
       : {}),
-    ...(Array.isArray(value.panelOrder) &&
-    value.panelOrder.length === 2 &&
-    new Set(value.panelOrder).size === 2 &&
-    value.panelOrder.every((id) => ['tracker', 'inspector'].includes(id))
-      ? { panelOrder: value.panelOrder }
-      : {}),
-    ...Object.fromEntries(
-      ['panelsCollapsed', 'panelsHorizontal'].flatMap((key) =>
-        typeof value[key]?.tracker === 'boolean' && typeof value[key]?.inspector === 'boolean'
-          ? [[key, { tracker: value[key].tracker, inspector: value[key].inspector }]]
-          : [],
-      ),
-    ),
   };
 }
 
@@ -50,7 +34,6 @@ function pick(value = {}) {
       : {};
   return {
     ...(typeof value.motion === 'boolean' ? { motion: value.motion } : {}),
-    ...(typeof value.journalFirst === 'boolean' ? { journalFirst: value.journalFirst } : {}),
     ...(TIME_INCREMENTS.includes(value.timeIncrement)
       ? { timeIncrement: value.timeIncrement }
       : {}),
@@ -78,9 +61,6 @@ function pick(value = {}) {
                 return [];
               const settings = {
                 ...(typeof entry.motion === 'boolean' ? { motion: entry.motion } : {}),
-                ...(typeof entry.journalFirst === 'boolean'
-                  ? { journalFirst: entry.journalFirst }
-                  : {}),
                 ...(TIME_INCREMENTS.includes(entry.timeIncrement)
                   ? { timeIncrement: entry.timeIncrement }
                   : {}),

@@ -78,28 +78,6 @@
     padding: var(--space-m);
   }
 
-  /* The desktop splitter can leave just a few lines for the Journal. */
-  @media (min-width: 761px) and (height > 500px), (min-width: 1025px) {
-    .hp-tracker-panel {
-      container: hex-journal / size;
-    }
-    @container hex-journal (height < 25rem) {
-      .hp-journal-landscape::before {
-        width: min(9rem, 100%);
-      }
-      .hp-hex-toolbar.is-unexplored {
-        gap: var(--space-2xs);
-        padding-block: 0;
-      }
-    }
-    @container hex-journal (height < 21rem) {
-      .hp-journal-landscape::before,
-      .hp-hex-intro > svg {
-        display: none;
-      }
-    }
-  }
-
   .hp-hex-hint,
   .hp-hex-period {
     margin: 0;
@@ -212,10 +190,7 @@
   }
 
   .hp-hex-note {
-    margin-top: var(--space-m);
-    & + .hp-hex-note {
-      margin-top: var(--space-xs);
-    }
+    margin-top: var(--space-xs);
     padding: var(--space-3xs) var(--space-xs) var(--space-xs);
     border-inline-start: var(--b-thick) var(--c-accent);
     background: color-mix(in oklab, var(--c-accent) 6%, transparent);
@@ -249,17 +224,14 @@
   .hp-hex-journal > :has(+ .hp-hex-footer) {
     margin-bottom: var(--space-xs);
   }
-  @container hex-journal (height >= 18rem) {
-    .hp-hex-journal {
-      scroll-padding-block-end: calc(
-        var(--control-compact-size) + 2 * var(--space-xs) + var(--space-2xs)
-      );
+  @media (min-width: 761px) and (height > 500px), (min-width: 1025px) {
+    #hp-inspector-body {
+      scroll-padding-block-end: calc(var(--control-compact-size) + 2 * var(--space-xs));
     }
     .hp-hex-footer {
       position: sticky;
       bottom: 0;
       z-index: var(--z-raised);
-      border-top: var(--b-thin) var(--c-border);
     }
   }
 

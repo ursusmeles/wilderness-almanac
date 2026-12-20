@@ -156,6 +156,37 @@ test('an empty selection never enters a batch and deselection leaves party and b
   assert.equal(session.snapshot().partySelected, false);
 });
 
+test('Edit mode shuffles just the selection in one replayable and undoable save', () => {
+  const { session, writes } = fixture();
+  const before = session.snapshot();
+  session.setMultiEdit(true);
+  session.clearSelection();
+  assert.equal(session.shuffleSelected().ok, false);
+  const keys = ['0,0', '1,0'];
+  for (const key of keys) session.select(key);
+  const count = writes.length;
+  assert.equal(session.shuffleSelected().ok, true);
+  assert.equal(writes.length, count + 1);
+  const saved = importCampaign(exportCampaign(writes.at(-1)));
+  for (const key of keys) assert.ok(saved.hexEdits.cells[key].dressing);
+  const replay = campaignDressing(saved, campaignWorld(saved));
+  const shuffled = session.snapshot().dressing;
+  for (const [index, cell] of before.dressing.cells.entries()) {
+    if (keys.includes(cell.key)) {
+      assert.notDeepEqual(shuffled.cells[index].props, cell.props);
+      assert.deepEqual(
+        replay.cells[index].props,
+        JSON.parse(JSON.stringify(shuffled.cells[index].props)),
+      );
+    } else {
+      assert.deepEqual(shuffled.cells[index], cell);
+      assert.deepEqual(replay.cells[index], cell);
+    }
+  }
+  assert.ok(session.undo().ok);
+  assert.deepEqual(session.snapshot().campaign.hexEdits, before.campaign.hexEdits);
+});
+
 test('multi selection toggles, selects all and clears without persisting or adding history', () => {
   const { session, writes } = fixture();
   session.setMultiEdit(true);

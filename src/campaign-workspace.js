@@ -17,7 +17,7 @@ import { createMapAction } from './ui/map-action.js';
 import { loadThumbnails, saveThumbnails } from './ui/thumbnail-cache.js';
 import { CAMPAIGN_HEXES_WIDE, PARTY_HEXES_WIDE } from './map-framing.js';
 import { createWorkspaceControls } from './ui/workspace-controls.js';
-import { createMapSelection, PARTY_SELECTION } from './ui/map-selection.js';
+import { createMapSelection } from './ui/map-selection.js';
 import { hexAddress } from './generation/hex.js';
 import { observeDeferredMapWork } from './ui/deferred-map-work.js';
 import { prepareCampaignEntry } from './ui/prepare-campaign-entry.js';
@@ -80,7 +80,6 @@ export function createCampaignWorkspace({
     onCommand: (command) => handleAction(session.addJournal(command)),
     onReroll: (id) => handleAction(session.regenerateJournal(id)),
   });
-  const selection = element('selection');
   const preset = element('preset');
   const message = element('message');
   const mapConsole = createMapConsole({
@@ -110,6 +109,7 @@ export function createCampaignWorkspace({
   const mapSelection = createMapSelection(root, {
     session,
     getRenderer: () => renderer,
+    describeDestination: (key) => describeHex(displayView.layout.find((cell) => cell.key === key)),
     getInspectors: () => ({ hex: inspector, batch: batchInspector, party: partyInspector }),
     isBusy: () => root.hasAttribute('data-loading') || mapAction.isBusy(),
     isMobile: workspaceControls.isMobile,
@@ -132,9 +132,11 @@ export function createCampaignWorkspace({
       visibleLayout: displayView.layout,
       timeIncrement: campaignTimeIncrement,
     }),
+    isMobile: workspaceControls.isMobile,
     onParty: mapSelection.findParty,
     onHex: (key) => mapSelection.selectHex(key, { navigate: true }),
   });
+  listen(element('close-edit'), 'click', toggleMultiEdit);
   listen(element('mobile-done'), 'click', toggleMultiEdit);
   listen(element('mobile-edit'), 'click', () => {
     workspaceControls.setExpanded(false);
@@ -326,25 +328,6 @@ export function createCampaignWorkspace({
     displayView = view;
     presentedStyle = artStyle;
     cellsByKey = new Map(displayView.world.cells.map((cell) => [cell.key, cell]));
-    const partyOption = document.createElement('option');
-    partyOption.value = PARTY_SELECTION;
-    partyOption.textContent = campaign.partyToken.name ?? 'Adventurers';
-    selection.replaceChildren(
-      partyOption,
-      ...displayView.layout.map((cell) => {
-        const option = document.createElement('option');
-        option.value = cell.key;
-        option.textContent = describeHex(cell);
-        if (cell.fogState !== 'undiscovered') {
-          option.dataset.elevation = String(cell.elevation);
-          option.dataset.terrain = cell.terrain;
-          option.dataset.settlement = cell.pointOfLight?.type ?? '';
-          option.dataset.poi =
-            cell.pointsOfInterest.map((poi) => poi.kind).join(',') || cell.crossing?.kind || '';
-        }
-        return option;
-      }),
-    );
     renderer?.setMap(displayView.layout, {
       source: layout,
       scope: mapScope,
@@ -395,8 +378,6 @@ export function createCampaignWorkspace({
     const campaign = session.snapshot()?.campaign;
     if (campaign?.partyToken) {
       renderer?.setParty(campaign.partyToken, campaign.colors);
-      const option = selection.querySelector(`option[value="${PARTY_SELECTION}"]`);
-      if (option) option.textContent = campaign.partyToken.name ?? 'Adventurers';
       syncPartyButton();
     }
   }
@@ -493,23 +474,19 @@ export function createCampaignWorkspace({
     renderer?.setPartySelected(state.partySelected);
     root.dataset.multiEdit = String(state.multiEdit);
     element('mobile-batch').hidden = !state.multiEdit;
-    element('go-to').disabled = state.multiEdit;
     if (state.multiEdit)
       element('mobile-count').textContent = state.selectedKeys.length + ' selected';
     root.dataset.selectionCount = String(
       state.multiEdit ? state.selectedKeys.length : Number(activeHex),
     );
     root.dataset.selected = state.partySelected ? '' : (state.selected ?? '');
-    if (empty && !emptyOption.isConnected) selection.append(emptyOption);
-    else if (!empty) emptyOption.remove();
-    selection.value = state.partySelected ? PARTY_SELECTION : (state.selected ?? '');
-    selection.setAttribute(
-      'aria-label',
-      state.multiEdit ? 'Add or remove a hex' : 'Select hex or party',
-    );
+    if (singleInspectorHost.dataset.hexKey !== state.selected && activeHex)
+      panels.inspector.scrollTop = 0;
     workspaceControls.syncPartyKeys();
     singleInspectorHost.hidden = !activeHex;
+    journalHost.hidden = explorationHeading.hidden = !activeHex;
     emptyInspector.hidden = !empty;
+    if (empty) panels.setHexName('');
     batchInspectorHost.hidden = state.partySelected || !state.multiEdit;
     partyInspectorHost.hidden = !state.partySelected;
     panels.setMultiEdit(state.multiEdit);
@@ -535,7 +512,6 @@ export function createCampaignWorkspace({
       batchInspector.reset();
       syncSelection();
       updateInspector();
-      mapConsole.notify(session.snapshot().multiEdit ? 'Multiselect on' : 'Multiselect off');
       const focus = root.querySelector(
         session.snapshot().multiEdit ? '#hp-batch-count' : '#hp-hex-edit',
       );
@@ -559,7 +535,7 @@ export function createCampaignWorkspace({
     if (!state) return;
     deferredMapWork.cancel('hex-inspector');
     deferredMapWork.cancel('party-inspector');
-    const { dressing, selected, campaign, canUndo } = state;
+    const { selected, campaign, canUndo } = state;
     if (state.partySelected) {
       partyInspector?.update({ ...state, visibleWorld: displayView.world });
       return;
@@ -567,6 +543,7 @@ export function createCampaignWorkspace({
     if (state.multiEdit) {
       const keys = new Set(state.selectedKeys);
       batchInspector?.update({
+        world: displayView.world,
         cells: displayView.world.cells.filter((cell) => keys.has(cell.key)),
         fogOfWar: Boolean(campaign.fogOfWar),
         edits: campaign.hexEdits?.cells,
@@ -580,31 +557,30 @@ export function createCampaignWorkspace({
     }
     const colors = campaign.colors;
     const cell = cellsByKey.get(selected);
-    if (!cell || !dressing || !layout) return;
+    if (!cell || !layout) return;
     const edit = campaign.hexEdits?.cells[selected];
     const tile = displayView.layout.find((entry) => entry.key === selected);
     inspector?.update({
       world: displayView.world,
       cell,
-      dressed: tile,
       tile,
       fogOfWar: Boolean(campaign.fogOfWar),
       colors,
       artStyle: campaign.artStyle ?? 'low-poly',
       visited: edit?.visited ?? false,
-      cropStyle: edit?.cropStyle,
-      locked: Boolean(edit?.lock),
-      canUndo,
-      undoLabel: state.undoLabel,
-      undoReason: state.undoReason,
       isIcon: campaign.iconKey === selected,
     });
   }
 
   const singleInspectorHost = document.createElement('div');
-  const emptyOption = new Option('Select hex or party', '');
-  emptyOption.hidden = true;
-  emptyOption.disabled = true;
+  const explorationHeading = document.createElement('div');
+  explorationHeading.className = 'hp-journal-divider';
+  const explorationLabel = document.createElement('h3');
+  explorationLabel.textContent = 'Exploration';
+  explorationHeading.append(explorationLabel);
+  const journalHost = document.createElement('section');
+  journalHost.id = 'hp-tracker-body';
+  journalHost.setAttribute('aria-label', 'Exploration');
   const emptyInspector = document.createElement('p');
   emptyInspector.className = 'hp-hex-hint hp-inspector-empty';
   emptyInspector.textContent = 'Select a hex to inspect it.';
@@ -678,7 +654,7 @@ export function createCampaignWorkspace({
     }
     return result;
   }
-  hexJournal = createHexJournal(panels.tracker, {
+  hexJournal = createHexJournal(journalHost, {
     visible: panels.journalVisible,
     getTimeIncrement: () => campaignTimeIncrement,
     isBusy: mapAction.isBusy,
@@ -692,7 +668,6 @@ export function createCampaignWorkspace({
     visible: panels.partyVisible,
     getTimeIncrement: () => campaignTimeIncrement,
     isBusy: mapAction.isBusy,
-    onView: exploration.present,
     onDiscoveryPrompt: exploration.edit,
     onSubmit(text, mentions, week) {
       const { campaign } = session.snapshot();
@@ -734,7 +709,13 @@ export function createCampaignWorkspace({
   });
   partyInspectorHost.hidden = true;
   batchInspectorHost.hidden = true;
-  panels.inspector.append(singleInspectorHost, batchInspectorHost, emptyInspector);
+  panels.inspector.append(
+    singleInspectorHost,
+    explorationHeading,
+    journalHost,
+    batchInspectorHost,
+    emptyInspector,
+  );
   partyInspector = createPartyInspector(partyInspectorHost, {
     getTimeIncrement: () => campaignTimeIncrement,
     nameHost: panels.partyHeader,
@@ -779,6 +760,7 @@ export function createCampaignWorkspace({
     visible: panels.partyVisible,
   });
   inspector = createHexInspector(singleInspectorHost, {
+    setHexName: panels.setHexName,
     visible: () => !singleInspectorHost.hidden && panels.inspectorVisible(),
     preview: (tile, colors) => {
       const artStyle = session.snapshot()?.campaign.artStyle;
@@ -792,23 +774,13 @@ export function createCampaignWorkspace({
         () => inspector.refreshPreview(),
       );
     },
-    onApply: (patch, button) => mapAction.run(button, () => handleAction(session.apply(patch))),
     onVisit: (event) =>
       mapAction.run(event.currentTarget, () => handleAction(session.visit()), 'Updating visit…'),
-    onLock: () => handleAction(session.lock()),
-    onRegenerate: (event) =>
-      mapAction.run(
-        event.currentTarget,
-        () => handleAction(session.regenerateHex()),
-        'Regenerating…',
-      ),
-    onReset: (event) =>
-      mapAction.run(event.currentTarget, () => handleAction(session.reset()), 'Resetting…'),
-    onUndo: (event) =>
-      mapAction.run(event.currentTarget, () => handleAction(session.undo()), 'Undoing…'),
     onSetIcon: () => handleAction(session.icon()),
-    onMultiEdit: toggleMultiEdit,
-    onNotify: (text) => mapConsole.notify(text),
+    onEdit() {
+      toggleMultiEdit();
+      panels.openInspector();
+    },
   });
   batchInspector = createBatchInspector(batchInspectorHost, {
     onNotify: (text) => mapConsole.notify(text),
@@ -816,12 +788,8 @@ export function createCampaignWorkspace({
       mapAction.run(button, () => handleAction(session.applyBatch(patch))),
     onJoin: (button) =>
       mapAction.run(button, () => handleAction(session.joinSelection()), 'Joining…'),
-    onResetSelected: (button) =>
-      mapAction.run(
-        button,
-        () => handleAction(session.resetSelected({ confirmed: true })),
-        'Resetting…',
-      ),
+    onShuffle: (button) =>
+      mapAction.run(button, () => handleAction(session.shuffleSelected()), 'Shuffling…'),
     onUndo: (button) => mapAction.run(button, () => handleAction(session.undo()), 'Undoing…'),
     onSelectAll: (button) =>
       mapAction.run(
@@ -874,12 +842,11 @@ export function createCampaignWorkspace({
         defaultTimeOfDay: timeOfDay(campaign.timeOfDay),
         defaultMapArtStyle: campaign.artStyle ?? 'low-poly',
         motion: movement,
-        journalFirst: panels.journalFirst(),
         timeIncrement: campaignTimeIncrement,
         theme: uiTheme.current(),
       };
     },
-    async onCampaignSave(values, id, { regenerate, palettesChanged }) {
+    async onCampaignSave(values, id, { palettesChanged }) {
       const campaign = session.snapshot().campaign;
       if (root.hidden || campaign.id !== id)
         throw new Error('Reopen this campaign’s appearance settings.');
@@ -903,19 +870,14 @@ export function createCampaignWorkspace({
           campaign.timeOfDay,
           campaign.artStyle ?? 'low-poly',
         ]);
-      const result = changed || regenerate ? session.appearance(appearance, regenerate) : undefined;
+      const result = changed ? session.appearance(appearance) : undefined;
       if (result && !result.ok) throw new Error(result.error);
       if (palettesChanged) {
         updatePaletteOptions();
         if (!result) selectPalette(campaign.colors);
       }
-      if (regenerate) {
-        syncTimeOfDay();
-        applyPalette();
-      }
       const previous = {
         motion: movement,
-        journalFirst: panels.journalFirst(),
         timeIncrement: campaignTimeIncrement,
       };
       for (const key of Object.keys(previous)) {
@@ -925,7 +887,6 @@ export function createCampaignWorkspace({
       }
       movement = values.motion;
       campaignTimeIncrement = values.timeIncrement;
-      panels.setJournalFirst(values.journalFirst);
       uiTheme.choose(values.theme);
       renderer?.setMotion(movement);
       if (result) handleAction(result);

@@ -5,16 +5,24 @@
 Create a world from a seed. Adjust water, elevation, forests and settlements before
 creating the campaign. The same seed and world settings recreate the same map.
 
-Edit terrain, settlements, adventure sites and roads in the Inspector.
-Multiselect applies changes to several hexes at once. Undo restores an edit.
-On mobile, hold another hex to start multiselect. Tap **Edit** to open the
-Inspector or **Done** to return to single selection.
+Select a hex to see its name in the panel bar. On mobile, tap the bar to
+open it. **Exploration** below the hex details holds discoveries and notes.
+Hover over the hex image or tap it to reveal **Use as campaign icon**.
 
-Appearance offers palettes, lighting and Low poly or Pixelart models.
-Pixelart uses more resources. Choose **Shuffle map details on Save** to
-refresh unlocked scenery and reset unlocked crop choices. Geography and
-locations stay put. Lock hexes whose appearance you want to keep.
-**Cancel** discards all pending changes, including palette edits.
+Choose **Edit** beside **Visited** to enter **Edit mode** with that hex selected.
+Tap more hexes to add or remove them. On mobile, holding another hex also
+starts a selection. On the expanded map, **Edit** opens the controls and
+**Done** ends editing.
+
+Change terrain, settlements or adventure sites, then choose **Apply**.
+Select one hex to adjust its road exits. **Discard** clears pending changes.
+**Shuffle appearance** refreshes scenery on the selected hexes and releases
+their crop choices. **Undo** reverses the last action for the whole selection.
+Use **Close** or the × in the bar to leave Edit mode.
+
+Appearance offers palettes, lighting, animation and Low poly or Pixelart models.
+Pixelart uses more resources. **Cancel** discards all pending changes, including
+palette edits.
 
 ## Run an adventure
 
@@ -27,7 +35,8 @@ Fog of war limits what players can see. Turn it off to edit the map.
 
 Tap the magnifying glass under the compass to find the party or return to
 a visited hex. Search by name, coordinates (such as `1,0` or `2/1,0` for
-Region 2), discovery or hex note. Choose a result to centre the map there.
+Region 2), discovery or hex note. Choose a result to centre and zoom the map
+just like **Find party**.
 
 Use the Party Journal for notes, dice rolls and prompts. On mobile, tap
 **•••** beside a note to copy, edit or delete it.
@@ -45,10 +54,10 @@ Journal keeps the prompts you drew and includes them when you copy the entry.
 
 Click or tap the animation to skip to the answer. **Roll again** and
 **Draw again** replace that one result. **Continue** or Escape returns you
-to the map or Journal. Movement Off and reduced motion skip the animation.
+to the map or Journal. Turning off Animation or using reduced motion skips the reveal.
 
-The latest abstract draw and oracle roll show their artwork. Older results are
-text-only until clicked; click again to collapse the artwork.
+An oracle roll or abstract draw shows its artwork until the next Journal entry.
+Click or tap any result to show or hide its artwork again.
 
 Organize the journal by week, day or session. Mention hexes with `$`,
 the party with `@`, and periods with `#`. Movement is logged automatically.
@@ -71,7 +80,9 @@ Choose **Add note** in the results window or **Continue** to return to the map.
 Manual discoveries and notes stay in the Journal. Notes on replaced discoveries
 move to the hex.
 Open the results again with **View discoveries** on the map (**View** on small
-screens), in either Journal or by repeating the command. The compass by the
+screens), under **Exploration** or by repeating the command. Party Journal
+entries start with discoveries hidden. Use **Show discoveries** or
+**Hide discoveries** to expand or collapse each list in place. The compass by the
 zoom controls shows discoveries and notes. With fog on it also outlines visited hexes.
 
 Click a linked hex name to open its Journal. Follow linked discoveries to
@@ -93,7 +104,7 @@ The editor shows the hex address and quotes the discovery if you selected one.
 Press Enter for a new line or Ctrl+Enter (⌘+Enter on Mac) to save.
 
 Choose **Add discovery** in the hex Journal, even before exploring. You can also
-add one beside **View discoveries** on an exploration in the Party Journal.
+add one from an exploration entry in the Party Journal.
 Write a description or choose a category and use **Generate** for an editable
 draft. Type `@` to find the party or a discovery, `$` for a hex, or `#` for a
 week, day or session. Select a suggestion or accept it with Tab. Saving shows

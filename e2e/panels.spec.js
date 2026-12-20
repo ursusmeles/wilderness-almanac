@@ -1,11 +1,10 @@
+import { goToHex, expectSelection } from './map-navigation.js';
 import { seedCampaigns } from './data.js';
 import { test, expect } from '@playwright/test';
 
 const visiblePanels = (page) => page.locator('.hp-side-panels > section:visible');
 const mapResize = (page) =>
   page.getByRole('separator', { name: 'Resize map and side panels', exact: true });
-const resize = (page, name = 'Inspector') =>
-  page.getByRole('separator', { name: `Resize ${name}`, exact: true });
 async function enter(page) {
   await page.goto('/?seed=heliotest&generator=10');
   await expect(page.locator('#hp-scene canvas')).toBeVisible();
@@ -13,60 +12,6 @@ async function enter(page) {
 async function order(page) {
   return visiblePanels(page).evaluateAll((nodes) => nodes.map((node) => node.dataset.panel));
 }
-
-test('Settings order applies on desktop/mobile, stages cancellation and survives reload', async ({
-  page,
-}, info) => {
-  const errors = [];
-  page.on('pageerror', (error) => errors.push(error.message));
-  await enter(page);
-  await expect.poll(() => order(page)).toEqual(['inspector', 'tracker']);
-  await expect(page.locator('.hp-panel-bar button:visible')).toHaveCount(
-    info.project.name === 'mobile' ? (await order(page)).length : 0,
-  );
-  await page.locator('#hp-back-menu').click();
-  await page.locator('#open-settings').click();
-  await expect(page.locator('#settings-save')).toBeDisabled();
-  await expect(page.locator('#settings-panel-order input[value="inspector"]')).toBeChecked();
-  const positions = await page.evaluate(() =>
-    ['settings-time', 'settings-palette', 'settings-panel-order'].map(
-      (id) => document.getElementById(id).getBoundingClientRect().y,
-    ),
-  );
-  expect(positions[0]).toBeLessThan(positions[1]);
-  expect(positions[1]).toBeLessThan(positions[2]);
-  await page.locator('#settings-panel-order input[value="tracker"]').check();
-  await page.locator('#settings-cancel').click();
-  await page.locator('#open-settings').click();
-  await expect(page.locator('#settings-panel-order input[value="inspector"]')).toBeChecked();
-  await expect(page.locator('#settings-save')).toBeDisabled();
-  await page.locator('#settings-panel-order input[value="tracker"]').check();
-  await page.locator('#settings-save').click();
-  await page
-    .getByRole('button', { name: /^Enter/ })
-    .first()
-    .click();
-  await expect.poll(() => order(page)).toEqual(['tracker', 'inspector']);
-  await expect(page.locator('#hp-tracker-title')).toHaveText('Journal');
-  await expect(page.locator('#hp-inspector-title')).toHaveText('Inspector');
-  if (info.project.name === 'mobile') {
-    await expect(page.locator('#hp-inspector-body')).toBeHidden();
-    await page.getByRole('button', { name: 'Open Inspector', exact: true }).click();
-    await expect(page.locator('#hp-inspector-body')).toBeVisible();
-    await page.getByRole('button', { name: 'Close Inspector', exact: true }).click();
-    await expect(page.locator('#hp-inspector-body')).toBeHidden();
-    const dimensions = await page.evaluate(() => ({
-      bottom: document.querySelector('.hp-side-panels').getBoundingClientRect().bottom,
-      viewport: innerHeight,
-    }));
-    expect(dimensions.bottom).toBeLessThanOrEqual(dimensions.viewport + 1);
-  }
-  await page.reload();
-  await expect(page.locator('#hp-scene canvas')).toBeVisible();
-  await expect.poll(() => order(page)).toEqual(['tracker', 'inspector']);
-  await page.screenshot({ path: info.outputPath('panel-order.png'), fullPage: true });
-  expect(errors).toEqual([]);
-});
 
 test('desktop map divider batches movement and commits the last position on release', async ({
   page,
@@ -147,7 +92,7 @@ test('desktop map divider resizes both columns, folds rails and restores default
   await page.mouse.down();
   await page.mouse.move(1235, narrow.y + narrow.height / 2, { steps: 12 });
   await page.mouse.up();
-  await expect(page.locator('#campaign-workspace')).toHaveAttribute('data-panel-rails', '2');
+  await expect(page.locator('#campaign-workspace')).toHaveAttribute('data-panel-rails', '1');
   await expect(page.locator('#hp-inspector-body')).toBeHidden();
   expect((await side.boundingBox()).width).toBeLessThan(120);
   expect(await map.evaluate((node) => node.scrollLeft)).toBe(0);
@@ -160,45 +105,28 @@ test('desktop map divider resizes both columns, folds rails and restores default
   await page.locator('.hp-top').screenshot({ path: info.outputPath('map-header.png') });
   await page.screenshot({ path: info.outputPath('folded-panels.png'), fullPage: true });
   await page.reload();
-  await expect(page.locator('#campaign-workspace')).toHaveAttribute('data-panel-rails', '2');
+  await expect(page.locator('#campaign-workspace')).toHaveAttribute('data-panel-rails', '1');
   await mapResize(page).dblclick();
   await expect(page.locator('#campaign-workspace')).toHaveAttribute('data-panel-rails', '0');
   expect(Math.abs((await map.boundingBox()).width - initial.width)).toBeLessThan(2);
   await mapResize(page).dblclick();
-  await expect(page.locator('#campaign-workspace')).toHaveAttribute('data-panel-rails', '2');
+  await expect(page.locator('#campaign-workspace')).toHaveAttribute('data-panel-rails', '1');
   await mapResize(page).press('Enter');
   await expect(page.locator('#campaign-workspace')).toHaveAttribute('data-panel-rails', '0');
-  const bar = await resize(page).boundingBox();
-  await page.mouse.move(bar.x + bar.width / 2, bar.y + bar.height / 2);
-  await page.mouse.down();
-  await page.mouse.move(bar.x + bar.width / 2, bar.y + 180, { steps: 8 });
-  await page.mouse.up();
-  const grown = await page.locator('.hp-inspector-panel').boundingBox();
-  await resize(page).dblclick();
-  const normal = await page.locator('.hp-inspector-panel').boundingBox();
-  expect(normal.height).toBeLessThan(grown.height - 50);
-  await expect(page.locator('#hp-inspector-body')).toBeVisible();
-  await resize(page).dblclick();
-  await expect(page.locator('#hp-inspector-body')).toBeHidden();
-  await resize(page).dblclick();
-  await expect(page.locator('#hp-inspector-body')).toBeVisible();
-  expect(
-    Math.abs((await page.locator('.hp-inspector-panel').boundingBox()).height - normal.height),
-  ).toBeLessThan(2);
   await page.screenshot({ path: info.outputPath('default-panels.png'), fullPage: true });
   expect(errors).toEqual([]);
 });
 
-test('Party replaces both tools, edits its header, navigates calendar and retains drafts', async ({
+test('Party replaces Hex Explorer, edits its header, navigates calendar and retains drafts', async ({
   page,
 }, info) => {
   const errors = [];
   page.on('pageerror', (error) => errors.push(error.message));
   await enter(page);
   if (info.project.name === 'mobile')
-    await page.getByRole('button', { name: 'Open Inspector', exact: true }).click();
+    await page.getByRole('button', { name: 'Open Hex Explorer', exact: true }).click();
   await page.locator('#hp-hex-edit').click();
-  await page.locator('#hp-hex-terrain').selectOption('light forest');
+  await page.locator('#hp-batch-terrain').selectOption('light forest');
   await page.locator('#hp-find-party').click();
   const draft = page.getByRole('dialog', { name: 'Unsaved edits', exact: true });
   await expect(draft).toBeVisible();
@@ -263,8 +191,8 @@ test('Party replaces both tools, edits its header, navigates calendar and retain
     await mapResize(page).dblclick();
   }
   await page.screenshot({ path: info.outputPath('party-panel.png'), fullPage: true });
-  await page.locator('#hp-selection').selectOption('1,0');
-  await expect.poll(() => order(page)).toEqual(['inspector', 'tracker']);
+  await goToHex(page, '1,0');
+  await expect.poll(() => order(page)).toEqual(['inspector']);
   await page.locator('#hp-find-party').click();
   await expect(page.locator('#hp-party-name')).toHaveValue('Ash walkers');
   await expect(page.locator('#hp-journal-input')).toHaveValue('A draft to keep');
@@ -281,20 +209,19 @@ test('party links replace the previous Inspector tile with the destination previ
   page.on('pageerror', (error) => errors.push(error.message));
   await enter(page);
   if (info.project.name === 'mobile')
-    await page.getByRole('button', { name: 'Open Inspector', exact: true }).click();
-  const selection = page.locator('#hp-selection'),
-    preview = page.locator('#hp-hex-preview');
+    await page.getByRole('button', { name: 'Open Hex Explorer', exact: true }).click();
+  const preview = page.locator('#hp-hex-preview');
   async function showPreviousTile() {
-    await selection.selectOption('0,1');
+    await goToHex(page, '0,1');
     await expect(preview).toHaveAttribute('alt', /Open water/);
     const source = await preview.getAttribute('src');
     await page.locator('#hp-find-party').click();
     return source;
   }
   async function expectDestination(key, previous) {
-    await expect(selection).toHaveValue(key);
+    await expectSelection(page, key);
     await expect(page.locator('[data-hex-key]')).toHaveAttribute('data-hex-key', key);
-    const name = await page.locator('#hp-hex-name').textContent();
+    const name = await page.locator('#hp-inspector-title').textContent();
     await expect(preview).toHaveAttribute('alt', `Isometric view of ${name}`);
     await expect.poll(async () => (await preview.getAttribute('src')) !== previous).toBe(true);
     await expect.poll(() => preview.evaluate((image) => image.naturalWidth)).toBeGreaterThan(0);
@@ -316,34 +243,27 @@ test('party links replace the previous Inspector tile with the destination previ
   await page.locator('#hp-journal-entries [data-mention-type="hex"]').click();
   await expectDestination('1,0', previous);
   await showPreviousTile();
-  const beforeDropdown = await preview.getAttribute('src');
-  await selection.selectOption('0,-1');
-  await expectDestination('0,-1', beforeDropdown);
+  const beforeSearch = await preview.getAttribute('src');
+  await goToHex(page, '0,-1');
+  await expectDestination('0,-1', beforeSearch);
   expect(errors).toEqual([]);
 });
 
-test('legacy combined folds migrate and new column sizes remain campaign-local', async ({
-  page,
-}, info) => {
+test('folding and map widths remain campaign-local', async ({ page }, info) => {
   test.skip(info.project.name !== 'desktop', 'desktop saved column layouts');
   await page.addInitScript(() => {
-    if (sessionStorage.getItem('test:panel-migration')) return;
+    if (sessionStorage.getItem('test:panel-layout')) return;
     localStorage.setItem(
       'wilderness-almanac:ui-v1',
       JSON.stringify({
         version: 1,
-        journalFirst: true,
         campaignPanels: {
-          one: {
-            panelOrder: ['inspector', 'tracker'],
-            panelsHorizontal: { inspector: true, tracker: false },
-            panelsCollapsed: { inspector: true, tracker: true },
-          },
+          one: { sidePanelsFolded: true },
           two: { mapSplit: 0.5, sidePanelsFolded: false },
         },
       }),
     );
-    sessionStorage.setItem('test:panel-migration', '1');
+    sessionStorage.setItem('test:panel-layout', '1');
   });
   await page.goto('/');
   const base = {
@@ -361,15 +281,15 @@ test('legacy combined folds migrate and new column sizes remain campaign-local',
   ]);
   await page.goto('/');
   await page.getByRole('button', { name: 'Enter One', exact: true }).click();
-  await expect(page.locator('#campaign-workspace')).toHaveAttribute('data-panel-rails', '2');
-  await expect.poll(() => order(page)).toEqual(['tracker', 'inspector']);
+  await expect(page.locator('#campaign-workspace')).toHaveAttribute('data-panel-rails', '1');
+  await expect.poll(() => order(page)).toEqual(['inspector']);
   await mapResize(page).press('Enter');
   await mapResize(page).press('Home');
   const first = (await page.locator('.hp-map-panel').boundingBox()).width;
   await page.locator('#hp-back-menu').click();
   await page.getByRole('button', { name: 'Enter Two', exact: true }).click();
   await expect(page.locator('#campaign-workspace')).toHaveAttribute('data-panel-rails', '0');
-  await expect.poll(() => order(page)).toEqual(['tracker', 'inspector']);
+  await expect.poll(() => order(page)).toEqual(['inspector']);
   expect((await page.locator('.hp-map-panel').boundingBox()).width).toBeGreaterThan(first + 50);
   await page.locator('#hp-back-menu').click();
   await page.getByRole('button', { name: 'Enter One', exact: true }).click();

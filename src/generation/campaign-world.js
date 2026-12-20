@@ -225,7 +225,12 @@ function crossingFor(cell, fields) {
 export function campaignDressing(
   campaign,
   world,
-  { fixedCells = {}, rerollKey, mountainBase = [] } = {},
+  {
+    fixedCells = {},
+    rerollKey,
+    rerollKeys = rerollKey ? new Set([rerollKey]) : undefined,
+    mountainBase = [],
+  } = {},
 ) {
   const edits = campaign.hexEdits?.cells ?? {};
   const fixed = { ...fixedCells };
@@ -235,8 +240,11 @@ export function campaignDressing(
   for (const [key, edit] of Object.entries(edits).sort(([a], [b]) => a.localeCompare(b))) {
     if (edit.revision) revisions[key] = edit.revision;
     if (edit.cropStyle) cropStyles[key] = edit.cropStyle;
-    if (edit.dressing && edit.dressingVariant === campaign.variant && key !== rerollKey) {
+    if (edit.dressing && edit.dressingVariant === campaign.variant && !rerollKeys?.has(key)) {
       fixed[key] = edit.dressing;
+      // The unedited canopy is sampled as a cluster. Replay that cluster with
+      // its original density, then overlay the saved trees on shuffled hexes.
+      if (edit.dressing.forest) delete revisions[key];
       const range = world.cells.find((cell) => cell.key === key)?.mountainRangeId;
       if (range && edit.dressing.mountain && !mountainLocks[range])
         mountainLocks[range] = edit.dressing.mountain;
@@ -249,11 +257,16 @@ export function campaignDressing(
     }
   }
   const dressing = generateDressing(world, campaign.variant, {
-    fixedCells: rerollKey ? fixed : {},
+    fixedCells: rerollKeys ? fixed : {},
     revisions,
     cropStyles,
     mountainLocks,
-    canopySalt: rerollKey ? `${rerollKey}:${revisions[rerollKey]}` : '',
+    canopySalt: rerollKeys
+      ? [...rerollKeys]
+          .sort()
+          .map((key) => `${key}:${revisions[key]}`)
+          .join(';')
+      : '',
     roadLocks: fixed,
   });
   const worldByKey = new Map(world.cells.map((cell) => [cell.key, cell]));

@@ -71,7 +71,7 @@ export function createMapRenderer(
   renderer.domElement.tabIndex = 0;
   renderer.domElement.setAttribute(
     'aria-label',
-    'Interactive isometric hex map. Arrow keys jump two hexes; + and − zoom. Select a hex or the party with the map dropdown. With the party selected, Q W E and A S D move it to adjacent hexes. Drag to pan or move the party; scroll, pinch, or double-tap and slide to zoom.',
+    'Interactive isometric hex map. Arrow keys jump two hexes. + and − zoom. Open Go to and select a hex or the party. With the party selected, Q W E and A S D move it to adjacent hexes. Drag to pan or move the party. Scroll, pinch, or double-tap and slide to zoom.',
   );
   const scene = new THREE.Scene();
   const daylight = createDaylight(scene, { shadowSize });

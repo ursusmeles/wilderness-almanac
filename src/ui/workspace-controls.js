@@ -29,18 +29,6 @@ export function createWorkspaceControls(
     if (height > 0) root.style.setProperty('--mobile-viewport-height', `${height}px`);
   }
 
-  function syncSelectionWidth() {
-    if (root.hidden || expanded) return;
-    const width =
-      element('time-of-day').getBoundingClientRect().right -
-      element('selection').getBoundingClientRect().left;
-    if (width > 0) root.style.setProperty('--map-selection-width', `${width}px`);
-  }
-  // Follow map resizing, fonts and the changing Time label without duplicating bar dimensions.
-  const appearanceSize = new ResizeObserver(syncSelectionWidth);
-  appearanceSize.observe(root.querySelector('.hp-map-panel'));
-  appearanceSize.observe(element('time-of-day'));
-
   function setExpanded(enabled) {
     expanded = enabled;
     root.classList.toggle('hp-map-expanded', enabled);
@@ -49,7 +37,6 @@ export function createWorkspaceControls(
     button.setAttribute('aria-label', enabled ? 'Exit expanded map' : 'Expand map to viewport');
     button.setAttribute('aria-pressed', String(enabled));
     button.dataset.tooltip = enabled ? 'Exit expanded map' : 'Expand map';
-    if (!enabled) syncSelectionWidth();
     refreshPreview();
   }
 
@@ -60,16 +47,12 @@ export function createWorkspaceControls(
   function syncMobileLayout() {
     syncViewportHeight();
     const viewControls = element('view-controls');
-    const selection = element('selection');
     if (mobileLayout.matches) {
       root.querySelector('.hp-map-stage').append(viewControls);
-      root.querySelector('.hp-mobile-map-controls').prepend(selection);
     } else {
       root.querySelector('.hp-tools').prepend(viewControls);
-      root.querySelector('.hp-status').prepend(selection);
     }
     if (!mobileLayout.matches) setExpanded(false);
-    syncSelectionWidth();
   }
 
   listen(element('expand-map'), 'click', () => setExpanded(!expanded));
@@ -162,8 +145,6 @@ export function createWorkspaceControls(
     },
     dispose() {
       setExpanded(false);
-      appearanceSize.disconnect();
-      root.style.removeProperty('--map-selection-width');
       root.style.removeProperty('--mobile-viewport-height');
       listeners.abort();
     },

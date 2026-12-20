@@ -1,3 +1,4 @@
+import { goToHex, expectSelection } from './map-navigation.js';
 import { seedCampaigns } from './data.js';
 import { readFile } from 'node:fs/promises';
 import { test, expect, campaign, library, openCampaign, exportFromMenu } from './fixtures.js';
@@ -92,17 +93,17 @@ test('icon refresh cycles prepared previews and wraps without loading WebGL on t
   expect(requests.some((url) => url.includes('map-view-'))).toBe(false);
 });
 
-test('Inspector can set a water hex as world icon and keep it after returning and reloading', async ({
+test('Hex Explorer can set a water hex as world icon and keep it after returning and reloading', async ({
   page,
 }) => {
   await openCampaign(page);
-  const key = await page
-    .locator('#hp-selection option')
-    .evaluateAll(
-      (options) => options.find((option) => /Open water|Lake/.test(option.textContent)).value,
-    );
-  await page.locator('#hp-selection').selectOption(key);
-  const setIcon = page.getByRole('button', { name: 'Use as campaign icon', exact: true });
+  await page.locator('#hp-go-to').click();
+  await page.locator('#hp-go-to-query').fill('Open water');
+  const water = page.locator('#hp-go-to-results button').first();
+  const key = await water.getAttribute('data-key');
+  await water.click();
+  await page.locator('#hp-hex-reveal').click();
+  const setIcon = page.locator('#hp-hex-icon');
   await setIcon.click();
   await expect(setIcon).toBeDisabled();
   expect((await library(page)).campaigns[0].iconKey).toBe(key);
@@ -121,7 +122,12 @@ test('campaign JSON export/import preserves edits and creates an independent sav
 }) => {
   await openCampaign(page);
   await page.getByRole('switch', { name: 'Visited', exact: true }).click();
-  await page.getByRole('switch', { name: 'Lock appearance', exact: true }).click();
+  await page.locator('#hp-hex-edit').click();
+  await page.locator('#hp-batch-shuffle').click();
+  await expect
+    .poll(async () => (await library(page)).campaigns[0].hexEdits.cells['0,0'].dressing)
+    .toBeDefined();
+  await page.locator('#hp-batch-off').click();
   await page.locator('#hp-back-menu').click();
   const download = await exportFromMenu(page);
   expect(download.suggestedFilename()).toMatch(
@@ -130,7 +136,7 @@ test('campaign JSON export/import preserves edits and creates an independent sav
   const source = await readFile(await download.path(), 'utf8');
   const exported = JSON.parse(source).campaign;
   expect(exported.hexEdits.cells['0,0'].visited).toBe(true);
-  expect(exported.hexEdits.cells['0,0'].lock.props.length).toBeGreaterThan(0);
+  expect(exported.hexEdits.cells['0,0'].dressing.props).toBeInstanceOf(Array);
   await page.locator('#open-settings').click();
   const importButton = page.getByRole('button', { name: 'Import campaign', exact: true });
   const invalid = page.waitForEvent('filechooser');
@@ -167,20 +173,17 @@ test('unapplied edits can be kept or applied before changing selection; Undo res
   const initialEdits = (await library(page)).campaigns[0].hexEdits;
   await page.getByRole('button', { name: 'Edit', exact: true }).click();
   await page.getByRole('combobox', { name: 'Terrain', exact: true }).selectOption('meadow');
-  await page
-    .getByRole('combobox', { name: 'Select hex or party', exact: true })
-    .selectOption('1,0');
+  await goToHex(page, '1,0');
   const dialog = page.getByRole('dialog', { name: 'Unsaved edits', exact: true });
   await expect(dialog).toBeVisible();
   await dialog.getByRole('button', { name: 'Keep editing', exact: true }).click();
-  await expect(page.locator('#hp-selection')).toHaveValue('0,0');
+  await expectSelection(page, '0,0');
   await expect(page.getByRole('combobox', { name: 'Terrain', exact: true })).toHaveValue('meadow');
-  await page.locator('#hp-selection').selectOption('1,0');
+  await goToHex(page, '1,0');
   await dialog.getByRole('button', { name: 'Apply changes', exact: true }).click();
-  await expect(page.locator('#hp-selection')).toHaveValue('1,0');
+  await expectSelection(page, '1,0');
   expect((await library(page)).campaigns[0].hexEdits.cells['0,0'].terrain).toBe('meadow');
-  await page.locator('#hp-hex-edit').click();
-  await page.locator('#hp-hex-undo').click();
+  await page.locator('#hp-batch-undo').click();
   await expect.poll(async () => (await library(page)).campaigns[0].hexEdits).toEqual(initialEdits);
 });
 
@@ -195,14 +198,14 @@ test('leaving the map protects a draft and retains saved edits', async ({ page }
   await expect(page.locator('#campaign-menu')).toBeVisible();
   await page.getByRole('button', { name: 'Enter Test campaign', exact: true }).click();
   await expect(page.locator('#campaign-menu')).toBeHidden();
-  await page.locator('#hp-selection').selectOption('0,0');
-  const expand = page.getByRole('button', { name: 'Open Inspector', exact: true });
+  await goToHex(page, '0,0');
+  const expand = page.getByRole('button', { name: 'Open Hex Explorer', exact: true });
   if (await expand.isVisible()) await expand.click();
   await page.getByRole('switch', { name: 'Visited', exact: true }).click();
   await page.locator('#hp-back-menu').click();
   await page.getByRole('button', { name: 'Enter Test campaign', exact: true }).click();
   await expect(page.locator('#campaign-menu')).toBeHidden();
-  await page.locator('#hp-selection').selectOption('0,0');
+  await goToHex(page, '0,0');
   if (await expand.isVisible()) await expand.click();
   await expect(page.getByRole('switch', { name: 'Visited', exact: true })).toHaveAttribute(
     'aria-checked',
@@ -220,7 +223,7 @@ test('storage errors remain visible, exports contain unsaved changes, and succes
   await page.getByRole('switch', { name: 'Visited', exact: true }).click();
   await expect(page.locator('#hp-save-warning')).toBeVisible();
   await page.locator('#hp-appearance-settings').click();
-  await page.locator('#settings-motion input[value="false"]').check();
+  await page.locator('#settings-motion').uncheck();
   await page.locator('#settings-save').click();
   await expect(page.locator('#settings-message')).toContainText('could not be saved');
   await page.locator('#settings-cancel').click();
@@ -287,30 +290,26 @@ test('mobile panels start closed above the fold and restore correctly after expa
   const dimensions = await page.evaluate(() => {
     const map = document.querySelector('.hp-map-panel').getBoundingClientRect();
     const inspector = document.querySelector('.hp-inspector-panel').getBoundingClientRect();
-    const tracker = document.querySelector('.hp-tracker-panel').getBoundingClientRect();
     return {
       height: map.height,
       viewport: innerHeight,
       inspectorTop: inspector.top,
       mapBottom: map.bottom,
-      trackerTop: tracker.top,
       inspectorBottom: inspector.bottom,
-      trackerBottom: tracker.bottom,
-      toolsHeight: inspector.height + tracker.height,
+      toolsHeight: inspector.height,
       overflow: document.documentElement.scrollWidth > innerWidth,
     };
   });
   expect(dimensions.height + dimensions.toolsHeight).toBeCloseTo(dimensions.viewport, 0);
-  expect(dimensions.trackerBottom).toBeLessThanOrEqual(dimensions.viewport);
+  expect(dimensions.inspectorBottom).toBeLessThanOrEqual(dimensions.viewport);
   await expect(page.locator('#hp-inspector-body')).toBeHidden();
   await expect(page.locator('#hp-tracker-body')).toBeHidden();
   expect(dimensions.inspectorTop).toBeGreaterThanOrEqual(dimensions.mapBottom);
-  expect(dimensions.trackerTop).toBeGreaterThanOrEqual(dimensions.inspectorBottom);
   expect(dimensions.overflow).toBe(false);
   await page.getByRole('button', { name: 'Expand map to viewport', exact: true }).click();
   await expect(page.locator('.hp-side-panels')).toBeHidden();
   await page.getByRole('button', { name: 'Exit expanded map', exact: true }).click();
   await expect(page.locator('.hp-side-panels')).toBeVisible();
-  await page.getByRole('button', { name: 'Open Inspector', exact: true }).click();
+  await page.getByRole('button', { name: 'Open Hex Explorer', exact: true }).click();
   await expect(page.locator('#hp-inspector-body')).toBeVisible();
 });

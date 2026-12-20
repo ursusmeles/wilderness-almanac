@@ -49,8 +49,8 @@ test('renderer controls preserve selection during pan/pinch, clamp zoom and resp
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await openCampaign(page);
   const canvas = page.locator('#hp-scene canvas');
-  const selection = page.locator('#hp-selection');
-  const selected = await selection.inputValue();
+  const selection = page.locator('#campaign-workspace');
+  const selected = await selection.getAttribute('data-selected');
   const rect = await canvas.boundingBox();
   const x = rect.x + rect.width / 2,
     y = rect.y + rect.height / 2;
@@ -60,7 +60,7 @@ test('renderer controls preserve selection during pan/pinch, clamp zoom and resp
   await page.mouse.move(x + 50, y + 20, { steps: 5 });
   await page.mouse.up();
   await page.mouse.move(0, 0);
-  expect(await selection.inputValue()).toBe(selected);
+  expect(await selection.getAttribute('data-selected')).toBe(selected);
   expect(await canvas.screenshot(), 'pan changes the rendered viewpoint').not.toEqual(before);
 
   await page.mouse.move(x, y);
@@ -70,7 +70,7 @@ test('renderer controls preserve selection during pan/pinch, clamp zoom and resp
   await expect(canvas).toHaveAttribute('data-zoom', '0.7');
   await page.keyboard.press('=');
   await expect(canvas).toHaveAttribute('data-zoom', '0.84');
-  await selection.focus();
+  await page.locator('#hp-preset').focus();
   await page.keyboard.press('-');
   await expect(canvas).toHaveAttribute('data-zoom', '0.84');
   await page.locator(testInfo.project.name === 'mobile' ? '#hp-expand-map' : '#hp-fog').focus();
@@ -84,7 +84,7 @@ test('renderer controls preserve selection during pan/pinch, clamp zoom and resp
   await expect(canvas).toHaveAttribute('data-motion', 'still');
 
   if (testInfo.project.name === 'mobile') {
-    const active = await selection.inputValue();
+    const active = await selection.getAttribute('data-selected');
     const session = await page.context().newCDPSession(page);
     const points = (distance) => [
       { id: 0, x: x - distance / 2, y },
@@ -100,7 +100,7 @@ test('renderer controls preserve selection during pan/pinch, clamp zoom and resp
     });
     await session.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
     await expect.poll(async () => Number(await canvas.getAttribute('data-zoom'))).toBeCloseTo(1.05);
-    expect(await selection.inputValue()).toBe(active);
+    expect(await selection.getAttribute('data-selected')).toBe(active);
     await session.detach();
   }
 });

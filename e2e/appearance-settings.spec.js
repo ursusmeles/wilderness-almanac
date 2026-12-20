@@ -37,15 +37,19 @@ test('campaign settings stage changes, persist separately and keep the fixed app
   await open(page);
   await expect(page.locator('#settings-title')).toHaveText('Appearance');
   await expect(page.locator('#settings-import-group')).toBeHidden();
-  await expect(page.locator('#settings-regenerate')).toBeVisible();
+  await expect(page.locator('#settings-regenerate, #settings-panel-order')).toHaveCount(0);
+  await expect(page.locator('#settings-motion')).toBeChecked();
+  const surface = (node) => getComputedStyle(node).getPropertyValue('--c-surface');
+  expect(await page.locator('#settings-dialog').evaluate(surface)).toBe(
+    await page.locator('#campaign-workspace').evaluate(surface),
+  );
   await expect(page.locator('#settings-save')).toBeDisabled();
   await choose(page, 'theme', 'light');
   await page.locator('#settings-cancel').click();
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
   await open(page);
   await choose(page, 'theme', 'light');
-  await choose(page, 'motion', 'false');
-  await choose(page, 'panel-order', 'tracker');
+  await page.locator('#settings-motion').uncheck();
   await choose(page, 'time-increment', 'day');
   await choose(page, 'time', 'night');
   await choose(page, 'art-style', 'pixelart');
@@ -61,20 +65,19 @@ test('campaign settings stage changes, persist separately and keep the fixed app
     id = Object.keys(prefs.campaignSettings)[0];
   expect(prefs.campaignSettings[id]).toEqual({
     motion: false,
-    journalFirst: true,
     timeIncrement: 'day',
   });
   expect(prefs.motion).toBe(true);
   expect(prefs.timeIncrement).toBe('week');
-  expect(prefs.journalFirst).toBe(false);
+  expect(prefs.journalFirst).toBeUndefined();
   expect(await alphaAtCorner(page.locator('#hp-find-party-preview'))).toBe(0);
   if (info.project.name === 'mobile')
-    await page.getByRole('button', { name: 'Open Inspector', exact: true }).click();
+    await page.getByRole('button', { name: 'Open Hex Explorer', exact: true }).click();
   expect(await alphaAtCorner(page.locator('#hp-hex-preview'))).toBe(0);
   await page.reload();
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
   await open(page);
-  await expect(page.locator('#settings-motion input[value="false"]')).toBeChecked();
+  await expect(page.locator('#settings-motion')).not.toBeChecked();
   await page.locator('#settings-cancel').click();
   await page.locator('#hp-back-menu').click();
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
@@ -82,7 +85,7 @@ test('campaign settings stage changes, persist separately and keep the fixed app
   await expect(page.locator('#settings-palette')).toHaveValue('classic');
   await expect(page.locator('#settings-time input[value="dawn"]')).toBeChecked();
   await expect(page.locator('#settings-art-style input[value="low-poly"]')).toBeChecked();
-  await expect(page.locator('#settings-motion input[value="true"]')).toBeChecked();
+  await expect(page.locator('#settings-motion')).toBeChecked();
   await expect(page.locator('#settings-import-group')).toBeVisible();
   await page.locator('#settings-cancel').click();
   await enter(page, 2);
@@ -136,28 +139,11 @@ test('built-in swatches create editable copies and campaign palette selection le
   await expect(page.locator('#settings-palette')).toHaveValue('classic');
 });
 
-test('regeneration waits for Save, respects fog and leaves other overrides inherited', async ({
-  page,
-}) => {
+test('animation alone leaves the journal unit inherited', async ({ page }) => {
   await enter(page);
-  const initial = await page.locator('#campaign-workspace').getAttribute('data-variant');
   await open(page);
-  await page.locator('#settings-regenerate').check();
-  await page.locator('#settings-cancel').click();
-  await expect(page.locator('#campaign-workspace')).toHaveAttribute('data-variant', initial);
-  await open(page);
-  await expect(page.locator('#settings-regenerate')).not.toBeChecked();
-  await expect(page.locator('.settings-content')).toHaveJSProperty('scrollTop', 0);
-  await choose(page, 'panel-order', 'tracker');
-  await page.locator('#settings-regenerate').check();
+  await page.locator('#settings-motion').uncheck();
   await page.locator('#settings-save').click();
   await expect(page.locator('#settings-dialog')).toBeHidden();
-  await expect(page.locator('#campaign-workspace')).toHaveAttribute(
-    'data-variant',
-    String(Number(initial) + 1),
-  );
-  expect(Object.values((await savedUI(page)).campaignSettings)).toEqual([{ journalFirst: true }]);
-  await page.locator('#hp-fog').click();
-  await open(page);
-  await expect(page.locator('#settings-regenerate')).toBeDisabled();
+  expect(Object.values((await savedUI(page)).campaignSettings)).toEqual([{ motion: false }]);
 });

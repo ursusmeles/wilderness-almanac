@@ -65,7 +65,7 @@ function lastVisits(campaign, byKey) {
   return visits;
 }
 
-export function createMapSearch({ element, listen, read, onParty, onHex }) {
+export function createMapSearch({ element, listen, read, onParty, onHex, isMobile }) {
   const dialog = element('go-to-dialog');
   const input = element('go-to-query');
   const results = element('go-to-results');
@@ -116,7 +116,7 @@ export function createMapSearch({ element, listen, read, onParty, onHex }) {
     party = state.campaign.partyToken.name ?? 'Adventurers';
     input.value = '';
     render();
-    openDialog(dialog, input);
+    openDialog(dialog, isMobile() ? element('go-to-close') : input);
   });
   const close = () => dialog.close();
   listen(element('go-to-close'), 'click', close);

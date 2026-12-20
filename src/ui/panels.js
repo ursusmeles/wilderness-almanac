@@ -28,75 +28,43 @@ export function createPanels(root, preferences, onChange) {
   root.append(side);
   const mobile = matchMedia(MOBILE);
   const campaignLayouts = new Map(Object.entries(preferences.campaignPanels ?? {}));
-  let campaignId, panelSplit, mapSplit, drag, measurementFrame;
-  let journalFirst = preferences.journalFirst ?? false;
-  let collapsed = { inspector: false, tracker: false };
-  const mobileCollapsed = { inspector: true, tracker: true, party: false };
+  let campaignId, mapSplit, drag, measurementFrame;
+  const mobileCollapsed = { inspector: true, party: false };
   let folded = false,
     partyMode = false,
-    multiEdit = false,
-    overviewHeight = 300;
-  const order = () => (journalFirst ? ['tracker', 'inspector'] : ['inspector', 'tracker']);
+    multiEdit = false;
   const panels = {};
-  const handles = {};
-  const title = (id) => ({ inspector: 'Inspector', tracker: 'Journal', party: 'Party panel' })[id];
+  let selectedName = '';
+  const title = (id) => (id === 'party' ? 'Party panel' : multiEdit ? 'Edit mode' : 'Hex Explorer');
   const desktopPreferences = () => ({
-    ...(panelSplit !== undefined ? { panelSplit } : {}),
-    ...(mapSplit !== undefined ? { mapSplit } : {}),
-    panelsCollapsed: { ...collapsed },
     sidePanelsFolded: folded,
+    ...(mapSplit !== undefined ? { mapSplit } : {}),
   });
-  for (const id of ['inspector', 'tracker', 'party']) {
+  for (const id of ['inspector', 'party']) {
     const panel = cloneTemplate('tool-panel-template').firstElementChild;
     panel.classList.add(`hp-${id}-panel`);
     panel.dataset.panel = id;
-    panel.setAttribute('aria-label', title(id));
     const heading = panel.querySelector('h2');
     heading.id = `hp-${id}-title`;
-    heading.textContent = title(id);
     panel.querySelector('.hp-panel-body').id = `hp-${id}-body`;
-    const handle = panel.querySelector('.hp-panel-resize');
-    handles[id] = handle;
     const disclosure = panel.querySelector('[data-collapse]');
     disclosure.setAttribute('aria-controls', `hp-${id}-body`);
-    listen(disclosure, 'click', () => {
-      if (mobile.matches && !(id === 'tracker' && multiEdit))
-        setMobileOpen(id, mobileCollapsed[id]);
-    });
-    if (id !== 'party')
+    listen(disclosure, 'click', () => setMobileOpen(id, mobileCollapsed[id]));
+    if (id === 'inspector') {
       listen(panel.querySelector('.hp-panel-bar'), 'click', (event) => {
         if (mobile.matches && !event.target.closest('button')) disclosure.click();
       });
-    handle.setAttribute('aria-controls', `hp-${id}-body`);
-    handle.setAttribute('aria-label', `Resize ${title(id)}`);
+      const close = document.createElement('button');
+      close.type = 'button';
+      close.className = 'icon-button hp-panel-button';
+      close.id = 'hp-close-edit';
+      close.setAttribute('aria-label', 'Close edit mode');
+      close.append(disclosure.querySelector('svg').cloneNode(true));
+      close.querySelector('use').setAttribute('href', '/icons/pixelarticons.svg#close');
+      disclosure.after(close);
+    }
     panels[id] = panel;
     side.append(panel);
-    bindDivider(handle, panel, id);
-    listen(handle, 'dblclick', () => {
-      if (!mobile.matches) toggleTop();
-    });
-    listen(handle, 'keydown', (event) => {
-      if (mobile.matches || (id === 'tracker' && multiEdit)) return;
-      const bounds = splitBounds();
-      if (event.key === 'Enter' || event.key === ' ') {
-        event.preventDefault();
-        toggleTop();
-      } else if (bounds) {
-        const height = panel.getBoundingClientRect().height,
-          step = event.shiftKey ? 40 : 10;
-        const next = {
-          ArrowUp: height - step,
-          ArrowDown: height + step,
-          Home: bounds.min,
-          End: bounds.max,
-        }[event.key];
-        if (next !== undefined) {
-          event.preventDefault();
-          resizeTop(next, bounds);
-          onChange();
-        }
-      }
-    });
   }
   const partyHeader = panels.party.querySelector('.hp-panel-bar');
   partyHeader.insertBefore(
@@ -109,7 +77,7 @@ export function createPanels(root, preferences, onChange) {
   mapHandle.setAttribute('role', 'separator');
   mapHandle.setAttribute('aria-orientation', 'vertical');
   mapHandle.setAttribute('aria-label', 'Resize map and side panels');
-  mapHandle.setAttribute('aria-controls', 'hp-inspector-body hp-tracker-body hp-party-body');
+  mapHandle.setAttribute('aria-controls', 'hp-inspector-body hp-party-body');
   map.append(mapHandle);
   function widthBounds() {
     const style = getComputedStyle(root);
@@ -134,20 +102,15 @@ export function createPanels(root, preferences, onChange) {
     if (folded !== wasFolded) render();
     else applySizes(bounds);
   }
-  function defaultSplit() {
-    panelSplit = undefined;
-    collapsed.inspector = collapsed.tracker = false;
-  }
   function toggleMap() {
     folded = !folded;
     if (!folded) {
       mapSplit = undefined;
-      defaultSplit();
     }
     render();
     onChange();
   }
-  bindDivider(mapHandle, map, 'map');
+  bindDivider(mapHandle);
   listen(mapHandle, 'dblclick', toggleMap);
   listen(mapHandle, 'keydown', (event) => {
     const bounds = widthBounds(),
@@ -181,74 +144,30 @@ export function createPanels(root, preferences, onChange) {
       }
     }
   });
-  function splitBounds() {
-    if (mobile.matches || partyMode || folded || multiEdit) return null;
-    const top = order()[0],
-      lower = order()[1];
-    const min = panels[top].querySelector('.hp-panel-bar').getBoundingClientRect().height + 2;
-    const bottom = panels[lower].querySelector('.hp-panel-bar').getBoundingClientRect().height + 2;
-    const available = Math.max(
-      min + bottom,
-      side.clientHeight - parseFloat(getComputedStyle(side).rowGap),
-    );
-    return { id: top, lower, min, max: available - bottom, available };
-  }
-  function defaultTop(bounds) {
-    const inspector = clamp(overviewHeight, bounds.min, bounds.max);
-    return order()[0] === 'inspector' ? inspector : bounds.available - inspector;
-  }
-  function resizeTop(height, bounds = splitBounds()) {
-    if (!bounds) return;
-    const next = clamp(height, bounds.min, bounds.max);
-    const topClosed = next <= bounds.min + 3;
-    const lowerClosed = !topClosed && next >= bounds.max - 3;
-    panelSplit = next / bounds.available;
-    if (collapsed[bounds.id] !== topClosed || collapsed[bounds.lower] !== lowerClosed) {
-      collapsed[bounds.id] = topClosed;
-      collapsed[bounds.lower] = lowerClosed;
-      render();
-    } else applySizes(undefined, bounds);
-  }
-  function toggleTop() {
-    const bounds = splitBounds();
-    if (!bounds) return;
-    const height = panels[bounds.id].getBoundingClientRect().height;
-    if (collapsed[bounds.id] || height > defaultTop(bounds) + 3) defaultSplit();
-    else {
-      collapsed[bounds.id] = true;
-      collapsed[bounds.lower] = false;
-      panelSplit = undefined;
-    }
-    render();
-    onChange();
-  }
   function setMobileOpen(id, open) {
     mobileCollapsed[id] = !open;
     render();
     onChange();
     (open ? panels[id] : map).scrollIntoView({ block: 'start', behavior: 'instant' });
   }
-  function bindDivider(handle, panel, id) {
-    const axis = id === 'map' ? 'clientX' : 'clientY';
-    const size = id === 'map' ? 'width' : 'height';
+  function bindDivider(handle) {
     const ownsDrag = (event) => drag?.handle === handle && drag.pointerId === event.pointerId;
     listen(handle, 'pointerdown', (event) => {
-      if (drag || event.button !== 0 || mobile.matches || (id === 'tracker' && multiEdit)) return;
+      if (drag || event.button !== 0 || mobile.matches) return;
       event.preventDefault();
       handle.blur();
       drag = {
-        id,
         handle,
         pointerId: event.pointerId,
-        start: event[axis],
-        size: panel.getBoundingClientRect()[size],
+        start: event.clientX,
+        size: map.getBoundingClientRect().width,
         moved: false,
       };
       handle.setPointerCapture(event.pointerId);
     });
     listen(handle, 'pointermove', (event) => {
       if (!ownsDrag(event)) return;
-      const delta = event[axis] - drag.start;
+      const delta = event.clientX - drag.start;
       if (!drag.moved && Math.abs(delta) < 3) return;
       drag.moved = true;
       drag.pending = drag.size + delta;
@@ -264,20 +183,17 @@ export function createPanels(root, preferences, onChange) {
     const { handle, pointerId, moved } = drag;
     if (drag.pending !== undefined && save && !mobile.matches) {
       cancelAnimationFrame(measurementFrame);
-      measureOverview();
+      measureMap();
     }
     drag = undefined;
     if (handle.hasPointerCapture(pointerId)) handle.releasePointerCapture(pointerId);
     if (moved && save && !mobile.matches) onChange();
   }
-  // Measure both axes before writing either one. A drag only needs to update
-  // sizes and separator values unless it crosses a fold or collapse threshold.
-  function applySizes(columns = mobile.matches ? null : widthBounds(), bounds = splitBounds()) {
+  function applySizes(columns = mobile.matches ? null : widthBounds()) {
     let tracks = '',
       mapPercent = 60;
     if (columns && folded) {
-      const count = partyMode ? 1 : 2;
-      tracks = `minmax(0, 1fr) calc(var(--panel-rail-size) * ${count} + var(--panel-margin) * ${count - 1})`;
+      tracks = 'minmax(0, 1fr) var(--panel-rail-size)';
       mapPercent = 100;
     } else if (columns?.width) {
       const { available, unit, mapMin, sideMin } = columns;
@@ -291,80 +207,37 @@ export function createPanels(root, preferences, onChange) {
       tracks = `${width}px minmax(0, 1fr)`;
       mapPercent = (width / available) * 100;
     }
-    let rows = 'minmax(0, 1fr)';
-    if (bounds) {
-      const { id, lower, min, max, available } = bounds;
-      const height =
-        panelSplit === undefined ? defaultTop(bounds) : clamp(panelSplit * available, min, max);
-      if (collapsed[id]) rows = 'max-content minmax(0, 1fr)';
-      else if (collapsed[lower]) rows = 'minmax(0, 1fr) max-content';
-      else rows = `${height}px minmax(0, 1fr)`;
-      setPercent(
-        handles[id],
-        collapsed[id] ? 0 : collapsed[lower] ? 100 : (height / available) * 100,
-      );
-    } else if (columns && !partyMode && !folded && multiEdit) {
-      rows = journalFirst ? 'max-content minmax(0, 1fr)' : 'minmax(0, 1fr) max-content';
-    }
     setSize(root, '--workspace-columns', tracks);
-    setSize(side, '--panel-rows', rows);
     setPercent(mapHandle, mapPercent);
   }
   function render({ entering = false, changeInspector = false } = {}) {
-    const ids = partyMode ? ['party'] : order();
-    const revealed = [];
+    const id = partyMode ? 'party' : 'inspector';
+    const panel = panels[id];
+    const body = panel.querySelector('.hp-panel-body');
+    const wasHidden = panel.hidden || body.hidden;
+    const rail = !mobile.matches && folded;
+    const closed = mobile.matches && mobileCollapsed[id];
     root.dataset.inspectorMode = partyMode ? 'party' : 'hex';
-    root.dataset.panelRails = String(!mobile.matches && folded ? ids.length : 0);
-    root.style.setProperty('--visible-panel-count', String(ids.length));
-    side.style.setProperty(
-      '--panel-columns',
-      !mobile.matches && folded
-        ? `repeat(${ids.length}, var(--panel-rail-size))`
-        : 'minmax(0, 1fr)',
-    );
-    for (const id of ['inspector', 'tracker', 'party']) {
-      const panel = panels[id],
-        index = ids.indexOf(id);
-      const body = panel.querySelector('.hp-panel-body');
-      const wasHidden = panel.hidden || body.hidden;
-      panel.hidden = index < 0;
-      if (index < 0) continue;
-      if (side.children[index] !== panel) side.insertBefore(panel, side.children[index]);
-      const rail = !mobile.matches && folded;
-      const closed = mobile.matches
-        ? mobileCollapsed[id]
-        : id !== 'party' && (collapsed[id] || (id === 'tracker' && multiEdit));
-      panel.classList.toggle('is-side-collapsed', rail);
-      panel.classList.toggle('is-collapsed', closed);
-      panel.style.setProperty('--panel-column', rail ? String(index + 1) : '1');
-      panel.style.setProperty('--panel-row', rail ? '1' : String(index + 1));
-      body.hidden = closed || rail;
-      if (!body.hidden && (wasHidden || (changeInspector && id === 'inspector')))
-        revealed.push(body);
-      const heading = panel.querySelector('h2');
-      if (id === 'party') heading.classList.toggle('sr-only', !rail);
-      const handle = handles[id];
-      handle.hidden = mobile.matches || rail || partyMode || index !== 0 || multiEdit;
-      handle.setAttribute('aria-disabled', String(id === 'tracker' && multiEdit));
-      handle.tabIndex = id === 'tracker' && multiEdit ? -1 : 0;
-      const disclosure = panel.querySelector('[data-collapse]');
-      disclosure.hidden = !mobile.matches;
-      disclosure.disabled = id === 'tracker' && multiEdit;
-      disclosure.setAttribute('aria-expanded', String(!closed));
-      disclosure.setAttribute('aria-label', `${closed ? 'Open' : 'Close'} ${title(id)}`);
-      disclosure.dataset.tooltip = disclosure.disabled
-        ? 'Turn off multiselect to open Journal'
-        : `${closed ? 'Open' : 'Close'} panel`;
-      disclosure
-        .querySelector('use')
-        .setAttribute('href', `/icons/pixelarticons.svg#${closed ? 'expand' : 'collapse'}`);
-      handle.setAttribute('aria-valuemin', '0');
-      handle.setAttribute('aria-valuemax', '100');
-      handle.setAttribute(
-        'aria-valuetext',
-        closed ? 'Collapsed; activate to open' : 'Open; drag to resize',
-      );
-    }
+    root.dataset.panelRails = String(Number(rail));
+    panels.party.hidden = !partyMode;
+    panels.inspector.hidden = partyMode;
+    panel.classList.toggle('is-side-collapsed', rail);
+    panel.classList.toggle('is-collapsed', closed);
+    body.hidden = closed || rail;
+    const heading = panel.querySelector('h2');
+    heading.textContent = !partyMode && !multiEdit && selectedName ? selectedName : title(id);
+    panel.setAttribute('aria-label', title(id));
+    if (partyMode) heading.classList.toggle('sr-only', !rail);
+    const disclosure = panel.querySelector('[data-collapse]');
+    disclosure.hidden = !mobile.matches;
+    disclosure.setAttribute('aria-expanded', String(!closed));
+    disclosure.setAttribute('aria-label', `${closed ? 'Open' : 'Collapse'} ${title(id)}`);
+    disclosure.dataset.tooltip = closed ? 'Open panel' : 'Collapse panel';
+    disclosure
+      .querySelector('use')
+      .setAttribute('href', `/icons/pixelarticons.svg#${closed ? 'expand' : 'collapse'}`);
+    panels.inspector.querySelector('#hp-close-edit').hidden = !multiEdit || rail;
+    if (changeInspector || entering) body.scrollTop = 0;
     mapHandle.hidden = mobile.matches;
     mapHandle.setAttribute('aria-valuemin', '0');
     mapHandle.setAttribute('aria-valuemax', '100');
@@ -375,56 +248,43 @@ export function createPanels(root, preferences, onChange) {
         : 'Side panels open; activate to fold',
     );
     applySizes();
-    // Reveal only content, after committing the final tracks. Leave continuous
-    // divider movements and the campaign's own entrance alone.
-    if (campaignId && !entering && !drag && !root.classList.contains('hp-map-expanded'))
-      for (const body of revealed) revealUI(body);
+    if (
+      campaignId &&
+      !entering &&
+      !drag &&
+      !body.hidden &&
+      (wasHidden || changeInspector) &&
+      !root.classList.contains('hp-map-expanded')
+    )
+      revealUI(body);
   }
-  function measureOverview() {
+  function measureMap() {
     measurementFrame = undefined;
-    const overview = panels.inspector.querySelector('.hp-inspector-overview');
-    if (overview?.offsetHeight)
-      overviewHeight =
-        overview.offsetHeight + panels.inspector.querySelector('.hp-panel-bar').offsetHeight + 2;
-    const pending = drag?.pending;
-    if (pending === undefined || mobile.matches) applySizes();
+    if (drag?.pending === undefined || mobile.matches) applySizes();
     else {
+      const width = drag.pending;
       drag.pending = undefined;
-      if (drag.id === 'map') resizeMap(pending);
-      else resizeTop(pending);
+      resizeMap(width);
     }
   }
   function scheduleMeasure() {
-    measurementFrame ??= requestAnimationFrame(measureOverview);
+    measurementFrame ??= requestAnimationFrame(measureMap);
   }
   const observer = new ResizeObserver(scheduleMeasure);
   observer.observe(root);
-  observer.observe(side);
-  const contentObserver = new MutationObserver(() => {
-    const overview = panels.inspector.querySelector('.hp-inspector-overview');
-    if (overview) {
-      observer.observe(overview);
-      contentObserver.disconnect();
-    }
-  });
-  contentObserver.observe(panels.inspector.querySelector('.hp-panel-body'), {
-    childList: true,
-    subtree: true,
-  });
   listen(mobile, 'change', () => {
     finishResize();
-    if (mobile.matches) mobileCollapsed.inspector = mobileCollapsed.tracker = true;
+    if (mobile.matches) mobileCollapsed.inspector = true;
     render();
     onChange();
   });
   const visible = (id) =>
     !root.hidden &&
     !root.classList.contains('hp-map-expanded') &&
-    (mobile.matches ? !mobileCollapsed[id] : !folded && (id === 'party' || !collapsed[id]));
+    (mobile.matches ? !mobileCollapsed[id] : !folded);
   render();
   return {
     inspector: panels.inspector.querySelector('.hp-panel-body'),
-    tracker: panels.tracker.querySelector('.hp-panel-body'),
     party: panels.party.querySelector('.hp-panel-body'),
     partyHeader: panels.party.querySelector('.hp-panel-bar'),
     openInspector() {
@@ -438,15 +298,15 @@ export function createPanels(root, preferences, onChange) {
     },
     openJournal() {
       if (partyMode || multiEdit) return;
-      if (mobile.matches) mobileCollapsed.tracker = false;
-      else {
-        folded = false;
-        if (collapsed.tracker) defaultSplit();
-      }
+      if (mobile.matches) mobileCollapsed.inspector = false;
+      else folded = false;
       render();
-      panels.tracker.querySelector('.hp-panel-body').scrollTop = 0;
-      if (mobile.matches) panels.tracker.scrollIntoView({ block: 'start' });
       onChange();
+      panels.inspector.querySelector('.hp-hex-journal')?.scrollIntoView({ block: 'nearest' });
+    },
+    setHexName(name) {
+      selectedName = name;
+      if (!multiEdit) panels.inspector.querySelector('h2').textContent = name || title('inspector');
     },
     setMultiEdit(enabled) {
       if (multiEdit !== Boolean(enabled)) {
@@ -460,42 +320,29 @@ export function createPanels(root, preferences, onChange) {
         render();
       }
     },
-    journalFirst: () => journalFirst,
-    setJournalFirst(value) {
-      if (journalFirst === value) return;
-      journalFirst = value;
-      defaultSplit();
-      render();
-    },
-    enterCampaign(id, options = {}) {
+    enterCampaign(id) {
       finishResize();
       if (campaignId) campaignLayouts.set(campaignId, desktopPreferences());
       campaignId = id;
-      journalFirst = options.journalFirst ?? journalFirst;
       const layout = campaignLayouts.get(id) ?? {};
-      collapsed = { ...(layout.panelsCollapsed ?? { inspector: false, tracker: false }) };
-      if (collapsed.inspector && collapsed.tracker) collapsed[order()[1]] = false;
-      folded =
-        layout.sidePanelsFolded ?? Object.values(layout.panelsHorizontal ?? {}).some(Boolean);
-      panelSplit = layout.panelSplit;
+      folded = layout.sidePanelsFolded ?? false;
       mapSplit = layout.mapSplit;
-      mobileCollapsed.inspector = mobileCollapsed.tracker = true;
+      mobileCollapsed.inspector = true;
       render({ entering: true });
     },
     inspectorVisible: () => !partyMode && visible('inspector'),
-    journalVisible: () => !partyMode && !multiEdit && visible('tracker'),
+    journalVisible: () => !partyMode && !multiEdit && visible('inspector'),
     partyVisible: () => partyMode && visible('party'),
     preferences() {
       const layouts = new Map(campaignLayouts);
       if (campaignId) layouts.set(campaignId, desktopPreferences());
-      return { journalFirst, campaignPanels: Object.fromEntries(layouts) };
+      return { campaignPanels: Object.fromEntries(layouts) };
     },
     dispose() {
       finishResize(false);
       listeners.abort();
       cancelAnimationFrame(measurementFrame);
       observer.disconnect();
-      contentObserver.disconnect();
       delete root.dataset.panelRails;
       root.style.removeProperty('--workspace-columns');
       mapHandle.remove();

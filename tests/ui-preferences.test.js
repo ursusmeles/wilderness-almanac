@@ -29,9 +29,8 @@ test('campaign UI choices remain scoped, validated and separate from campaign da
   assert.deepEqual(readUIPreferences(storage), {
     motion: true,
     timeIncrement: 'week',
-    journalFirst: false,
     campaignSettings: {
-      first: { motion: false, journalFirst: true, timeIncrement: 'day' },
+      first: { motion: false, timeIncrement: 'day' },
       second: { motion: true, timeIncrement: 'session' },
     },
   });
@@ -73,14 +72,6 @@ test('localStorage only receives validated noncritical UI preferences', () => {
     motion: false,
     defaultTimeOfDay: 'night',
     settingsOpen: true,
-    campaignPanels: {
-      adventure: {
-        panelSplit: 0.4,
-        panelOrder: ['tracker', 'inspector'],
-        panelsCollapsed: { tracker: true, inspector: false },
-        panelsHorizontal: { tracker: false, inspector: true },
-      },
-    },
   });
   assert.equal(readUIPreferences(storage).motion, false);
   saveUIPreferences(storage, {
@@ -95,12 +86,12 @@ test('localStorage only receives validated noncritical UI preferences', () => {
 test('campaign panel splits accept only finite proportions', () => {
   let saved;
   const storage = { getItem: () => saved, setItem: (_, value) => (saved = value) };
-  for (const panelSplit of [0, 0.4, 1]) {
-    saveUIPreferences(storage, { campaignPanels: { adventure: { panelSplit } } });
-    assert.equal(readUIPreferences(storage).campaignPanels.adventure.panelSplit, panelSplit);
+  for (const mapSplit of [0, 0.4, 1]) {
+    saveUIPreferences(storage, { campaignPanels: { adventure: { mapSplit } } });
+    assert.equal(readUIPreferences(storage).campaignPanels.adventure.mapSplit, mapSplit);
   }
-  for (const panelSplit of [-1, 1.1, Infinity, NaN, '0.4']) {
-    saveUIPreferences(storage, { campaignPanels: { adventure: { panelSplit } } });
+  for (const mapSplit of [-1, 1.1, Infinity, NaN, '0.4']) {
+    saveUIPreferences(storage, { campaignPanels: { adventure: { mapSplit } } });
     assert.deepEqual(readUIPreferences(storage), {});
   }
 });
@@ -112,8 +103,8 @@ test('campaign panel layouts stay separate and ignore legacy global layouts and 
     panelsCollapsed: { tracker: true, inspector: true },
     panelsHorizontal: { tracker: true, inspector: true },
     campaignPanels: {
-      first: { panelsCollapsed: { tracker: false, inspector: true } },
-      second: { panelsHorizontal: { tracker: true, inspector: false } },
+      first: { sidePanelsFolded: true },
+      second: { mapSplit: 0.6 },
       invalid: { panelOrder: ['tracker', 'tracker'], panelsCollapsed: { tracker: 'yes' } },
       null: null,
       array: [],
@@ -124,8 +115,8 @@ test('campaign panel layouts stay separate and ignore legacy global layouts and 
   const storage = { getItem: () => source, setItem: (_, value) => (source = value) };
   const expected = {
     campaignPanels: {
-      first: { panelsCollapsed: { tracker: false, inspector: true } },
-      second: { panelsHorizontal: { tracker: true, inspector: false } },
+      first: { sidePanelsFolded: true },
+      second: { mapSplit: 0.6 },
     },
   };
   assert.deepEqual(readUIPreferences(storage), expected);
@@ -165,13 +156,12 @@ test('earlier UI namespaces retain preferences until a current preference is sav
   assert.equal(values.has('previous-product:ui-v1'), true);
 });
 
-test('global tool order and per-campaign map widths/folding validate separately from campaign content', () => {
+test('per-campaign map widths/folding validate separately from campaign content', () => {
   let source;
   const storage = { getItem: () => source, setItem: (_, value) => (source = value) };
   const preferences = {
-    journalFirst: true,
     campaignPanels: {
-      first: { mapSplit: 0.6, sidePanelsFolded: true, panelSplit: 0.3 },
+      first: { mapSplit: 0.6, sidePanelsFolded: true },
       second: { mapSplit: 0.4, sidePanelsFolded: false },
     },
   };

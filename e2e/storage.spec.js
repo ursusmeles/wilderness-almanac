@@ -1,3 +1,4 @@
+import { goToHex } from './map-navigation.js';
 import { seedCampaigns } from './data.js';
 import { test, expect } from '@playwright/test';
 import { readFile } from 'node:fs/promises';
@@ -628,7 +629,7 @@ test('retry saving after deleting the last-opened campaign commits deletion and 
   await page.getByRole('button', { name: 'Enter Test campaign', exact: true }).click();
   await expect(page.locator('#hp-scene canvas')).toBeVisible();
   await expect(page.locator('#campaign-menu')).toBeHidden();
-  await page.locator('#hp-selection').selectOption('0,0');
+  await goToHex(page, '0,0');
   await expect(page.locator('#campaign-workspace')).not.toHaveAttribute('inert');
   await expect
     .poll(async () => (await stored()).settings.find(({ id }) => id === 'activeCampaign')?.value)
@@ -692,7 +693,7 @@ test('the app reloads, reports failed saves and downloads unsaved changes', asyn
   await page.getByRole('button', { name: 'Enter Test campaign', exact: true }).click();
   await expect(page.locator('#hp-scene canvas')).toBeVisible();
   await expect(page.locator('#campaign-menu')).toBeHidden();
-  await page.locator('#hp-selection').selectOption('0,0');
+  await goToHex(page, '0,0');
   await expect(page.locator('#hp-scene canvas')).toBeVisible();
   await expect(page.locator('#campaign-workspace')).not.toHaveAttribute('inert');
   await page.getByRole('switch', { name: 'Visited', exact: true }).click();
@@ -701,7 +702,7 @@ test('the app reloads, reports failed saves and downloads unsaved changes', asyn
   await page.getByRole('button', { name: 'Enter Test campaign', exact: true }).click();
   await expect(page.locator('#hp-scene canvas')).toBeVisible();
   await expect(page.locator('#campaign-menu')).toBeHidden();
-  await page.locator('#hp-selection').selectOption('0,0');
+  await goToHex(page, '0,0');
   await expect(page.locator('#campaign-workspace')).not.toHaveAttribute('inert');
   await expect(page.getByRole('switch', { name: 'Visited', exact: true })).toHaveAttribute(
     'aria-checked',
@@ -727,7 +728,7 @@ test('the app reloads, reports failed saves and downloads unsaved changes', asyn
   await page.getByRole('button', { name: 'Enter Test campaign', exact: true }).click();
   await expect(page.locator('#hp-scene canvas')).toBeVisible();
   await expect(page.locator('#campaign-menu')).toBeHidden();
-  await page.locator('#hp-selection').selectOption('0,0');
+  await goToHex(page, '0,0');
   await expect(page.locator('#campaign-workspace')).not.toHaveAttribute('inert');
   await expect(page.getByRole('switch', { name: 'Visited', exact: true })).toHaveAttribute(
     'aria-checked',

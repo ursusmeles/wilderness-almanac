@@ -56,7 +56,6 @@ let disposed = false;
 const initialVariant =
   linked.variant ?? (linked.seed && linked.seed !== saved.seed ? 0 : (saved.variant ?? 0));
 let defaultMovement = saved.motion ?? true;
-let defaultJournalFirst = saved.journalFirst ?? false;
 const campaignSettings = Object.assign(Object.create(null), saved.campaignSettings);
 let defaultTimeOfDay = saved.defaultTimeOfDay ?? 'dawn';
 let defaultMapArtStyle = saved.defaultMapArtStyle ?? 'low-poly';
@@ -96,7 +95,6 @@ function persistPreferences() {
   return saveUIPreferences(storage, {
     ...panels.preferences(),
     motion: defaultMovement,
-    journalFirst: defaultJournalFirst,
     defaultTimeOfDay,
     defaultMapArtStyle,
     timeIncrement: defaultTimeIncrement,
@@ -179,9 +177,7 @@ async function openCampaign(
         element('find-party').querySelector('svg').removeAttribute('hidden');
         panels.setMultiEdit(false);
         panels.setInspectorMode('hex');
-        panels.enterCampaign(campaign.id, {
-          journalFirst: campaignSettings[campaign.id]?.journalFirst ?? defaultJournalFirst,
-        });
+        panels.enterCampaign(campaign.id);
       },
       async () => {
         view ??= loadMapView();
@@ -245,12 +241,13 @@ function applyWorkspaceTheme() {
   const colors = campaign?.colors ?? initialColors;
   const { panel, ...roles } = campaignUITheme(colors, document.documentElement.dataset.theme);
   if (
-    root.style.getPropertyValue('--hp-bg') !== roles.bg ||
-    root.style.getPropertyValue('--hp-text') !== roles.text
+    document.body.style.getPropertyValue('--hp-bg') !== roles.bg ||
+    document.body.style.getPropertyValue('--hp-text') !== roles.text
   )
     changingTheme(root);
-  for (const [role, value] of Object.entries(roles)) root.style.setProperty(`--hp-${role}`, value);
-  root.style.setProperty('--hp-panel-bg', panel);
+  for (const [role, value] of Object.entries(roles))
+    document.body.style.setProperty(`--hp-${role}`, value);
+  document.body.style.setProperty('--hp-panel-bg', panel);
   root.style.setProperty(
     '--hp-map-bg',
     campaignMapBackground(colors, campaign?.timeOfDay, document.documentElement.dataset.theme),
@@ -313,12 +310,10 @@ const paletteManager = createPaletteManager({
 });
 const settings = createSettings({
   library: paletteLibrary,
-  canRegenerate: () => !workspace?.snapshot()?.campaign.fogOfWar,
   read: () => ({
     defaultTimeOfDay,
     defaultMapArtStyle,
     motion: defaultMovement,
-    journalFirst: defaultJournalFirst,
     timeIncrement: defaultTimeIncrement,
     theme: uiTheme.preference(),
   }),
@@ -331,7 +326,6 @@ const settings = createSettings({
     defaultMapArtStyle = values.defaultMapArtStyle;
     defaultTimeIncrement = timeIncrementLabels(values.timeIncrement).unit;
     defaultMovement = values.motion;
-    defaultJournalFirst = values.journalFirst;
     uiTheme.choose(values.theme);
     const uiSaved = persistPreferences();
     const revision = ++preferencesRevision;

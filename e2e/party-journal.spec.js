@@ -1,3 +1,4 @@
+import { goToHex, expectSelection } from './map-navigation.js';
 import { test, expect } from '@playwright/test';
 
 async function showEntryActions(target, isMobile) {
@@ -130,7 +131,7 @@ test('map and Journal reveal the same Arcana and oracle results without duplicat
   });
   await page.keyboard.press('Escape');
   if (!isMobile) {
-    await expect(page.locator('#hp-selection')).toHaveValue('0,0');
+    await expectSelection(page, '0,0');
     await page.locator('#hp-find-party').click();
   }
   await expect(journal.locator('.hp-journal-abstract')).toHaveCount(1);
@@ -155,6 +156,47 @@ test('map and Journal reveal the same Arcana and oracle results without duplicat
   await expect(abstract).toHaveText(draw);
   await expect(journal.locator('.hp-journal-oracle kbd')).toHaveText(['6', '4']);
   expect(errors).toEqual([]);
+});
+
+test('new journal entries collapse earlier oracle and abstract artwork, including reopened results', async ({
+  page,
+  isMobile,
+}, info) => {
+  await page.goto('/?seed=heliotest&generator=10');
+  await page.locator('#hp-find-party').click();
+  const log = page.locator('#hp-journal-entries');
+  const oracle = log.locator('.hp-journal-oracle');
+  const draw = log.locator('.hp-journal-abstract');
+  const art = (row) => row.locator('.hp-journal-artwork');
+  const toggle = async (row) => {
+    const text = row.locator('.hp-journal-entry-text');
+    if (isMobile) await text.tap();
+    else await text.click();
+  };
+  async function add(text) {
+    await page.locator('#hp-journal-input').fill(text);
+    await page.locator('#hp-journal-add').click();
+    if (text.startsWith('/')) await page.locator('#hp-journal-reveal .primary-button').click();
+  }
+  await add('/oracle');
+  await expect(art(oracle)).toBeVisible();
+  await add('/abstract');
+  await expect(art(oracle)).toBeHidden();
+  await expect(art(draw)).toBeVisible();
+  await toggle(oracle);
+  await expect(art(oracle)).toBeVisible();
+  await add('We reach the old ford.');
+  await add('We cross at dawn.');
+  await page.screenshot({ path: info.outputPath('journal-spacing.png'), scale: 'css' });
+  await expect(art(oracle)).toBeHidden();
+  await expect(art(draw)).toBeHidden();
+  await toggle(draw);
+  await expect(art(draw)).toBeVisible();
+  await page.screenshot({ path: info.outputPath('journal-expanded.png'), scale: 'css' });
+  await toggle(draw);
+  await expect(art(draw)).toBeHidden();
+  await toggle(oracle);
+  await expect(art(oracle)).toBeVisible();
 });
 
 test('oracle entries show a single result badge with modifiers, copy and reroll preserved', async ({
@@ -286,7 +328,7 @@ test('journal selection, week pages, commands, mentions and entry actions work o
   page.on('pageerror', (error) => errors.push(error.message));
   await page.goto('/?seed=heliotest&generator=10');
   const workspace = page.locator('#campaign-workspace'),
-    title = page.locator('#hp-tracker-title');
+    title = page.locator('#hp-inspector-title');
   const input = page.locator('#hp-journal-input'),
     entries = page.locator('#hp-journal-entries');
   const add = page.locator('#hp-journal-add'),
@@ -299,7 +341,7 @@ test('journal selection, week pages, commands, mentions and entry actions work o
       await page.locator('#hp-journal-reveal .primary-button').click();
   }
   await expect(workspace).toHaveAttribute('data-hex-count', '7');
-  await expect(title).toHaveText('Journal');
+  await expect(title).not.toHaveText('Hex Explorer');
   await expect(input).toBeHidden();
   await page.locator('#hp-find-party').click();
   await expect(page.locator('.hp-party-panel')).toBeVisible();
@@ -416,10 +458,10 @@ test('journal selection, week pages, commands, mentions and entry actions work o
   await expect(note).toHaveAttribute('data-entry-id', noteId);
   await expect(add).toHaveText('Add to Journal');
 
-  await page.locator('#hp-selection').selectOption('1,0');
-  await expect(title).toHaveText('Journal');
+  await goToHex(page, '1,0');
+  await expect(title).not.toHaveText('Hex Explorer');
   await expect(input).toBeHidden();
-  const inspectorName = await page.locator('#hp-hex-name').textContent();
+  const inspectorName = await page.locator('#hp-inspector-title').textContent();
   await page.locator('#hp-find-party').click();
   await expect(page.locator('.hp-party-panel')).toBeVisible();
   await expect(page.locator('#hp-party-name')).toHaveValue('Adventurers');
@@ -549,15 +591,14 @@ test('the map action follows hex and party selection and clears on empty clicks'
   await page.goto('/?seed=heliotest&generator=10');
   const root = page.locator('#campaign-workspace');
   const action = page.locator('#hp-explore-map');
-  const selection = page.locator('#hp-selection');
   const canvas = page.locator('#hp-scene canvas');
   const outside = page.locator('.hp-title');
   const clear = async () => {
     await expect(root).toHaveAttribute('data-selected', '');
     await expect(root).toHaveAttribute('data-selection-count', '0');
-    await expect(selection).toHaveValue('');
+    await expectSelection(page, '');
     await expect(action).toBeHidden();
-    await expect(page.locator('#hp-hex-name')).toBeHidden();
+    await expect(page.locator('#hp-inspector-title')).toHaveText('Hex Explorer');
     await expect(page.locator('#hp-tracker-body .hp-hex-toolbar')).toBeHidden();
   };
   await expect(action).toHaveAccessibleName('Explore');
@@ -568,7 +609,7 @@ test('the map action follows hex and party selection and clears on empty clicks'
   else await canvas.click({ position });
   await clear();
   await page.screenshot({ path: info.outputPath('no-active-hex.png') });
-  await selection.selectOption('0,0');
+  await goToHex(page, '0,0');
   await action.click();
   await page.locator('#exploration-continue').click();
   await expect(action).toHaveAccessibleName('View discoveries');
@@ -577,21 +618,22 @@ test('the map action follows hex and party selection and clears on empty clicks'
   await outside.click();
   await clear();
   await page.locator('#hp-find-party').click();
-  await expect(selection).toHaveValue('__party__');
+  await expectSelection(page, '__party__');
   await expect(action).toHaveAccessibleName('View discoveries');
   await expect(action).toBeVisible();
-  await selection.selectOption('0,0');
+  await goToHex(page, '0,0');
   await expect(action).toHaveAccessibleName('View discoveries');
   await expect(action).toBeVisible();
   if (!isMobile) {
     await page.locator('#hp-hex-edit').click();
-    await page.locator('#hp-hex-terrain').selectOption('meadow');
-    await canvas.click({ position });
+    await page.locator('#hp-batch-terrain').selectOption('meadow');
+    await page.locator('#hp-close-edit').click();
     const guard = page.getByRole('dialog', { name: 'Unsaved edits' });
     await guard.getByRole('button', { name: 'Keep editing' }).click();
-    await expect(selection).toHaveValue('0,0');
-    await outside.click();
+    await expectSelection(page, '0,0');
+    await page.locator('#hp-batch-off').click();
     await guard.getByRole('button', { name: 'Discard changes' }).click();
+    await outside.click();
     await clear();
   }
   expect(errors).toEqual([]);
@@ -680,6 +722,7 @@ test('exploration links both Journals, protects drafts and saves edits with Undo
   await expect(page.locator('#hp-party-explored')).toHaveText('1');
   await expect(input).toHaveValue('Keep this draft');
   const first = log.locator('.hp-discovery-list li > p').first();
+  await expect(first).toBeHidden();
   await expect(first).toHaveText(/.+/);
   const original = await first.innerText();
   await expect(result).toContainText(original);
@@ -690,6 +733,7 @@ test('exploration links both Journals, protects drafts and saves edits with Undo
   await expect(result).toContainText(original);
   await result.getByRole('button', { name: 'Continue' }).click();
   await expect(log).toHaveCount(1);
+  await log.getByText('Show discoveries').click();
   await expect(first).toHaveText(original);
   await page.screenshot({ path: info.outputPath('party-explore.png'), fullPage: true });
   await log.locator('[data-mention-type="hex"]').click();
@@ -743,6 +787,7 @@ test('exploration links both Journals, protects drafts and saves edits with Undo
   await expect(log).toHaveCount(1);
   await expect(log).toContainText('A brass key');
   await expect(first).toHaveText(original);
+  await log.getByText('Show discoveries').click();
   const loggedKey = log.locator('.hp-discovery-list > li').filter({ hasText: 'A brass key' });
   await showEntryActions(loggedKey.locator('.hp-discovery-category'), isMobile);
   await loggedKey.getByRole('button', { name: 'Add note' }).click();
@@ -808,14 +853,13 @@ test('GM preparation stays out of the party log and fog hides unvisited discover
   await page.goto('/?seed=heliotest&generator=10');
   const party = page.locator('#hp-find-party');
   const hex = page.locator('#hp-tracker-body');
-  const selection = page.locator('#hp-selection');
   const fog = page.locator('#hp-fog');
   const log = page.locator('#hp-journal-entries .hp-journal-explore');
   const explore = page.locator('[data-journal-command="/explore"]');
   const proceed = page.locator('#exploration-continue');
-  await selection.selectOption('1,0');
+  await goToHex(page, '1,0');
   if (!(await hex.isVisible()))
-    await page.locator('[data-collapse][aria-controls="hp-tracker-body"]').click();
+    await page.locator('[data-collapse][aria-controls="hp-inspector-body"]').click();
   await hex.getByRole('button', { name: 'Explore hex' }).click();
   await proceed.click();
   const results = hex.locator('.hp-discovery-list li > p');
@@ -848,7 +892,7 @@ test('GM preparation stays out of the party log and fog hides unvisited discover
   await log.focus();
   await log.getByRole('button', { name: 'Undo exploration' }).click();
   await expect(log).toHaveCount(0);
-  await selection.selectOption('1,0');
+  await goToHex(page, '1,0');
   await fog.click();
   await expect(results.first()).toHaveText(original[0]);
   expect(errors).toEqual([]);
@@ -893,6 +937,7 @@ test('visited discoveries stay editable, copyable and regenerable under fog in b
   await expect(descriptions).toHaveCount(1);
   await expect(descriptions).not.toHaveText('A sealed letter.');
   await proceed.click();
+  await log.getByText('Show discoveries').click();
   const manual = log.locator('li').filter({ has: page.locator('.hp-hex-period') });
   await showEntryActions(manual.locator('.hp-discovery-category'), isMobile);
   await expect(manual.locator('.hp-hex-actions')).toHaveCSS('opacity', '1');
@@ -945,7 +990,7 @@ test('keyboard note actions keep focus and retain the hex Journal controls', asy
   await expect(page.locator('#campaign-workspace')).not.toHaveAttribute('inert');
   const hex = page.locator('#hp-tracker-body');
   if (!(await hex.isVisible()))
-    await page.locator('[data-collapse][aria-controls="hp-tracker-body"]').press('Enter');
+    await page.locator('[data-collapse][aria-controls="hp-inspector-body"]').press('Enter');
   const add = hex.locator('.hp-hex-footer').getByRole('button', { name: 'Add note' });
   const note = hex.locator('.hp-hex-note');
   const edit = note.getByRole('button', { name: 'Edit', exact: true });
@@ -1004,7 +1049,7 @@ test('manual discoveries can be drafted before exploring and reference the campa
   async function openJournal() {
     await expect(page.locator('#hp-scene canvas')).toBeVisible();
     if (!(await hex.isVisible()))
-      await page.locator('[data-collapse][aria-controls="hp-tracker-body"]').click();
+      await page.locator('[data-collapse][aria-controls="hp-inspector-body"]').click();
     await expect(add).toBeVisible();
   }
   await openJournal();
@@ -1023,7 +1068,7 @@ test('manual discoveries can be drafted before exploring and reference the campa
   await page.locator('#hp-find-party').click();
   await page.locator('[data-week-page="last"]').click();
   await page.locator('#hp-journal-start').click();
-  await page.locator('#hp-selection').selectOption('0,0');
+  await goToHex(page, '0,0');
   await openJournal();
   await add.click();
   for (const query of ['@party', '$1,0', '#1', '@item']) {

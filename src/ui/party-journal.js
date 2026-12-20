@@ -77,7 +77,6 @@ export function createPartyJournal(
     onSubmit,
     onNextWeek,
     onMention,
-    onView,
     onDiscoveryPrompt,
     onEntryAction,
     onEdit,
@@ -106,7 +105,7 @@ export function createPartyJournal(
   listen(write, 'click', () => input.focus());
   empty.append(emptyMessage, write);
   const drafts = new Map();
-  const artworkOverrides = new Map();
+  const expandedArtwork = new Set();
   let state,
     campaignId,
     journal,
@@ -115,6 +114,7 @@ export function createPartyJournal(
     viewedWeek = 1,
     range,
     helpWeek;
+  const shownDiscoveries = new Set();
   let rows = new Map(),
     entries = [],
     pinned = true,
@@ -274,12 +274,11 @@ export function createPartyJournal(
       node.append(paragraph);
     }
   }
-  function artworkDisclosure(node, entry, defaultOpen) {
+  function artworkDisclosure(node) {
     if (!node.querySelector('.hp-journal-artwork')) return;
     const disclosure = document.createElement('details'),
       summary = document.createElement('summary');
     disclosure.className = 'hp-journal-disclosure';
-    disclosure.open = artworkOverrides.get(entry.id) ?? defaultOpen;
     summary.className = 'hp-journal-entry-summary';
     // Summary content stays phrasing content, including the existing action buttons.
     for (const child of [...node.children]) {
@@ -293,7 +292,7 @@ export function createPartyJournal(
     disclosure.append(summary);
     node.replaceChildren(disclosure);
   }
-  function entryNode(entry, help = false, defaultArtworkOpen = false, prior) {
+  function entryNode(entry, help = false, prior) {
     const node = cloneTemplate('party-journal-entry-template').firstElementChild;
     node.classList.add(`hp-journal-${entry.kind}`);
     node.dataset.entryId = help ? 'help' : String(entry.id);
@@ -309,12 +308,13 @@ export function createPartyJournal(
         appendText(heading, entry);
         // A note save refreshes exploration rows while the dialog holds its invoker.
         const view =
-          prior?.querySelector('.hp-view-discoveries') ?? document.createElement('button');
+          prior?.querySelector('.hp-toggle-discoveries') ?? document.createElement('button');
         view.type = 'button';
-        view.className = 'hp-view-discoveries';
-        view.dataset.entryAction = 'view';
-        view.setAttribute('aria-haspopup', 'dialog');
-        view.textContent = 'View discoveries';
+        view.className = 'hp-toggle-discoveries';
+        view.dataset.entryAction = 'toggle-discoveries';
+        const expanded = shownDiscoveries.has(entry.id);
+        view.setAttribute('aria-expanded', String(expanded));
+        view.textContent = expanded ? 'Hide discoveries' : 'Show discoveries';
         const prompt = (action, data, text) => (event) => {
           if (!showing() || isBusy()) return;
           onDiscoveryPrompt(
@@ -348,6 +348,12 @@ export function createPartyJournal(
               discoveryHeading(label, row, description, prompt, error),
           },
         );
+        view.hidden = !discoveries;
+        if (discoveries) {
+          discoveries.list.id = 'hp-party-discoveries-' + entry.id;
+          discoveries.list.hidden = !expanded;
+          view.setAttribute('aria-controls', discoveries.list.id);
+        }
         if (state.canUndo && state.explorationUndoKey === entry.key) {
           const undo = node.querySelector('[data-entry-action="undo"]');
           undo.hidden = false;
@@ -384,7 +390,7 @@ export function createPartyJournal(
     }
     node.querySelector('[data-entry-action="edit"]').hidden = entry.kind !== 'note';
     node.querySelector('[data-entry-action="delete"]').hidden = isAutomatedJournalEntry(entry);
-    artworkDisclosure(node, entry, defaultArtworkOpen);
+    artworkDisclosure(node);
     return node;
   }
   function atEnd() {
@@ -436,23 +442,19 @@ export function createPartyJournal(
     el('newer').hidden = next || range.end === entries.length;
     el('new-week').hidden = !next;
     entriesHost.hidden = next;
-    const latestArtwork = new Set([
-      journal?.findLast((entry) => entry.kind === 'abstract')?.id,
-      journal?.findLast((entry) => entry.kind === 'oracle')?.id,
-    ]);
     const previous = rows;
     rows = new Map();
     const nodes = [];
     for (const entry of entries.slice(range.start, range.end)) {
       const prior = previous.get(entry.id);
-      const artworkOpen = artworkOverrides.get(entry.id) ?? latestArtwork.has(entry.id);
       const reusable =
         prior?.entry === entry &&
-        prior.artworkOpen === artworkOpen &&
         !(refreshDiscoveries && entry.kind === 'explore') &&
         !(refreshMentions && entry.mentions?.some((ref) => ref.type === 'hex'));
-      const node = reusable ? prior.node : entryNode(entry, false, artworkOpen, prior?.node);
-      rows.set(entry.id, { entry, node, artworkOpen });
+      const node = reusable ? prior.node : entryNode(entry, false, prior?.node);
+      const disclosure = reusable ? prior.disclosure : node.querySelector('.hp-journal-disclosure');
+      if (disclosure) disclosure.open = expandedArtwork.has(entry.id);
+      rows.set(entry.id, { entry, node, disclosure });
       nodes.push(node);
     }
     refreshDiscoveries = refreshMentions = false;
@@ -535,7 +537,9 @@ export function createPartyJournal(
     const disclosure = row?.querySelector('.hp-journal-disclosure');
     if (!disclosure || isBusy()) return;
     disclosure.open = !disclosure.open;
-    artworkOverrides.set(Number(row.dataset.entryId), disclosure.open);
+    const id = Number(row.dataset.entryId);
+    if (disclosure.open) expandedArtwork.add(id);
+    else expandedArtwork.delete(id);
   }
   listen(entriesHost, 'keydown', (event) => {
     if (
@@ -609,8 +613,14 @@ export function createPartyJournal(
           : state.campaign.journal?.find((entry) => entry.id === Number(id));
       if (!entry) return;
       const action = button.dataset.entryAction;
-      if (action === 'view') {
-        if (showing()) onView(entry.key);
+      if (action === 'toggle-discoveries') {
+        const list = row.querySelector('.hp-discovery-list');
+        if (!list) return;
+        list.hidden = !list.hidden;
+        if (list.hidden) shownDiscoveries.delete(entry.id);
+        else shownDiscoveries.add(entry.id);
+        button.setAttribute('aria-expanded', String(!list.hidden));
+        button.textContent = list.hidden ? 'Show discoveries' : 'Hide discoveries';
         return;
       }
       if (action === 'copy') {
@@ -713,6 +723,7 @@ export function createPartyJournal(
     }
     error();
     if (outcome.help) {
+      expandedArtwork.clear();
       helpWeek = viewedWeek;
       paint('reset');
     } else if (outcome.clear) {
@@ -817,6 +828,13 @@ export function createPartyJournal(
     )
       return;
 
+    const newest = state.campaign.journal?.at(-1);
+    // Appends collapse manual expansions too. Editing an entry, paging and
+    // switching panels keep the reader's choices.
+    if (changedCampaign || newest?.id > (journal?.at(-1)?.id ?? 0)) {
+      expandedArtwork.clear();
+      if (newest?.kind === 'abstract' || newest?.kind === 'oracle') expandedArtwork.add(newest.id);
+    }
     if (journal !== state.campaign.journal) helpWeek = undefined;
     journal = state.campaign.journal;
     if (changedCampaign || changedIncrement) rows.clear();
@@ -827,7 +845,7 @@ export function createPartyJournal(
       saveDraft();
       campaignId = state.campaign.id;
       viewedWeek = nextWeek;
-      if (changedCampaign) artworkOverrides.clear();
+      if (changedCampaign) shownDiscoveries.clear();
       clearInactive();
       restoreDraft();
     }

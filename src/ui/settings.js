@@ -8,7 +8,6 @@ export function createSettings({
   onSave,
   readCampaign,
   onCampaignSave,
-  canRegenerate = () => true,
 }) {
   const dialog = document.getElementById('settings-dialog');
   document.body.append(dialog);
@@ -24,8 +23,7 @@ export function createSettings({
     saving = false,
     revision = 0;
   let mode = 'defaults',
-    campaignId,
-    regenerate = false;
+    campaignId;
 
   const selected = (name) => el(name).querySelector('input:checked').value;
   function select(name, value) {
@@ -36,8 +34,7 @@ export function createSettings({
     defaultPalette: el('palette').value,
     defaultTimeOfDay: selected('time'),
     defaultMapArtStyle: selected('art-style'),
-    motion: selected('motion') === 'true',
-    journalFirst: selected('panel-order') === 'tracker',
+    motion: el('motion').checked,
     timeIncrement: selected('time-increment'),
     theme: selected('theme'),
   });
@@ -51,7 +48,6 @@ export function createSettings({
   function sync() {
     const unchanged =
       !pendingImport &&
-      !regenerate &&
       !palettesChanged() &&
       JSON.stringify(values()) === JSON.stringify(current());
     const disabled = reading || saving || unchanged;
@@ -63,11 +59,6 @@ export function createSettings({
     for (const control of dialog.querySelectorAll('button, select, input'))
       if (control !== el('save')) control.disabled = saving;
     if (importButton.disabled !== (reading || saving)) importButton.disabled = reading || saving;
-    el('regenerate').disabled = saving || (mode === 'campaign' && !canRegenerate());
-    el('regenerate').checked = regenerate;
-    el('regeneration-help').textContent = canRegenerate()
-      ? 'Save reshuffles unlocked scenery and resets unlocked crop choices. You can undo this on the map.'
-      : 'Turn off fog of war to shuffle map details.';
   }
   function palettes(selected = el('palette').value) {
     const entries = library.all();
@@ -90,7 +81,7 @@ export function createSettings({
     if (mode === 'campaign' && current().defaultPalette === 'custom') {
       const custom = document.createElement('option');
       custom.value = 'custom';
-      custom.textContent = 'Current campaign colours';
+      custom.textContent = 'Current colours';
       el('palette').append(custom);
     }
     const value =
@@ -105,7 +96,6 @@ export function createSettings({
     if (saving) return;
     revision++;
     pendingImport = null;
-    regenerate = false;
     fileInput.value = '';
     dialog.close();
   }
@@ -115,38 +105,33 @@ export function createSettings({
     dialog.dataset.scope = mode;
     campaignId = campaign ? readCampaign().id : undefined;
     el('title').textContent = campaign ? 'Appearance' : 'Settings';
-    el('regeneration').hidden = !campaign;
     el('import-group').hidden = campaign;
     const labels = {
-      motion: campaign ? 'Campaign animation' : 'Default animation preference',
-      time: campaign ? 'Campaign time of day' : 'Default time of day',
-      'time-increment': campaign ? 'Campaign time increment' : 'Default campaign time increment',
-      'art-style': campaign ? 'Campaign map art style' : 'Default map art style',
-      'panel-order': campaign ? 'Campaign top panel' : 'Top panel',
+      time: campaign ? 'Time of day' : 'Default time of day',
+      'time-increment': campaign ? 'Time increment' : 'Default campaign time increment',
+      'art-style': campaign ? 'Map art style' : 'Default map art style',
       theme: 'App theme',
     };
     for (const [name, label] of Object.entries(labels))
       el(name).querySelector('legend').textContent = label;
     dialog.querySelector('label[for="settings-palette"]').textContent = campaign
-      ? 'Campaign palette'
+      ? 'Palette'
       : 'Default palette';
     const saved = current();
     revision++;
     reading = false;
     pendingImport = null;
-    regenerate = false;
     fileInput.value = '';
     palettes(saved.defaultPalette);
     select('time', saved.defaultTimeOfDay);
     select('art-style', saved.defaultMapArtStyle);
-    select('panel-order', saved.journalFirst ? 'tracker' : 'inspector');
     select('time-increment', saved.timeIncrement);
-    select('motion', saved.motion);
+    el('motion').checked = saved.motion;
     select('theme', saved.theme);
     el('filename').textContent = 'No file selected';
     el('message').textContent = '';
     sync();
-    openDialog(dialog, el('motion').querySelector('input:checked'));
+    openDialog(dialog, el('theme').querySelector('input:checked'));
     dialog.querySelector('.settings-content').scrollTop = 0;
   }
   listen(document.getElementById('open-settings'), 'click', () => open());
@@ -154,7 +139,7 @@ export function createSettings({
     if (mode === 'defaults') library.setDefault(el('palette').value);
     sync();
   });
-  for (const name of ['motion', 'time', 'art-style', 'time-increment', 'panel-order', 'theme'])
+  for (const name of ['motion', 'time', 'art-style', 'time-increment', 'theme'])
     listen(el(name), 'change', sync);
   listen(document.getElementById('palette-manager-dialog'), 'close', () => {
     if (!dialog.open) return;
@@ -163,10 +148,6 @@ export function createSettings({
   });
   listen(el('cancel'), 'click', discard);
   listen(el('close'), 'click', discard);
-  listen(el('regenerate'), 'change', () => {
-    regenerate = mode === 'campaign' && canRegenerate() && el('regenerate').checked;
-    sync();
-  });
   listen(dialog, 'cancel', (event) => {
     event.preventDefault();
     discard();
@@ -227,8 +208,6 @@ export function createSettings({
     el('save').classList.add('hp-working');
     sync();
     try {
-      if (regenerate && !canRegenerate())
-        throw new Error('Turn off fog of war to shuffle map details.');
       const changed = palettesChanged();
       if (changed)
         savedLibrary.custom.splice(
@@ -237,12 +216,11 @@ export function createSettings({
           ...structuredClone(library.custom),
         );
       if (mode === 'campaign')
-        await onCampaignSave(values(), campaignId, { regenerate, palettesChanged: changed });
+        await onCampaignSave(values(), campaignId, { palettesChanged: changed });
       else await onSave(values(), pendingImport);
       pendingImport = null;
       dialog.close();
     } catch (error) {
-      regenerate = false;
       el('message').textContent = error.message;
       el('message').dataset.kind = 'error';
       el('message').scrollIntoView({ block: 'nearest' });

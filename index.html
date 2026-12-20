@@ -320,7 +320,6 @@
                   >
                 </div>
               </fieldset>
-              <hr class="settings-divider" />
               <fieldset id="settings-art-style" class="settings-group stack map-art-style">
                 <legend>Default map art style</legend>
                 <div class="settings-toggle">
@@ -339,21 +338,6 @@
                     /><span id="settings-pixelart-label">Pixelart</span
                     ><small id="settings-pixelart-warning" class="sr-only"
                       >Warning: uses more resources.</small
-                    ></label
-                  >
-                </div>
-              </fieldset>
-              <fieldset id="settings-motion" class="settings-group stack">
-                <legend>Default animation preference</legend>
-                <div class="settings-toggle">
-                  <label
-                    ><input type="radio" name="settings-motion" value="true" checked /><span
-                      >Movement On</span
-                    ></label
-                  >
-                  <label
-                    ><input type="radio" name="settings-motion" value="false" /><span
-                      >Movement Off</span
                     ></label
                   >
                 </div>
@@ -415,36 +399,10 @@
                   >
                 </div>
               </fieldset>
-              <fieldset id="settings-panel-order" class="settings-group stack">
-                <legend>Top panel</legend>
-                <div class="settings-toggle">
-                  <label
-                    ><input
-                      type="radio"
-                      name="settings-panel-order"
-                      value="inspector"
-                      checked
-                    /><span>Inspector</span></label
-                  >
-                  <label
-                    ><input type="radio" name="settings-panel-order" value="tracker" /><span
-                      >Journal</span
-                    ></label
-                  >
-                </div>
-              </fieldset>
-              <hr class="settings-divider" />
-              <div id="settings-regeneration" class="settings-regeneration" hidden>
-                <label
-                  ><input
-                    type="checkbox"
-                    id="settings-regenerate"
-                    aria-describedby="settings-regeneration-help"
-                  />
-                  Shuffle map details on Save</label
-                >
-                <p class="settings-note" id="settings-regeneration-help"></p>
-              </div>
+              <label class="settings-motion">
+                <span>Animation</span>
+                <input type="checkbox" role="switch" id="settings-motion" checked />
+              </label>
               <div class="settings-group stack">
                 <div class="settings-group stack" id="settings-import-group">
                   <p class="settings-note" id="settings-import-note">
@@ -1203,7 +1161,6 @@
           </div>
           <output id="hp-mobile-notice" class="hp-mobile-notice" hidden aria-live="off"></output>
           <div class="hp-status">
-            <select id="hp-selection" aria-label="Select hex or party"></select>
             <output id="hp-message" aria-live="off"></output>
           </div>
         </div>
@@ -1252,7 +1209,13 @@
         <dialog id="hp-go-to-dialog" aria-labelledby="hp-go-to-title">
           <header class="cluster">
             <h2 id="hp-go-to-title">Go to…</h2>
-            <button class="icon-button" type="button" id="hp-go-to-close" aria-label="Close search">
+            <button
+              class="icon-button"
+              type="button"
+              id="hp-go-to-close"
+              autofocus
+              aria-label="Close search"
+            >
               <svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true">
                 <use href="/icons/pixelarticons.svg#close"></use>
               </svg>
@@ -1264,7 +1227,6 @@
             aria-label="Search coordinates, names, discoveries and notes"
             placeholder="Search hexes and notes"
             autocomplete="off"
-            autofocus
           />
           <div id="hp-go-to-results"></div>
         </dialog>
@@ -1480,14 +1442,6 @@
           </button>
         </header>
         <div class="hp-panel-body"></div>
-        <div
-          class="hp-panel-resize"
-          role="separator"
-          aria-orientation="horizontal"
-          tabindex="0"
-          data-tooltip="Resize"
-          hidden
-        ></div>
       </section>
     </template>
     <template id="party-panel-name-template">
@@ -1644,11 +1598,31 @@
     </template>
     <template id="hex-inspector-template">
       <div class="hp-inspector-overview">
-        <div class="hp-hex-preview-frame">
-          <img id="hp-hex-preview" width="240" height="240" alt="" />
+        <div class="hp-hex-preview-frame hp-hex-portrait">
+          <button
+            type="button"
+            id="hp-hex-reveal"
+            aria-label="Show campaign icon action"
+            aria-controls="hp-hex-icon"
+            aria-expanded="false"
+          >
+            <img id="hp-hex-preview" width="240" height="240" alt="" />
+          </button>
+          <button
+            type="button"
+            id="hp-hex-icon"
+            class="icon-button"
+            aria-label="Use as campaign icon"
+            data-tooltip="Use as campaign icon"
+          >
+            <svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true">
+              <use href="/icons/pixelarticons.svg#image"></use>
+            </svg>
+          </button>
         </div>
         <div class="hp-inspector-heading">
-          <div class="hp-inspector-title-row">
+          <span id="hp-hex-address" class="hp-metadata"></span>
+          <div class="hp-inspector-title-row cluster">
             <button
               type="button"
               id="hp-hex-visited"
@@ -1660,10 +1634,13 @@
               <span class="hp-motion-light" aria-hidden="true"></span>
               <span id="hp-hex-visited-state">Visited</span>
             </button>
-            <h3 id="hp-hex-name" tabindex="-1"></h3>
+            <button type="button" id="hp-hex-edit">Edit</button>
           </div>
-          <span id="hp-hex-address" class="hp-metadata"></span>
-          <dl class="hp-hex-distances" aria-label="Distances in hex steps">
+          <dl class="hp-hex-distances" aria-label="Hex details">
+            <div>
+              <dt>Elevation</dt>
+              <dd id="hp-hex-elevation"></dd>
+            </div>
             <div>
               <dt>Nearest settlement</dt>
               <dd id="hp-hex-distance-settlement"></dd>
@@ -1679,136 +1656,15 @@
           </dl>
         </div>
       </div>
-      <form id="hp-hex-form" class="hp-inspector-content" aria-labelledby="hp-hex-name">
-        <fieldset
-          id="hp-hex-fields"
-          class="hp-hex-fields grid-pair"
-          aria-describedby="hp-hex-constraint"
-          disabled
-        >
-          <label>
-            Terrain
-            <select id="hp-hex-terrain" aria-label="Terrain"></select>
-          </label>
-          <label>
-            Elevation
-            <select id="hp-hex-elevation" aria-label="Elevation">
-              <option value="0">0 · Lowland</option>
-              <option value="1">1 · Low rise</option>
-              <option value="2">2 · Upland</option>
-              <option value="3">3 · Highland</option>
-              <option value="4">4 · Mountains</option>
-            </select>
-          </label>
-          <label>
-            Settlement
-            <select id="hp-hex-settlement" aria-label="Settlement"></select>
-          </label>
-          <label>
-            Point of interest
-            <select id="hp-hex-poi" aria-label="Point of interest"></select>
-          </label>
-          <label>
-            Crossing
-            <select id="hp-hex-crossing" aria-label="Crossing">
-              <option value="">None</option>
-              <option value="bridge">Bridge</option>
-              <option value="ferry">Ferry</option>
-            </select>
-          </label>
-          <div
-            id="hp-hex-road"
-            class="hp-road-field"
-            role="group"
-            aria-labelledby="hp-hex-road-label"
-          >
-            <span id="hp-hex-road-label">Road exits</span>
-            <p id="hp-hex-road-summary">None</p>
-            <div id="hp-hex-road-exits" class="hp-road-exits" hidden></div>
-          </div>
-          <p id="hp-hex-constraint" class="hp-field-note" hidden></p>
-        </fieldset>
-        <output id="hp-hex-feedback" class="hp-hex-feedback" role="alert" tabindex="-1"></output>
-        <div class="hp-inspector-action-cluster">
-          <div class="hp-inspector-edit-actions">
-            <button type="button" id="hp-hex-edit" class="primary-button">
-              <svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true">
-                <use href="/icons/pixelarticons.svg#pencil"></use>
-              </svg>
-              Edit
-            </button>
-            <button type="submit" id="hp-hex-apply" class="primary-button" hidden>
-              Apply changes
-            </button>
-            <button type="button" id="hp-hex-cancel" hidden>Cancel</button>
-            <button type="button" id="hp-hex-multi-edit">
-              <svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true">
-                <use href="/icons/pixelarticons.svg#grid-2x2-2"></use>
-              </svg>
-              Multiselect
-            </button>
-            <button type="button" id="hp-hex-undo" hidden>
-              <svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true">
-                <use href="/icons/pixelarticons.svg#undo"></use>
-              </svg>
-              Undo
-            </button>
-            <button
-              type="button"
-              id="hp-hex-reset"
-              data-tooltip="Restore generated hex; keep visited status"
-            >
-              <svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true">
-                <use href="/icons/pixelarticons.svg#close"></use>
-              </svg>
-              Reset
-            </button>
-            <button
-              type="button"
-              id="hp-hex-regenerate"
-              data-tooltip="Change props and decorations placement in this hex"
-            >
-              <svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true">
-                <use href="/icons/pixelarticons.svg#refresh"></use>
-              </svg>
-              Regenerate
-            </button>
-          </div>
-          <div class="hp-inspector-actions">
-            <button
-              type="button"
-              id="hp-hex-lock"
-              role="switch"
-              aria-label="Lock appearance"
-              data-tooltip="Keep appearance when regenerating"
-            >
-              <svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true">
-                <use href="/icons/pixelarticons.svg#lock"></use>
-              </svg>
-              <span id="hp-hex-lock-state"></span>
-            </button>
-            <button type="button" id="hp-hex-icon">
-              <svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true">
-                <use href="/icons/pixelarticons.svg#image"></use>
-              </svg>
-              Use as campaign icon
-            </button>
-          </div>
-        </div>
-      </form>
+      <output id="hp-hex-feedback" class="hp-hex-feedback" role="alert"></output>
     </template>
     <template id="batch-inspector-template">
       <div class="hp-batch-overview">
         <h3 id="hp-batch-count" tabindex="-1" class="hp-metadata" role="status"></h3>
         <div class="hp-inspector-edit-actions">
           <button type="button" id="hp-batch-all">Select all</button>
-          <button type="button" id="hp-batch-clear">Clear selection</button>
-          <button type="button" id="hp-batch-off">
-            <svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true">
-              <use href="/icons/pixelarticons.svg#grid-2x2-2"></use>
-            </svg>
-            Turn off multiselect
-          </button>
+          <button type="button" id="hp-batch-clear">Deselect all</button>
+          <button type="button" id="hp-batch-undo">Undo</button>
         </div>
       </div>
       <form id="hp-batch-form" class="hp-inspector-content" aria-labelledby="hp-batch-count">
@@ -1827,43 +1683,35 @@
           ></label>
           <label>Crossing<select id="hp-batch-crossing" aria-label="Crossing"></select></label>
           <label>Visited<select id="hp-batch-visited" aria-label="Visited"></select></label>
+          <div
+            id="hp-batch-road"
+            class="hp-road-field"
+            role="group"
+            aria-labelledby="hp-hex-road-label"
+            hidden
+          >
+            <span id="hp-hex-road-label">Road exits</span>
+            <div id="hp-hex-road-exits" class="hp-road-exits"></div>
+          </div>
           <button type="button" id="hp-batch-join" hidden>Join town</button>
         </fieldset>
         <p id="hp-batch-note" class="hp-field-note"></p>
         <output id="hp-batch-feedback" class="hp-hex-feedback" role="alert" tabindex="-1"></output>
         <div class="hp-inspector-action-cluster">
+          <button
+            type="button"
+            id="hp-batch-shuffle"
+            data-tooltip="Shuffle scenery on selected hexes and reset their crop choices"
+          >
+            Shuffle appearance
+          </button>
           <div class="hp-inspector-edit-actions">
-            <button type="submit" id="hp-batch-apply" class="primary-button">
-              Apply to selected hexes
-            </button>
-            <button type="button" id="hp-batch-cancel">Discard changes</button>
-            <button type="button" id="hp-batch-undo">Undo</button>
-            <button
-              type="button"
-              id="hp-batch-reset"
-              data-tooltip="Reset hexes, including visited status"
-            >
-              Reset selected
-            </button>
+            <button type="submit" id="hp-batch-apply" class="primary-button">Apply</button>
+            <button type="button" id="hp-batch-cancel">Discard</button>
+            <button type="button" id="hp-batch-off">Close</button>
           </div>
         </div>
       </form>
-    </template>
-    <template id="reset-selected-dialog-template">
-      <dialog
-        class="hp-inspector-dialog"
-        aria-labelledby="hp-reset-selected-title"
-        aria-describedby="hp-reset-selected-description"
-      >
-        <h2 id="hp-reset-selected-title">Reset selected hexes?</h2>
-        <p id="hp-reset-selected-description" data-reset-count></p>
-        <div class="hp-tools cluster">
-          <button type="button" data-reset-selected="cancel" autofocus>Cancel</button>
-          <button type="button" data-reset-selected="confirm" class="primary-button">
-            Reset selected
-          </button>
-        </div>
-      </dialog>
     </template>
     <template id="unsaved-batch-dialog-template">
       <dialog
@@ -1882,24 +1730,6 @@
         </div>
       </dialog>
     </template>
-    <template id="unsaved-hex-dialog-template">
-      <dialog
-        class="hp-inspector-dialog"
-        aria-labelledby="hp-unsaved-title"
-        aria-describedby="hp-unsaved-hex-description"
-      >
-        <h2 id="hp-unsaved-title">Unsaved edits</h2>
-        <p id="hp-unsaved-hex-description">
-          Apply these edits before continuing? Discard changes keeps the saved hexes unchanged.
-        </p>
-        <div class="hp-tools cluster">
-          <button type="button" data-unsaved="keep" autofocus>Keep editing</button>
-          <button type="button" data-unsaved="discard">Discard changes</button>
-          <button type="button" data-unsaved="apply">Apply changes</button>
-        </div>
-      </dialog>
-    </template>
-
     <script type="module" src="/src/main.js"></script>
   </body>
 </html>

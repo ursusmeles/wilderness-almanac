@@ -86,9 +86,11 @@ for (const entry of ['direct', 'menu']) {
       await expect(workspace).toBeVisible();
       await expect(page.locator('#hp-loading')).toHaveText('Loading campaign map…');
       await expect(page.locator('#hp-loading svg')).toBeVisible();
-      expect(await workspace.evaluate((element) => element.style.getPropertyValue('--hp-bg'))).toBe(
-        campaignUITheme(campaign.colors).bg,
-      );
+      expect(
+        await workspace.evaluate((element) =>
+          getComputedStyle(element).getPropertyValue('--hp-bg'),
+        ),
+      ).toBe(campaignUITheme(campaign.colors).bg);
       expect(
         await workspace.evaluate((element) => element.style.getPropertyValue('--hp-map-bg')),
       ).toBe(campaignMapBackground(campaign.colors));

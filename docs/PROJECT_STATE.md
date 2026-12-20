@@ -89,7 +89,7 @@ Terrain and settlements follow the snapshot order and suitability rules:
 
 `props.js` generates plain descriptors from the seed plus a separate dressing variant. It shares `prop-placement.js` fit/spacing rules and renderer components, preserves light bottom-right token clearance, dense touching crowns, occasional sparse tiles and optional equal-height forest connections. Low grass and rocks can occupy the token clearance. Forest dressing keeps species coherent; mountains retain a few flank trees. New components add wetland puddles and reeds, farmland wheat fields, and a city hall assembled from the existing house and tower components. Cities use smaller, denser buildings than towns/villages.
 
-Farmland dressing has a 20% vineyard opportunity on elevations above zero. All remaining farmland uses golden wheat fields. Existing wheat/vineyard selection rolls and descriptors are preserved; retired crop-row choices now generate wheat. Wheat uses broad, irregular convex patches fitted to the hex edges and clipped around roads, POIs, trees and the small token reservation. A close, staggered carpet plants the full outline, including corners, with dense stalk sampling; a stationary golden ground layer closes visual gaps beneath the canopy. Grain patches and vineyards have subtle local rolling relief that returns to the tile surface around each reserved footprint; gameplay elevation, tile edges, roads and POI clearance remain unchanged. Vineyards add trellises, foliage and small grape clusters, and read as Vineyards in map labels and read-only Inspector terrain metadata. Edit mode offers Farmlands and Vineyards as cosmetic choices over farmland terrain; Regenerate releases unlocked overrides. Half of optional farmland trees bear round fruit, using a deciduous crown and an accent colour selected for contrast against the current palette. Crop styles and fruit choices survive locks and JSON replay. Frozen crop descriptors retain their saved placement data; retired rows render as rectangular wheat fields. Import compatibility retains the legacy plots value, but new farmland never generates it.
+Farmland dressing has a 20% vineyard opportunity on elevations above zero. All remaining farmland uses golden wheat fields. Existing wheat/vineyard selection rolls and descriptors are preserved; retired crop-row choices now generate wheat. Wheat uses broad, irregular convex patches fitted to the hex edges and clipped around roads, POIs, trees and the small token reservation. A close, staggered carpet plants the full outline, including corners, with dense stalk sampling; a stationary golden ground layer closes visual gaps beneath the canopy. Grain patches and vineyards have subtle local rolling relief that returns to the tile surface around each reserved footprint; gameplay elevation, tile edges, roads and POI clearance remain unchanged. Vineyards add trellises, foliage and small grape clusters, and read as Vineyards in map labels and the hex title. Edit mode offers Farmlands and Vineyards as cosmetic choices over farmland terrain. Shuffle appearance releases overrides on the selected hexes. Half of optional farmland trees bear round fruit, using a deciduous crown and an accent colour selected for contrast against the current palette. Crop styles and fruit choices survive locks and JSON replay. Frozen crop descriptors retain their saved placement data; retired rows render as rectangular wheat fields. Import compatibility retains the legacy plots value, but new farmland never generates it.
 
 Settlement dressing distinguishes sizes. Villages target two to four cottages (mean three), retaining their optional tower; all village roofs use light straw material roles and cottages add low-poly thatch strips. Cottage walls are 15% lower than their town equivalents, retaining the same roof size. A separate stream adds a short timber fence to 60% of eligible villages, still excluding mountain slopes and respecting POI/token/road clearance. Town placement, counts and models are preserved. Cities target 14 houses on the centre hex and 12 on other footprint hexes, at scales 0.31–0.38; 85% of houses have two or three storeys, with upper windows. Their ambient grass and rocks are omitted. `settlement-props.js` reserves two or three consecutive outer perimeter edges for a simple crenellated stone wall, excluding edges shared by the same city. Fence/wall capsules reserve their actual narrow shape before building placement and yield POI/token areas. The renderer's shared settlement builder retains existing town/POI components.
 
@@ -151,34 +151,43 @@ Priority is cities, towns, crossings/strongholds, villages/abbeys/watchtowers/li
 
 Topology belongs to the world; curve shapes, junctions, small stones and local earth ramps belong to dressing. Shared edge ports remain fixed through global/local regeneration, and locks retain shape seeds. Roads use terrain-family materials with a 0.05 OKLCH lightness lift above their tile surface; small road stones are another 0.02 lighter. This keeps them subtly visible without a contrasting network overlay. Trunks, buildings and crops yield narrow corridors; walls/fences gain local openings. Short roads inside feature tiles preserve visual continuity without adding a road suffix. Ordinary hexes with one or two exits read “with a road”; three or more exits, including T-junctions, read “with crossroads”. Settlement, POI and crossing names retain precedence. Undiscovered fog tiles contain no road geometry.
 
-Inspector road exits edit reciprocal connections and reject impassable sides. Added destinations do not trigger generation. Removed destinations or invalidated routes remove only their original generated links, retaining shared segments used by surviving links. Version-3 edit records keep removed-link IDs, so re-adding a destination does not resurrect its roads or reallocate budget. Undo restores the previous network; reset restores generated defaults.
+Single-hex road controls in Edit mode edit reciprocal connections and reject impassable sides. Added destinations do not trigger generation. Removed destinations or invalidated routes remove only their original generated links, retaining shared segments used by surviving links. Version-3 edit records keep removed-link IDs, so re-adding a destination does not resurrect its roads or reallocate budget. Undo restores the previous network; reset restores generated defaults.
 
 ## Interaction and rendering contracts
 
-Hex and party selections are exclusive. An active hex shows its Inspector,
-Journal and eligible map action. Selecting the party opens the combined Party
-panel and shows the map action for the party's current hex when eligible.
+Hex and party selections are exclusive. Hex Explorer shows the selected hex
+name in its bar, then the image, coordinates, Visited and Edit, elevation and
+distances. The image reveals the campaign icon action on hover, focus or tap.
+The Exploration divider introduces the hex Journal in the same scrolling panel.
+Selecting the party opens the Party panel and shows the map action for the
+party's current hex when eligible. Each Party Journal exploration starts with
+its discoveries collapsed. Show and Hide toggle them inline for this campaign
+session. The map and hex Journal still open the results window.
 The party overview pairs visited and explored counts, with percentages of
 land coverage when space permits. Explored hexes are visited land or river
 hexes with a recorded search period. A note or manual discovery alone does
 not count as a search.
-Clicking empty map or workspace space clears a single hex selection after the
-unsaved-edit check. Multiselect
-edits commit atomically with one Undo action. Party movement marks destinations
-visited without moving the camera. Find party pans and zooms together over
-220 ms on explicit request. Input interrupts it at the current pose. Entry
-and restoration position the camera immediately. All party styles land in
-180 ms. Movement Off or reduced motion skips the landing and camera travel.
-The existing 400 ms party nudge still follows its own reduced-motion check.
-On mobile, entry uses the closer Find party zoom. The Inspector and hex Journal
-start collapsed. The map fills the space above their headers. On short landscape
-screens the headers sit below the first viewport. Tapping the header brings the
-opened tool into view. Closing it returns to the map. Mobile multiselect shows
-the selection count, Edit and Done in place of the location selector.
+Clicking empty space clears a single hex selection. Edit mode starts with the
+current hex. Selection changes, closing and navigation guard pending edits.
+Apply and Shuffle appearance each commit one undoable action across the selected
+hexes. Shuffle preserves unselected scenery, stores selected dressing snapshots
+and releases selected crop overrides. The editor offers road exits for one hex.
+
+Party movement marks destinations visited without moving the camera. Find party
+and Go to use the same pan and zoom over 220 ms after the selection guard.
+Input interrupts travel at the current pose. Entry and restoration position
+the camera immediately. All party styles land in 180 ms. Disabling Animation
+or using reduced motion skips the landing and camera travel. The existing
+400 ms party nudge still follows its own reduced-motion check.
+On mobile, entry uses the closer Find party zoom. Hex Explorer starts collapsed.
+The map fills the space above its header. Short landscape screens keep the
+header below the first viewport. Tapping the header brings the opened tool
+into view. Collapsing it returns to the map. Mobile Edit mode shows the
+selection count, Edit and Done.
 Search under the compass opens Party and up to six visited hexes. Recorded
-moves supply visit order. The search uses displayed coordinates, the visible
-layout, public discovery descriptions and visible notes. Explicit navigation
-centres the camera after the selection guard.
+moves supply visit order. Search uses displayed coordinates, the visible
+layout, public discovery descriptions and visible notes. The mobile dialog
+opens without focusing the input.
 The workspace and expanded map follow the browser's visual viewport height
 as its toolbar moves. Desktop supports remembered sizing and folding.
 Unsaved forms guard navigation and selection changes. Back returns focus to
@@ -223,20 +232,21 @@ same selection. Copy includes the meanings and prompts. Older card-only
 entries keep their original meanings without a retroactive roll. `/clear`
 recognises both formats and preserves entries with extra notes.
 During the animation, the new Journal row stays hidden and preview jobs wait.
-Movement Off and reduced motion show the answer immediately.
+Animation off and reduced motion show the answer immediately.
 
 Starting a day, week or session briefly dims the map. The period label
 fades in just left of centre, settles, then fades out a short distance
 to the right. It shares the dice and card reveal duration. The overlay uses the
 viewport on mobile, leaves input available and clears automatically. Paging
-through the Journal and changing units never trigger it. Movement Off and
+through the Journal and changing units never trigger it. Animation off and
 reduced motion keep the ordinary status message.
 
 Party Journal artwork derives from saved result text in `ui/journal-artwork.js`, including older entries
-without command metadata. The newest abstract and newest oracle entry across the
-campaign show artwork by default; older entries start as compact text. Clicking
-an entry, or using its keyboard disclosure, toggles artwork. Manual choices last
-while that campaign remains open and are not saved in campaign data. Entry actions
+without command metadata. Only the newest entry across the campaign opens
+automatically, and only if it is an oracle roll or abstract draw. Clicking,
+tapping or using the keyboard toggles artwork. The next Journal entry collapses
+all previous results, including manually expanded ones. Editing an existing
+entry and paging preserve expansion choices. These choices stay in memory. Entry actions
 and mentions do not toggle the artwork. Expanded entries have two columns with
 shared spacing and padding: artwork on the left, top-aligned result text on the right,
 and actions at the lower right. A shared 94-pixel artwork column aligns result
@@ -284,8 +294,8 @@ Campaign river/mouth triangulation is deferred until a geometry, lighting,
 selection or party consumer needs it, with exact numeric results cached across
 source/fog copies. Other `prepareMap` callers remain eager. Pending chunks follow
 the current viewport each slice without culling offscreen dependencies. Optional
-party, Inspector and gallery previews wait for the visible map to settle and run
-one at a time. The Inspector and discovery window reuse matching previews
+party, hex and gallery previews wait for the visible map to settle and run
+one at a time. Hex Explorer and the discovery window reuse matching previews
 immediately, otherwise showing a bare tile in the map palette at the visible
 elevation until the detailed image loads. Visible previews take priority.
 Gestures and exploration reveals delay new work. Alternate covers wait for a
@@ -294,8 +304,8 @@ pending previews and chunk builds and suspends map rendering until re-entry.
 Chunking favors early progress and localized visits, not minimum draw calls or
 the shortest full-map reveal. See the
 [renderer ownership contract](DEVELOPMENT.md#incremental-campaign-rendering).
-The UI theme is independent of map palette and lighting. Appearance choices stage
-until Save, including palette edits and shuffling unlocked scenery. See [design system](DESIGN_SYSTEM.md).
+The global UI theme is independent of lighting. Workspace controls and dialogs
+share the campaign tint. Appearance choices and palette edits stage until Save. See [design system](DESIGN_SYSTEM.md).
 Low poly remains the default; Pixelart carries a resource warning and shares the
 same generation and campaign data. See [art styles](ART_STYLES.md).
 
@@ -310,7 +320,7 @@ controls own canvas sizing so panel/window resizing keeps pointer selection and
 party dragging aligned; incoming chunks preserve stationary hover feedback.
 Creation previews use the same seven-hex start around the map centre, then animate
 remaining chunks. They preserve pan/zoom between generations and honour default
-Movement Off and reduced motion. Changed inputs mark the existing preview
+Animation off and reduced motion. Changed inputs mark the existing preview
 as stale. A failed refresh offers Retry and retains the last valid result.
 Create keeps the preview visible until the workspace
 takes over and reuses matching numeric map data. Closing or creating releases

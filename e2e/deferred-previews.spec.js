@@ -1,4 +1,5 @@
 // @ts-check
+import { goToHex } from './map-navigation.js';
 import { test, expect, revealInspector } from './fixtures.js';
 
 /** @typedef {import('@playwright/test').Page} Page */
@@ -182,7 +183,7 @@ async function expectBuilding(page) {
 /** @param {Page} page @param {string} key */
 async function selectPending(page, key) {
   const before = (await state(page)).jobs.length;
-  await page.getByRole('combobox', { name: 'Select hex or party' }).selectOption(key);
+  await goToHex(page, key);
   await revealInspector(page);
   await expect
     .poll(async () =>
@@ -206,7 +207,7 @@ async function expectInspectorImage(page, key) {
   await expect
     .poll(async () => image.evaluate((node) => /** @type {HTMLImageElement} */ (node).naturalWidth))
     .toBeGreaterThan(0);
-  const name = await page.locator('#hp-hex-name').textContent();
+  const name = await page.locator('#hp-inspector-title').textContent();
   await expect(image).toHaveAttribute('alt', `Isometric view of ${name}`);
   const calls = (await state(page)).calls.filter((call) => call.job === 'hex-inspector');
   expect(calls.length).toBeGreaterThan(0);
@@ -289,7 +290,7 @@ test('optional previews wait for actual main-map readiness, then populate party 
   await screenshot(page, info, 'party-ready');
 
   const before = (await state(page)).jobs.length;
-  await page.getByRole('combobox', { name: 'Select hex or party' }).selectOption('0,0');
+  await goToHex(page, '0,0');
   await revealInspector(page);
   await expectInspectorImage(page, '0,0');
   expect((await state(page)).jobs.slice(before).some((job) => job.key === 'hex-inspector')).toBe(
@@ -356,7 +357,7 @@ test('warm reopen hides the previous Inspector image while its replacement is qu
   if (!pending) throw new Error('Inspector preview was not queued');
   const divider = page.getByRole('separator', { name: 'Resize map and side panels' });
   if (await divider.isVisible()) await divider.press('Enter');
-  else await page.getByRole('button', { name: 'Close Inspector', exact: true }).click();
+  else await page.getByRole('button', { name: 'Collapse Hex Explorer', exact: true }).click();
   await expect(page.locator('#hp-inspector-body')).toBeHidden();
   expect((await state(page)).jobs[pending.id]).toMatchObject({ cancelled: true, ran: false });
   await revealInspector(page);

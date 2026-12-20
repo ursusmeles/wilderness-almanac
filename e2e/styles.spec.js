@@ -31,55 +31,50 @@ async function expectSquareControls(page) {
   }
 }
 
-test('desktop Inspector actions retain two columns with enlarged text and folded panels', async ({
-  page,
-}, testInfo) => {
-  test.skip(testInfo.project.name !== 'desktop', 'desktop panel geometry');
+test('Edit mode keeps two rows of three equal-width actions', async ({ page, isMobile }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' });
-  await openCampaign(page);
-  for (const [width, height, fontSize] of [
-    [761, 900, 16],
-    [1280, 900, 16],
-    [1920, 1080, 32],
-  ]) {
+  await page.goto('/?seed=heliotest&generator=10');
+  if (isMobile) await page.locator('#hp-inspector-title').tap();
+  await page.locator('#hp-hex-edit').click();
+  const sizes = isMobile
+    ? [
+        [320, 844, 16],
+        [390, 844, 16],
+      ]
+    : [
+        [761, 900, 16],
+        [1280, 900, 16],
+        [1920, 1080, 32],
+      ];
+  for (const [width, height, fontSize] of sizes) {
     await page.setViewportSize({ width, height });
     await page.evaluate((size) => {
       document.documentElement.style.fontSize = `${size}px`;
     }, fontSize);
-    const actions = page.locator('#hp-hex-form .hp-inspector-action-cluster');
-    await expect
-      .poll(() =>
-        actions.evaluate(
-          (element) => getComputedStyle(element).gridTemplateColumns.split(' ').length,
-        ),
-      )
-      .toBe(2);
+    const rows = page.locator('.hp-inspector-edit-actions:visible');
+    await expect(rows).toHaveCount(2);
+    for (const row of await rows.all()) {
+      const boxes = await row
+        .locator('button')
+        .evaluateAll((nodes) => nodes.map((node) => node.getBoundingClientRect()));
+      expect(boxes).toHaveLength(3);
+      for (const box of boxes) {
+        expect(box.width).toBeCloseTo(boxes[0].width, 1);
+        expect(box.y).toBeCloseTo(boxes[0].y, 1);
+      }
+    }
     await expectSquareControls(page);
   }
+  if (isMobile) return;
   await page.evaluate(() => (document.documentElement.style.fontSize = '16px'));
   await page.setViewportSize({ width: 1280, height: 900 });
-  await page.locator('#hp-hex-multi-edit').click();
-  for (const selector of [
-    '.hp-batch-overview .hp-inspector-edit-actions',
-    '#hp-batch-form .hp-inspector-action-cluster',
-  ]) {
-    await expect
-      .poll(() =>
-        page
-          .locator(selector)
-          .evaluate((element) => getComputedStyle(element).gridTemplateColumns.split(' ').length),
-      )
-      .toBe(2);
-  }
   await page.locator('#hp-batch-off').click();
   await page
     .getByRole('separator', { name: 'Resize map and side panels', exact: true })
     .press('End');
-  for (const panel of ['.hp-tracker-panel', '.hp-inspector-panel']) {
-    await expect(page.locator(panel)).toHaveClass(/is-side-collapsed/);
-    await expectSquareControls(page);
-  }
-  await expect(page.locator('#campaign-workspace')).toHaveAttribute('data-panel-rails', '2');
+  await expect(page.locator('.hp-inspector-panel')).toHaveClass(/is-side-collapsed/);
+  await expectSquareControls(page);
+  await expect(page.locator('#campaign-workspace')).toHaveAttribute('data-panel-rails', '1');
 });
 
 test('mobile fixed appearance bar survives viewport boundaries', async ({ page }, testInfo) => {

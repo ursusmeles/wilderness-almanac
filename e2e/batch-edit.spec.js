@@ -1,8 +1,9 @@
+import { goToHex } from './map-navigation.js';
 import { test, expect, library, openCampaign, revealInspector } from './fixtures.js';
 
 async function enableMultiEdit(page) {
   await openCampaign(page);
-  await page.getByRole('button', { name: 'Multiselect', exact: true }).click();
+  await page.getByRole('button', { name: 'Edit', exact: true }).click();
   await expect(page.locator('#campaign-workspace')).toHaveAttribute('data-multi-edit', 'true');
   return page.locator('#hp-batch-off');
 }
@@ -19,7 +20,7 @@ test('multi edit applies only chosen fields, persists, and undoes the entire sel
   const initial = (await library(page)).campaigns[0];
   await expect(page.locator('#hp-batch-count')).toHaveText('1 hex selected');
   await expect(toggle).toBeVisible();
-  await page.locator('#hp-selection').selectOption('1,0');
+  await goToHex(page, '1,0');
   await expect(page.locator('#hp-batch-count')).toHaveText('2 hexes selected');
   await page.locator('#hp-batch-terrain').selectOption('meadow');
   await page.locator('#hp-batch-elevation').selectOption('1');
@@ -53,7 +54,7 @@ test('multi edit protects drafts, supports all/clear and rejects incompatible ta
   await expect(dialog).toBeVisible();
   await dialog.getByRole('button', { name: 'Keep editing', exact: true }).click();
   await expect(page.locator('#campaign-workspace')).toHaveAttribute('data-multi-edit', 'true');
-  await page.locator('#hp-selection').selectOption('1,0');
+  await goToHex(page, '1,0');
   await expect(dialog).toBeVisible();
   await dialog.getByRole('button', { name: 'Apply changes', exact: true }).click();
   await expect(page.locator('#hp-batch-count')).toHaveText('2 hexes selected');
@@ -113,13 +114,11 @@ test('whole-map batch edits survive reload and preserve the mobile map footprint
   if (testInfo.project.name === 'mobile') expect(dimensions.height).toBeCloseTo(initialHeight, 0);
   await page.reload();
   await expect(page.locator('#hp-scene canvas')).toBeVisible();
-  const terrains = await page
-    .locator('#hp-selection option')
-    .evaluateAll((options) =>
-      options.filter((option) => option.dataset.terrain).map((option) => option.dataset.terrain),
-    );
+  const saved = (await library(page)).campaigns[0];
+  const terrains = Object.values(saved.hexEdits.cells).map((edit) => edit.terrain);
+  expect(terrains).toHaveLength(469);
   expect(new Set(terrains)).toEqual(new Set(['meadow']));
-  await page.locator('#hp-selection').selectOption('0,0');
+  await goToHex(page, '0,0');
   await revealInspector(page);
   await expect(page.locator('#hp-hex-edit')).toBeVisible();
 });
@@ -129,7 +128,7 @@ test('settlement joining, addressed errors and painted Apply feedback work toget
 }, testInfo) => {
   test.setTimeout(120000);
   await enableMultiEdit(page);
-  await page.locator('#hp-selection').selectOption('1,0');
+  await goToHex(page, '1,0');
   await expect(page.locator('#hp-batch-join')).toBeHidden();
   await page.evaluate(() => {
     window.batchWorking = [];

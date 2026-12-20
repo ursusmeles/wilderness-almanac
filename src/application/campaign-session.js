@@ -146,13 +146,32 @@ export function createCampaignSession({ persist }) {
       { notification: 'Map appearance regenerated', action: 'map appearance regeneration' },
     );
   }
+  function shuffle(keys) {
+    if (!keys.size) return selectionError();
+    if (state.campaign.fogOfWar) return fogError();
+    const patches = {};
+    for (const key of keys) {
+      const revision = (state.campaign.hexEdits?.cells[key]?.revision ?? 0) + 1;
+      patches[key] = { revision, cropStyle: null };
+    }
+    try {
+      return transition(updateHexes(state.campaign, patches, state.baseWorld), {
+        rerollKeys: keys,
+        validateKeys: [],
+        notification: keys.size === 1 ? 'Hex appearance shuffled' : `Shuffled ${keys.size} hexes`,
+        action: 'appearance shuffle',
+      });
+    } catch (error) {
+      return { ok: false, error: error.message };
+    }
+  }
   function transition(
     next,
     {
       scope = 'world',
       notification,
       relock = [],
-      rerollKey,
+      rerollKeys,
       validateKeys = selected ? [selected] : [],
       fogSafe = false,
       action = 'map change',
@@ -175,27 +194,32 @@ export function createCampaignSession({ persist }) {
         scope === 'tracking'
           ? state.dressing
           : campaignDressing(next, world, {
-              fixedCells: rerollKey
+              fixedCells: rerollKeys
                 ? Object.fromEntries(
                     state.dressing.cells
-                      .filter((cell) => cell.key !== rerollKey)
+                      .filter((cell) => !rerollKeys.has(cell.key))
                       .map((cell) => [cell.key, cell]),
                   )
                 : undefined,
-              rerollKey,
-              mountainBase: rerollKey ? state.dressing.mountains : [],
+              rerollKeys,
+              mountainBase: rerollKeys ? state.dressing.mountains : [],
             });
-      if (rerollKey) {
-        const edit = next.hexEdits.cells[rerollKey];
-        edit.dressing = structuredClone(dressing.cells.find((cell) => cell.key === rerollKey));
-        const range = world.cells.find((cell) => cell.key === rerollKey)?.mountainRangeId;
-        if (range)
-          edit.dressing.mountain = dressing.mountains.find((shape) => shape.rangeId === range);
-        edit.dressingVariant = next.variant;
-        next.hexEdits.cells[rerollKey] = validateHexEdits({
-          version: next.hexEdits.version,
-          cells: { [rerollKey]: edit },
-        }).cells[rerollKey];
+      if (rerollKeys) {
+        const tiles = new Map(dressing.cells.map((cell) => [cell.key, cell]));
+        const mountains = new Map(dressing.mountains.map((shape) => [shape.rangeId, shape]));
+        const cells = {};
+        for (const cell of world.cells) {
+          if (!rerollKeys.has(cell.key)) continue;
+          const edit = next.hexEdits.cells[cell.key];
+          edit.dressing = structuredClone(tiles.get(cell.key));
+          if (cell.mountainRangeId) edit.dressing.mountain = mountains.get(cell.mountainRangeId);
+          edit.dressingVariant = next.variant;
+          cells[cell.key] = edit;
+        }
+        Object.assign(
+          next.hexEdits.cells,
+          validateHexEdits({ version: next.hexEdits.version, cells }).cells,
+        );
       }
       for (const key of relock) next = lockHex(next, key, world, dressing);
       remember(fogSafe, action, journalEvent ? next.journal.at(-1).id : undefined);
@@ -255,7 +279,7 @@ export function createCampaignSession({ persist }) {
       save();
       return result('lighting');
     },
-    appearance({ colors, paletteName, timeOfDay, artStyle }, shuffle = false) {
+    appearance({ colors, paletteName, timeOfDay, artStyle }) {
       if (
         !Array.isArray(colors) ||
         colors.length !== 3 ||
@@ -271,7 +295,6 @@ export function createCampaignSession({ persist }) {
         timeOfDay,
         artStyle,
       };
-      if (shuffle) return regenerate(campaign);
       state = { ...state, campaign };
       const persistence = save();
       return { ...result('appearance', 'Campaign appearance saved'), persistence };
@@ -611,7 +634,7 @@ export function createCampaignSession({ persist }) {
     },
     joinSelection() {
       try {
-        if (!multiEdit) throw new Error('Turn on multiselect to join settlements.');
+        if (!multiEdit) throw new Error('Enter edit mode to join settlements.');
         const next = joinSettlements(state.campaign, state.world, selectedKeys, state.baseWorld);
         const relock = [...selectedKeys].filter((key) => state.campaign.hexEdits?.cells[key]?.lock);
         return transition(next, {
@@ -656,12 +679,10 @@ export function createCampaignSession({ persist }) {
       if (!selected) return selectionError();
       if (state.campaign.hexEdits?.cells[selected]?.lock)
         return { ok: false, error: 'Unlock dressing to regenerate this hex.' };
-      const revision = (state.campaign.hexEdits?.cells[selected]?.revision ?? 0) + 1;
-      return transition(updateHex(state.campaign, selected, { revision, cropStyle: null }), {
-        rerollKey: selected,
-        notification: 'Hex dressing regenerated',
-        action: 'hex appearance regeneration',
-      });
+      return shuffle(new Set([selected]));
+    },
+    shuffleSelected() {
+      return multiEdit ? shuffle(selectedKeys) : selectionError();
     },
     regenerate: () => regenerate(),
     reset() {

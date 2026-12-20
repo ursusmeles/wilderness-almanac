@@ -1,4 +1,5 @@
 // @ts-check
+import { goToHex, expectSelection } from './map-navigation.js';
 import { test, expect, campaign, openCampaign } from './fixtures.js';
 import { seedCampaigns } from './data.js';
 
@@ -85,8 +86,8 @@ for (const artStyle of ['low-poly', 'pixelart']) {
     await expect(canvas).toHaveAttribute('data-render-state', 'ready');
     await expect(canvas).toHaveAttribute('aria-busy', 'false');
     const zoom = await canvas.getAttribute('data-zoom');
-    const selection = page.getByRole('combobox', { name: 'Select hex or party' });
-    const selected = await selection.inputValue();
+    const selection = page.locator('#campaign-workspace');
+    const selected = await selection.getAttribute('data-selected');
     const concealed = await canvas.screenshot({
       ...screenshotOptions,
       path: testInfo.outputPath('fog-initial.png'),
@@ -116,7 +117,7 @@ for (const artStyle of ['low-poly', 'pixelart']) {
       'warm restoration preserves the fog scene',
     ).toBe(true);
     await expect(canvas).toHaveAttribute('data-zoom', zoom ?? '');
-    await expect(selection).toHaveValue(selected);
+    await expect(selection).toHaveAttribute('data-selected', selected ?? '');
     await expect(fog).toBeEnabled();
     await expect(page.getByRole('button', { name: 'Find party', exact: true })).toBeEnabled();
   });
@@ -170,9 +171,8 @@ for (const artStyle of ['low-poly', 'pixelart']) {
       expect((await canvas.screenshot(screenshotOptions)).equals(concealed)).toBe(concealedAgain);
     }
     await expect(canvas).toHaveAttribute('data-motion', 'ambient');
-    const selection = page.getByRole('combobox', { name: 'Select hex or party' });
-    await selection.selectOption('0,0');
-    await expect(selection).toHaveValue('0,0');
+    await goToHex(page, '0,0');
+    await expectSelection(page, '0,0');
     await expect(page.getByRole('button', { name: 'Find party', exact: true })).toBeEnabled();
   });
 }

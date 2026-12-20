@@ -1,15 +1,14 @@
 import { PARTY_HEXES_WIDE } from '../map-framing.js';
 import { openDialog } from './dialog-focus.js';
 
-export const PARTY_SELECTION = '__party__';
-
-// Coordinate map/dropdown selection and guarded party placement through session actions.
+// Coordinate map selection and guarded party placement through session actions.
 export function createMapSelection(
   root,
   {
     session,
     getRenderer,
     getInspectors,
+    describeDestination,
     isBusy,
     isMobile,
     syncSelection,
@@ -21,7 +20,6 @@ export function createMapSelection(
   },
 ) {
   const element = (id) => root.querySelector(`#hp-${id}`);
-  const selection = element('selection');
   const dialog = element('move-party-dialog');
   const listeners = new AbortController();
   const listen = (target, type, handler) =>
@@ -82,17 +80,17 @@ export function createMapSelection(
     pressedButton = null;
     pending = { key: selected, campaignId: campaign.id };
     const name = campaign.partyToken.name ?? 'Adventurers';
-    // The dropdown already masks undiscovered destinations.
     element('move-party-question').textContent =
-      `Move ${name} token to ${selection.selectedOptions[0].textContent}?`;
+      `Move ${name} token to ${describeDestination(selected)}?`;
     openDialog(dialog);
   }
 
-  function revealMap() {
+  function focusDestination(key) {
     if (isMobile() && !root.classList.contains('hp-map-expanded'))
       element('scene')
         .closest('.hp-map-panel')
         .scrollIntoView({ block: 'start', behavior: 'instant' });
+    getRenderer().focus(key, { hexesWide: PARTY_HEXES_WIDE, animate: true });
   }
   function selectHex(key, { additive = false, navigate = false } = {}) {
     if (!key) return;
@@ -113,10 +111,9 @@ export function createMapSelection(
         ? batch.beforeLeave(proceed)
         : partySelected
           ? party.beforeLeave(proceed)
-          : hex.beforeSelection(key, proceed);
+          : true;
     if (!ready) {
       renderer.select(selected, { notify: false });
-      selection.value = selected;
       syncSelection();
       return;
     }
@@ -126,13 +123,11 @@ export function createMapSelection(
       batch.reset();
     }
     if (!enableMultiEdit || key !== selected) session.select(key);
-    selection.value = key;
     root.dataset.selected = key;
     onHover(key);
     if (navigate) {
       renderer.select(key, { notify: false });
-      revealMap();
-      renderer.focus(key, { animate: true });
+      focusDestination(key);
       focusMap();
     }
     // Reveal the destination panel before its visibility-gated preview refresh.
@@ -196,17 +191,12 @@ export function createMapSelection(
 
   function findParty() {
     selectParty(() => {
-      revealMap();
       const party = session.snapshot().campaign.partyToken;
-      getRenderer().focus(party.key, { hexesWide: PARTY_HEXES_WIDE, animate: true });
+      focusDestination(party.key);
       notify(`Showing ${party.name ?? 'Adventurers'} token`);
     });
   }
   listen(element('find-party'), 'click', findParty);
-  listen(selection, 'change', () => {
-    if (selection.value === PARTY_SELECTION) selectParty();
-    else getRenderer()?.select(selection.value, { additive: session.snapshot()?.multiEdit });
-  });
   listen(dialog, 'pointerdown', (event) => {
     pressedButton = event.button === 0 ? event.target.closest('button') : null;
   });
